@@ -5,6 +5,13 @@ Arrancar el sistema en los tres entornos, mirarlo y comprobar que cuadra.
 del DevContainer, en `/workspaces/finflow_v2`, y `just --list` es la fuente de
 verdad de las tareas.
 
+> El DevContainer monta tu checkout en `/workspaces/finflow_v2` con un
+> `workspaceMount` explícito en `.devcontainer/devcontainer.json`, así que la
+> carpeta local puede llamarse como quieras (`finflow`, `finflow_v2`, …). Si al
+> abrirlo falla con «pyproject.toml not found», esa ruta no coincide: no la
+> cambies solo en un sitio, `Dockerfile`, `workspaceFolder` y `workspaceMount`
+> deben apuntar a la misma.
+
 | Para | Ver |
 | :--- | :--- |
 | Poner el sistema en AWS y publicar el frontend | [deploy.md](deploy.md) |
