@@ -82,9 +82,11 @@ export function CountUpMoney({
     digitIndex += 1;
     const shown = settled ? Number(char) : Number(startDigits[index] ?? char);
     const delay = Math.min(index * STAGGER_MS, MAX_STAGGER_MS);
+    // No width of its own: tabular digits all measure the same, and `1ch` leaves
+    // out the letter-spacing, which made the large figure overflow at 320 px.
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: a character's place in the figure is its identity
-      <span key={position} className="block h-[1lh] w-[1ch] overflow-hidden">
+      <span key={position} className="block h-[1lh] overflow-hidden">
         <span
           className="digit-col"
           style={{ "--d": shown, "--delay": `${delay}ms` } as React.CSSProperties}
