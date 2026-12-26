@@ -4,7 +4,6 @@ import { useId, useRef, useState } from "react";
 import type { Bill, BillOccurrence } from "@/api/queries";
 import { ConfirmCharge } from "@/bills/ConfirmCharge";
 import { Details } from "@/bills/Details";
-import { Failure } from "@/bills/Failure";
 import { keyOf, whoAnswers } from "@/bills/month";
 import {
   chargedAmount,
@@ -21,6 +20,7 @@ import type { BillNames } from "@/bills/useBillNames";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";
 import { useSwipe } from "@/lib/useSwipe";

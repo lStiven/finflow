@@ -7,13 +7,13 @@ import {
   useSetBillAutopay,
 } from "@/api/queries";
 import { Details } from "@/bills/Details";
-import { Failure } from "@/bills/Failure";
 import { lookOf } from "@/bills/look";
 import { billState, cadenceLabel, daysUntil, whenLabel } from "@/bills/schedule";
 import type { BillNames } from "@/bills/useBillNames";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { HoldButton } from "@/components/ui/HoldButton";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";

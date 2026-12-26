@@ -15,7 +15,7 @@
  */
 
 import type { Allowance, BillCadence, RecurringSeries } from "@/api/queries";
-import { parseAmount } from "@/bills/schedule";
+import { parseAmount } from "@/lib/amount";
 
 /**
  * What somebody typed into the «quieres guardar» field, as the API takes it.

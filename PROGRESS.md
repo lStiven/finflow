@@ -345,10 +345,18 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Cuentas: lote 3 de 6 del rediseño.** Una sola tarjeta de posición,
+  cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
+  tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
+  Presupuestos.
+- 2026-12-26 — **Resumen y Transacciones: lote 2 de 6 del rediseño.** El cálculo del
+  mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
+  recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
+  lista. Solo frontend.
 - 2026-12-26 — **Panel, barra y ayudas: lote 1 de 6 del rediseño.** Un solo panel
   para todas las pantallas, «Más» y avisos en la hoja común, y «Cómo funciona»
-  cerrada hasta que alguien la pida. Solo frontend. Sigue el lote 2: Resumen y
-  Transacciones. Reportes queda fuera, salvo su ayuda.
+  cerrada hasta que alguien la pida. Solo frontend. Reportes
+  queda fuera de los seis lotes, salvo su ayuda.
 - 2026-12-26 — **Facturas, rediseñada.** Dos vistas («Este mes» y «Mis facturas»),
   cada cobro en un solo sitio, flechas de mes y una respuesta animada por cada
   acción. Solo frontend, sin cambios de API. Revisada a 390 y 1280 px, con teclado
@@ -356,11 +364,3 @@ AWS (ver Trabas).
 - 2026-12-26 — **`e2e-guias` ya no falla según lo lento del runner** (tumbó el
   despliegue del PR #20): la prueba mide de una sola vez, y «Siguiente» conserva su
   alto en el último paso. Va en el PR #21; el #20 se publicó en su segundo intento.
-- 2026-12-26 — **Hooks de Claude Code** (`guard`, `format`, `verify`) en
-  `.claude/hooks/`, solo locales; qué hace cada uno, en `CLAUDE.md`. Falta que
-  Stiven los revise y borre `.claude/hooks/stop.py`, ya sin uso.
-- 2026-12-26 — **`just check-changed`: solo se prueba lo que el cambio alcanza.** Lo
-  usan el `pre-push` y el CI; reglas en [docs/ci.md](docs/ci.md). El pipeline nuevo
-  ya corrió en GitHub, y `just audit` falla por avisos en `pyjwt`,
-  `urllib3` y `seroval`. De paso, corregido el contador de montos, que desbordaba
-  Resumen a 320 px y tumbaba `e2e-resumen`.

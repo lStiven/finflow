@@ -2,6 +2,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -10,7 +11,7 @@ import {
   Unlink,
   X,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { originLabel } from "@/accounts/kinds";
 import {
   type Account,
@@ -32,6 +33,7 @@ import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
 import { Notice } from "@/components/ui/Notice";
 import { type Option, Select } from "@/components/ui/Select";
 import { storyOf } from "@/guides/stories";
@@ -46,7 +48,6 @@ import {
   monthKeyOf,
   previousMonthKey,
 } from "@/lib/dates";
-import { transferTitle } from "@/lib/transfers";
 import { useFlip } from "@/lib/useFlip";
 import {
   categoryLabel,
@@ -55,6 +56,10 @@ import {
   labelFrom,
 } from "@/merchants/categories";
 import { categoryIcon, TRANSFER_ICON } from "@/merchants/categoryIcons";
+import { movementName } from "@/movements/naming";
+import { forgetOutcome, readOutcome } from "@/movements/outcome";
+import { type Turn, turned } from "@/movements/turn";
+import { useAskedSearch } from "@/navigation/useAskedSearch";
 import { EmptyDiagnosis } from "@/onboarding/EmptyDiagnosis";
 
 const PAGE_SIZE = 25;
@@ -203,8 +208,9 @@ function asOrigin(value: unknown): TransactionOrigin | undefined {
   return ORIGINS.find((origin) => origin === value);
 }
 
-export const Route = createFileRoute("/_app/transacciones/")({
-  validateSearch: (raw: Record<string, unknown>): TransactionSearch => ({
+/** What the address says, read the same way by the router and by the controls. */
+function readSearch(raw: Record<string, unknown>): TransactionSearch {
+  return {
     search: text(raw.search),
     account: text(raw.account),
     category: text(raw.category),
@@ -223,7 +229,11 @@ export const Route = createFileRoute("/_app/transacciones/")({
     to: text(raw.to),
     sort: raw.sort === "amount" ? "amount" : undefined,
     page: raw.page === undefined ? undefined : Math.max(1, Number(raw.page) || 1),
-  }),
+  };
+}
+
+export const Route = createFileRoute("/_app/transacciones/")({
+  validateSearch: readSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps }) => {
     // First, because sorting by amount needs the currency it ranks in.
@@ -343,6 +353,21 @@ function TransactionsScreen() {
   const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
 
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelId = useId();
+  const filtersButton = useRef<HTMLButtonElement>(null);
+
+  // The controls answer the finger; the list answers the server. Until it
+  // does, the old rows stay, dimmed, and say they are on their way out.
+  const asked = useAskedSearch("/transacciones", search, readSearch);
+  // Both through `readSearch`: the router keeps the order of the address, and a
+  // link that writes its filters in another one is not a different question.
+  const waiting = JSON.stringify(asked) !== JSON.stringify(readSearch(search));
+
+  // Said once. Left in memory it would come back with the next visit.
+  const [outcome] = useState(readOutcome);
+  useEffect(forgetOutcome, []);
+  const farewell = useRef<HTMLDivElement>(null);
+  useEffect(() => farewell.current?.focus({ preventScroll: true }), []);
 
   /**
    * Every filter change resets to the first page — page 4 of a new filter is
@@ -356,7 +381,30 @@ function TransactionsScreen() {
   }
 
   const active = countActive(search);
+  const askedActive = countActive(asked);
   const current = pageOf(search);
+  const filters = JSON.stringify({ ...search, page: undefined });
+  const [turn, setTurn] = useState<Turn>({
+    filters,
+    page: current,
+    count: 0,
+    from: "",
+  });
+  const next = turned(turn, filters, current);
+  if (next !== turn) setTurn(next);
+
+  // The button that turned the page is a screen below what it brought.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (turn.count > 0) list.current?.focus({ preventScroll: true });
+  }, [turn.count]);
+
+  function turnTo(step: 1 | -1) {
+    void navigate({
+      search: (previous) => ({ ...previous, page: pageOf(previous) + step }),
+    });
+  }
+
   const lastPage = Math.max(1, Math.ceil(page.total / PAGE_SIZE));
 
   return (
@@ -402,129 +450,151 @@ function TransactionsScreen() {
         }
       />
 
-      {/*
-          Keyed on the URL: the box holds a local draft until submitted, and
-          without this "Limpiar" or the back button would clear the filter
-          while leaving the old text sitting in the field.
-        */}
-      {/* One toolbar: on a desktop the search, the direction and the
+      {outcome.deleted ? (
+        <div ref={farewell} role="status" tabIndex={-1} className="focus:outline-none">
+          <Notice
+            tone="success"
+            icon={Check}
+            title={`Eliminado: ${outcome.deleted}`}
+            className="rise"
+          />
+        </div>
+      ) : null}
+
+      {/* The panel sits in the same block, so that closed it leaves no gap. */}
+      <div>
+        {/* One toolbar: on a desktop the search, the direction and the
             filters sit on a single line above the ledger; on a phone they
             wrap, the search first. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-full min-w-0 lg:w-auto lg:flex-1">
-          <SearchBar
-            key={search.search ?? ""}
-            value={search.search ?? ""}
-            onSubmit={(value) => apply({ search: value })}
-          />
-        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full min-w-0 lg:w-auto lg:flex-1">
+            <SearchBar
+              value={asked.search ?? ""}
+              onSubmit={(value) => apply({ search: value })}
+            />
+          </div>
 
-        <div className="grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 lg:flex lg:w-auto">
-          <Select
-            variant="toolbar"
-            label="Mes"
-            icon={CalendarDays}
-            placeholder="Todos los meses"
-            value={monthOf(search)}
-            onChange={(event) => apply(monthPatch(event.target.value))}
-            options={monthOptions(search)}
-            className="min-w-0 lg:w-56"
-          />
-          <Select
-            variant="toolbar"
-            label="Tipo"
-            placeholder="Todos los tipos"
-            value={kindOf(search)}
-            onChange={(event) => apply(kindPatch(event.target.value))}
-            options={KINDS.map((kind) => ({ value: kind.value, label: kind.label }))}
-            className="min-w-0 lg:w-44"
-          />
-        </div>
+          <div className="grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 lg:flex lg:w-auto">
+            <Select
+              variant="toolbar"
+              label="Mes"
+              icon={CalendarDays}
+              placeholder="Todos los meses"
+              value={monthOf(asked)}
+              onChange={(event) => apply(monthPatch(event.target.value))}
+              options={monthOptions(asked)}
+              className="min-w-0 lg:w-56"
+            />
+            <Select
+              variant="toolbar"
+              label="Tipo"
+              placeholder="Todos los tipos"
+              value={kindOf(asked)}
+              onChange={(event) => apply(kindPatch(event.target.value))}
+              options={KINDS.map((kind) => ({ value: kind.value, label: kind.label }))}
+              className="min-w-0 lg:w-44"
+            />
+          </div>
 
-        <Button
-          variant="ghost"
-          className="min-h-11 rounded-xl px-4 text-sm"
-          onClick={() => setPanelOpen((open) => !open)}
-          aria-expanded={panelOpen}
-        >
-          <SlidersHorizontal className="size-3.5" />
-          Filtros
-          {active > 0 ? (
-            <span className="rounded-full bg-accent-solid px-1.5 text-[0.625rem] text-accent-ink">
-              {active}
-            </span>
-          ) : null}
-        </Button>
-
-        <Toggle
-          label="Sin asignar"
-          on={search.unassigned === true}
-          onClick={() => apply({ unassigned: search.unassigned ? undefined : true })}
-        />
-
-        {active > 0 ? (
           <Button
-            variant="quiet"
-            className="px-2 py-2 text-xs"
-            onClick={() => void navigate({ search: {} })}
+            ref={filtersButton}
+            variant="ghost"
+            className="min-h-11 rounded-xl px-4 text-sm"
+            onClick={() => setPanelOpen((open) => !open)}
+            aria-expanded={panelOpen}
+            aria-controls={panelId}
           >
-            <X className="size-3.5" />
-            Limpiar
+            <SlidersHorizontal className="size-3.5" />
+            Filtros
+            {askedActive > 0 ? (
+              <span className="rounded-full bg-accent-solid px-1.5 text-[0.625rem] text-accent-ink">
+                {askedActive}
+              </span>
+            ) : null}
           </Button>
-        ) : null}
-      </div>
 
-      {panelOpen ? (
-        <Card lift={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Select
-            label="Cuenta"
-            placeholder="Todas"
-            value={search.account ?? ""}
-            onChange={(event) => apply({ account: event.target.value || undefined })}
-            options={accounts.accounts.map((account) => ({
-              value: account.id,
-              label: account.name,
-            }))}
+          <Toggle
+            label="Sin asignar"
+            on={asked.unassigned === true}
+            onClick={() => apply({ unassigned: asked.unassigned ? undefined : true })}
           />
-          <Select
-            label="Categoría"
-            placeholder="Todas"
-            value={search.category ?? ""}
-            onChange={(event) => apply({ category: event.target.value || undefined })}
-            options={categories.categories.map((option) => ({
-              value: option.value,
-              label: categoryLabel(option.value, option.label),
-            }))}
-          />
-          <Select
-            label="Comercio"
-            placeholder="Todos"
-            value={search.merchant ?? ""}
-            onChange={(event) => apply({ merchant: event.target.value || undefined })}
-            options={merchantOptions(merchants.merchants, search.merchant)}
-          />
-          <Select
-            label="Origen"
-            placeholder="Cualquiera"
-            value={search.origin ?? ""}
-            onChange={(event) => apply({ origin: asOrigin(event.target.value) })}
-            options={catalog.transaction_origins.map((option) => ({
-              value: option.value,
-              label: originLabel(option.value, option.label),
-            }))}
-          />
-          <DateFilter
-            label="Desde"
-            value={search.from ?? ""}
-            onChange={(value) => apply({ from: value })}
-          />
-          <DateFilter
-            label="Hasta"
-            value={search.to ?? ""}
-            onChange={(value) => apply({ to: value })}
-          />
-        </Card>
-      ) : null}
+
+          {askedActive > 0 ? (
+            <Button
+              variant="quiet"
+              className="min-h-11 px-2 text-xs"
+              onClick={() => {
+                // It goes with the filters it clears, and must not take the focus.
+                filtersButton.current?.focus({ preventScroll: true });
+                void navigate({ search: {} });
+              }}
+            >
+              <X className="size-3.5" />
+              Limpiar
+            </Button>
+          ) : null}
+        </div>
+
+        <Collapse id={panelId} open={panelOpen}>
+          <div className="pt-4">
+            <Card lift={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Select
+                label="Cuenta"
+                placeholder="Todas"
+                value={asked.account ?? ""}
+                onChange={(event) =>
+                  apply({ account: event.target.value || undefined })
+                }
+                options={accounts.accounts.map((account) => ({
+                  value: account.id,
+                  label: account.name,
+                }))}
+              />
+              <Select
+                label="Categoría"
+                placeholder="Todas"
+                value={asked.category ?? ""}
+                onChange={(event) =>
+                  apply({ category: event.target.value || undefined })
+                }
+                options={categories.categories.map((option) => ({
+                  value: option.value,
+                  label: categoryLabel(option.value, option.label),
+                }))}
+              />
+              <Select
+                label="Comercio"
+                placeholder="Todos"
+                value={asked.merchant ?? ""}
+                onChange={(event) =>
+                  apply({ merchant: event.target.value || undefined })
+                }
+                options={merchantOptions(merchants.merchants, asked.merchant)}
+              />
+              <Select
+                label="Origen"
+                placeholder="Cualquiera"
+                value={asked.origin ?? ""}
+                onChange={(event) => apply({ origin: asOrigin(event.target.value) })}
+                options={catalog.transaction_origins.map((option) => ({
+                  value: option.value,
+                  label: originLabel(option.value, option.label),
+                }))}
+              />
+              <DateFilter
+                label="Desde"
+                value={asked.from ?? ""}
+                onChange={(value) => apply({ from: value })}
+              />
+              <DateFilter
+                label="Hasta"
+                value={asked.to ?? ""}
+                onChange={(value) => apply({ to: value })}
+              />
+            </Card>
+          </div>
+        </Collapse>
+      </div>
 
       {search.unassigned && page.transactions.length > 0 ? (
         <Notice
@@ -541,25 +611,54 @@ function TransactionsScreen() {
       ) : null}
 
       {page.transactions.length === 0 ? (
-        <Empty filtered={active > 0} />
+        <div
+          aria-busy={waiting}
+          className={cn("transition-opacity", waiting && "opacity-60")}
+        >
+          <Empty filtered={active > 0} />
+        </div>
       ) : (
-        <MovementList
-          transactions={page.transactions}
-          labels={labels}
-          accounts={accounts.accounts}
-          byLargest={search.sort === "amount"}
-          totals={showTotals ? byMonth?.groups : undefined}
-          direction={search.direction}
-          currency={currency}
-          sortControl={
-            <SortSwitch
+        <div className="-mx-4 overflow-x-clip px-4">
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for the fields of a form, and this holds none */}
+          <div
+            ref={list}
+            key={turn.count}
+            role="group"
+            aria-label={
+              page.total > PAGE_SIZE
+                ? `Movimientos, página ${current} de ${lastPage}`
+                : "Movimientos"
+            }
+            tabIndex={-1}
+            aria-busy={waiting}
+            className={cn(
+              "transition-opacity focus:outline-none",
+              turn.from === "forward" && "step-in-forward",
+              turn.from === "back" && "step-in-back",
+              waiting && "opacity-60",
+            )}
+          >
+            <MovementList
+              transactions={page.transactions}
+              filters={filters}
+              enteredId={outcome.enteredId}
+              labels={labels}
+              accounts={accounts.accounts}
               byLargest={search.sort === "amount"}
-              onChange={(byLargest) =>
-                apply({ sort: byLargest ? "amount" : undefined })
+              totals={showTotals ? byMonth?.groups : undefined}
+              direction={search.direction}
+              currency={currency}
+              sortControl={
+                <SortSwitch
+                  byLargest={asked.sort === "amount"}
+                  onChange={(byLargest) =>
+                    apply({ sort: byLargest ? "amount" : undefined })
+                  }
+                />
               }
             />
-          }
-        />
+          </div>
+        </div>
       )}
 
       {page.total > PAGE_SIZE ? (
@@ -569,13 +668,9 @@ function TransactionsScreen() {
         >
           <Button
             variant="ghost"
-            className="px-3 py-2 text-xs"
+            className="min-h-11 px-3 py-2 text-xs"
             disabled={current <= 1}
-            onClick={() =>
-              void navigate({
-                search: (previous) => ({ ...previous, page: pageOf(previous) - 1 }),
-              })
-            }
+            onClick={() => turnTo(-1)}
           >
             <ChevronLeft className="size-4" />
             Anterior
@@ -586,13 +681,9 @@ function TransactionsScreen() {
           </p>
           <Button
             variant="ghost"
-            className="px-3 py-2 text-xs"
+            className="min-h-11 px-3 py-2 text-xs"
             disabled={current >= lastPage}
-            onClick={() =>
-              void navigate({
-                search: (previous) => ({ ...previous, page: pageOf(previous) + 1 }),
-              })
-            }
+            onClick={() => turnTo(1)}
           >
             Siguiente
             <ChevronRight className="size-4" />
@@ -664,6 +755,13 @@ function SearchBar({
   // Local until submitted: filtering on every keystroke would fire a request
   // per letter against an endpoint that reads a whole partition.
   const [draft, setDraft] = useState(value);
+  // «Limpiar» and the back button change the filter from outside, and the box
+  // follows. Without being remade, which would drop the focus of whoever typed.
+  const [was, setWas] = useState(value);
+  if (was !== value) {
+    setWas(value);
+    setDraft(value);
+  }
 
   return (
     <form
@@ -731,8 +829,8 @@ function Toggle({
       aria-pressed={on}
       className={
         on
-          ? "min-h-11 rounded-full border border-accent bg-accent-soft px-4 text-sm text-text transition-colors active:bg-surface"
-          : "min-h-11 rounded-full border border-line px-4 text-muted text-sm transition-colors hover:bg-surface-raised hover:text-text active:bg-surface"
+          ? "press min-h-11 rounded-full border border-accent bg-accent-soft px-4 text-sm text-text active:bg-surface"
+          : "press min-h-11 rounded-full border border-line px-4 text-muted text-sm hover:bg-surface-raised hover:text-text active:bg-surface"
       }
     >
       {label}
@@ -769,6 +867,8 @@ function SortSwitch({
  */
 function MovementList({
   transactions,
+  filters,
+  enteredId,
   labels,
   accounts,
   byLargest,
@@ -778,6 +878,10 @@ function MovementList({
   sortControl,
 }: {
   transactions: Transaction[];
+  /** Everything but the page, as one string: what decides which rows are here. */
+  filters: string;
+  /** The movement typed a moment ago, pointed at once. */
+  enteredId: string | null;
   labels: Record<string, string>;
   accounts: Account[];
   byLargest: boolean;
@@ -812,10 +916,10 @@ function MovementList({
     }
   }
 
-  // Switching the order is the one thing that moves rows: slide them to where
-  // they went rather than swapping the list under somebody's eyes.
+  // Rows that survive a filter, or a change of order, slide to where they went
+  // rather than being swapped under somebody's eyes.
   const listRef = useRef<HTMLDivElement>(null);
-  useFlip(listRef, byLargest);
+  useFlip(listRef, filters);
 
   return (
     <div ref={listRef} className="flex flex-col gap-8">
@@ -849,7 +953,11 @@ function MovementList({
                   <li
                     key={movement.id}
                     data-flip={movement.id}
-                    className="border-line/40 border-b last:border-b-0"
+                    className={cn(
+                      "border-line/40 border-b last:border-b-0",
+                      movement.id === enteredId &&
+                        "arrived relative before:inset-x-0 before:rounded-none",
+                    )}
                   >
                     <MovementRow
                       movement={movement}
@@ -1011,9 +1119,7 @@ function MovementRow({
         </span>
         <div className="min-w-0">
           <p className="truncate font-medium text-sm text-text">
-            {transfer
-              ? transferTitle(transfer, movement.counterparty)
-              : (movement.merchant?.display_name ?? movement.counterparty)}
+            {movementName(movement)}
           </p>
           <p className={cn("mt-0.5 truncate text-xs", categoryText)}>{category}</p>
         </div>

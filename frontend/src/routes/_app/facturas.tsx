@@ -33,7 +33,7 @@ import {
 import { BillList } from "@/bills/BillList";
 import { BillSheet, type Editing } from "@/bills/BillSheet";
 import { ListSkeleton } from "@/bills/BillsSkeleton";
-import { MonthView, useDirection } from "@/bills/MonthView";
+import { MonthView } from "@/bills/MonthView";
 import { monthName, unansweredIn } from "@/bills/month";
 import { Suggestions } from "@/bills/Suggestions";
 import { MonthBar } from "@/components/MonthBar";
@@ -50,6 +50,7 @@ import {
   previousMonthKey,
   todayIso,
 } from "@/lib/dates";
+import { useDirection } from "@/lib/useDirection";
 
 /**
  * Both in the address, so that back undoes a change of view or of month, and a

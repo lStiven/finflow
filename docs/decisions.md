@@ -3047,6 +3047,35 @@ to whatever ends up serving the bundle, which the bundle is not told.
   that does not change with the choice (accounts, categories) still suspends
   in the loader, where it is a cache hit.
 
+- **A control marks what was asked; a list shows what arrived** (2026-12-26).
+  The router publishes a new search together with the list it draws, so a filter
+  read from `useSearch` only moves once the API has answered, and a slow one
+  reads as a tap that missed. The controls read the address the history already
+  holds (`useAskedSearch`), and the list keeps its rows, dimmed and `aria-busy`.
+  Rejected: local state beside the URL, which «atrás» then contradicts.
+
+- **Something hard to take back asks in place, not in a dialog** (2026-12-26).
+  `AskFirst` unfolds the question where the button was, with the consequence
+  written in it, so what it is about stays in view. What was done is then said
+  where one lands, and takes the focus: the button that did it is gone. Kept in
+  memory and not in the address, or a reload would announce it again.
+
+- **The caps are counted on Resumen, never added up** (2026-12-26). Two budgets
+  may cover the same category, so the sum of their limits is not an amount
+  anybody has, and it read as one.
+
+- **Closing an account stays on the list it was closed from** (2026-12-26). It
+  used to move to «Cerradas», which showed the result by taking away the screen
+  somebody was on. A sentence above the list says it instead, with «Reabrir» in
+  it: the undo belongs beside the mistake, not under another tab.
+
+- **Amounts group their thousands in the field and travel as a decimal**
+  (2026-12-26). `plainAmount` turns one into the other before anything is
+  checked or sent, so the rules in `accounts/draft.ts`, `edits.ts` and
+  `financing.ts` still read only decimals and did not have to learn a second
+  way of writing them. Rates are left as typed: «19.56» is a percentage, and its
+  dot is not a thousand.
+
 ### Billing (2026-08-25)
 
 - **DynamoDB runs on-demand, and the free tier was the thing costing money.**

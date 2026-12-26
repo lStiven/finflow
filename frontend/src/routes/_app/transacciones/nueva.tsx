@@ -1,7 +1,15 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowLeftRight, Landmark, Mail, Wallet } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Landmark,
+  Mail,
+  Wallet,
+} from "lucide-react";
+import { type SubmitEvent, useId, useRef, useState } from "react";
 import {
   accountsQuery,
   categoriesQuery,
@@ -9,14 +17,23 @@ import {
   useCreateTransaction,
   useCreateTransferLeg,
 } from "@/api/queries";
+import { AmountField } from "@/components/ui/AmountField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Select } from "@/components/ui/Select";
+import { Tabs } from "@/components/ui/Tabs";
 import { TextArea } from "@/components/ui/TextArea";
+import { parseAmount } from "@/lib/amount";
+import { cn } from "@/lib/cn";
 import { fromLocalInput, nowInSeconds, toLocalInput } from "@/lib/dates";
+import { focusInvalid } from "@/lib/focusInvalid";
 import { CategoryPicker } from "@/merchants/CategoryPicker";
+import { type EntryKind, type EntryWrong, entryProblems } from "@/movements/entry";
+import { noteEntered } from "@/movements/outcome";
 import { OUTSIDE, resolveSides, sameBank, UNNAMED_OUTSIDE } from "@/transfers/sides";
 
 export const Route = createFileRoute("/_app/transacciones/nueva")({
@@ -29,14 +46,11 @@ export const Route = createFileRoute("/_app/transacciones/nueva")({
   component: NewTransactionScreen,
 });
 
-/**
- * What the form is recording. The first two are one movement of money in or
- * out; the third is money its owner moved between their own balances — the
- * card paid from savings, savings topped up from Nequi. It goes to a different
- * endpoint and is neither spending nor income, which is the whole reason it
- * is not just a direction.
- */
-type Kind = "outgoing" | "incoming" | "transfer";
+const KINDS = [
+  { value: "outgoing", label: "Gasto" },
+  { value: "incoming", label: "Ingreso" },
+  { value: "transfer", label: "Traslado" },
+] as const;
 
 function NewTransactionScreen() {
   const navigate = useNavigate();
@@ -45,7 +59,7 @@ function NewTransactionScreen() {
   const create = useCreateTransaction();
   const createTransfer = useCreateTransferLeg();
 
-  const [kind, setKind] = useState<Kind>("outgoing");
+  const [kind, setKind] = useState<EntryKind>("outgoing");
   // Each an account id, `OUTSIDE`, or empty until chosen.
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -58,73 +72,86 @@ function NewTransactionScreen() {
   const [bank, setBank] = useState("");
   const [category, setCategory] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const moreId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const [wrong, setWrong] = useState<EntryWrong>({});
+  // Saved, and on the way to the movement: the button must not come back to
+  // life over a form that has already been recorded once.
+  const [leaving, setLeaving] = useState(false);
 
-  async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
+  const isTransfer = kind === "transfer";
+  const saving = create.isPending || createTransfer.isPending || leaving;
+  const failure = isTransfer ? createTransfer.error : create.error;
 
-    const occurred = fromLocalInput(occurredAt);
-    if (occurred === null) {
-      setError("Revisa la fecha: no se pudo interpretar.");
-      return;
-    }
+  const right = (field: keyof EntryWrong) =>
+    setWrong((was) => ({ ...was, [field]: undefined }));
 
-    // Two endpoints, because the two facts are different. A transfer takes a
-    // `role` instead of a direction — the role fixes it, and a form free to
-    // pair `source` with an incoming movement is a form free to record a
-    // payment that *raises* what is owed.
-    function saveTransfer(occurred_at: number) {
-      const sides = resolveSides(from, to, outsideName);
-      if (!sides.ok) throw new Error(sides.error);
+  async function save(sent: string, occurred_at: number): Promise<{ id: string }> {
+    const common = {
+      // Text all the way: a float would lose cents on the way out.
+      amount: sent,
+      occurred_at,
+      currency: currency as "COP" | "USD",
+      note: note.trim() || null,
+    };
 
-      return createTransfer.mutateAsync({
-        ...sides.body,
-        amount,
-        occurred_at,
-        currency: currency as "COP" | "USD",
-        // A label, not part of which balance moved; a pair takes each
-        // account's own.
-        bank: "",
-        note: note.trim() || null,
+    if (kind !== "transfer") {
+      return create.mutateAsync({
+        ...common,
+        direction: kind,
+        counterparty: counterparty.trim(),
+        // Null and not empty: no account is «unassigned», a real state, and an
+        // empty string is not a valid identifier.
+        account_id: accountId || null,
+        bank: bank.trim(),
+        // What this counterparty is, not what this one movement is. Without it
+        // the movement falls in the bucket every breakdown leaves out.
+        category: category || null,
       });
     }
 
+    // Another endpoint, because it is another fact. A transfer takes a `role`
+    // instead of a direction: a form free to pair `source` with an incoming
+    // movement is one free to record a payment that *raises* what is owed.
+    const sides = resolveSides(from, to, outsideName);
+    if (!sides.ok) throw new Error(sides.error);
+
+    return createTransfer.mutateAsync({
+      ...common,
+      ...sides.body,
+      // A label, not part of which balance moved; a pair takes each account's.
+      bank: "",
+    });
+  }
+
+  async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+
+    const found = entryProblems({ kind, amount, counterparty, occurredAt, from, to });
+    setWrong(found);
+    const sent = parseAmount(amount);
+    const occurred = fromLocalInput(occurredAt);
+    if (Object.keys(found).length > 0 || sent === null || occurred === null) {
+      focusInvalid(form.current);
+      return;
+    }
+
     try {
-      const created =
-        kind === "transfer"
-          ? await saveTransfer(occurred)
-          : await create.mutateAsync({
-              direction: kind,
-              amount,
-              occurred_at: occurred,
-              counterparty: counterparty.trim(),
-              currency: currency as "COP" | "USD",
-              // Omitted rather than sent empty: the backend treats an absent
-              // account as "unassigned", which is a real state, and an empty
-              // string is not a valid identifier.
-              account_id: accountId || null,
-              bank: bank.trim(),
-              note: note.trim() || null,
-              // What this counterparty is, not what this one movement is.
-              // Sending it is what keeps the movement out of the bucket
-              // every breakdown by category leaves out; omitting it leaves
-              // the old behaviour, where it shows a merchant only if some
-              // bank email has already taught Finflow that name.
-              category: category || null,
-            });
-      void navigate({
+      const created = await save(sent, occurred);
+      setLeaving(true);
+      noteEntered(created.id);
+      await navigate({
         to: "/transacciones/$transactionId",
         params: { transactionId: created.id },
         replace: true,
       });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo guardar");
+    } catch {
+      // The mutation carries what the server said, shown below.
     }
   }
 
-  const isTransfer = kind === "transfer";
-  const saving = create.isPending || createTransfer.isPending;
   const noAccounts = accounts.accounts.length === 0;
   const accountOf = (id: string) =>
     accounts.accounts.find((account) => account.id === id);
@@ -149,6 +176,8 @@ function NewTransactionScreen() {
   // sets it rather than leaving a mismatch to be refused on save.
   function chooseSide(value: string, set: (value: string) => void) {
     set(value);
+    right("from");
+    right("to");
     const account = accountOf(value);
     if (account) setCurrency(account.currency);
   }
@@ -158,7 +187,7 @@ function NewTransactionScreen() {
       <header className="flex flex-col gap-3">
         <Button
           variant="quiet"
-          className="self-start px-0 py-0 text-xs"
+          className="-my-3 min-h-11 self-start px-0 py-0 text-xs"
           onClick={() => void navigate({ to: "/transacciones" })}
         >
           <ArrowLeft className="size-3.5" />
@@ -174,30 +203,45 @@ function NewTransactionScreen() {
       </header>
 
       <Card lift={false}>
-        <form onSubmit={onSubmit} className="flex flex-col gap-5">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-muted text-sm">Tipo</legend>
-            <div className="grid grid-cols-3 gap-2">
-              <KindTab
-                label="Gasto"
-                active={kind === "outgoing"}
-                onClick={() => setKind("outgoing")}
-              />
-              <KindTab
-                label="Ingreso"
-                active={kind === "incoming"}
-                onClick={() => setKind("incoming")}
-              />
-              <KindTab
-                label="Traslado"
-                active={isTransfer}
-                onClick={() => setKind("transfer")}
+        {/* Spaced by each piece and not by the form: a folded one would
+            otherwise leave its gap behind. */}
+        <form ref={form} noValidate onSubmit={onSubmit} className="flex flex-col">
+          <Tabs label="Tipo" value={kind} options={KINDS} onChange={setKind} />
+
+          <div className="pt-5">
+            <AmountField
+              label={currency === "COP" ? "Monto" : `Monto en ${currency}`}
+              required
+              placeholder="0"
+              value={amount}
+              error={wrong.amount}
+              onChange={(value) => {
+                setAmount(value);
+                right("amount");
+              }}
+            />
+          </div>
+
+          <Collapse open={!isTransfer}>
+            <div className="pt-5">
+              <Field
+                label="Descripción"
+                required
+                maxLength={512}
+                placeholder="Supermercado La Torre"
+                hint="Quién cobró o pagó. Es lo que se usa para reconocer el comercio."
+                value={counterparty}
+                error={wrong.counterparty}
+                onChange={(event) => {
+                  setCounterparty(event.target.value);
+                  right("counterparty");
+                }}
               />
             </div>
-          </fieldset>
+          </Collapse>
 
-          {isTransfer ? (
-            <>
+          <Collapse open={isTransfer}>
+            <div className="flex flex-col gap-5 pt-5">
               <Notice
                 icon={ArrowLeftRight}
                 title="No es gasto ni ingreso: la plata solo cambia de lugar"
@@ -223,6 +267,7 @@ function NewTransactionScreen() {
                 required
                 placeholder="Elige el origen"
                 value={from}
+                error={wrong.from}
                 onChange={(event) => chooseSide(event.target.value, setFrom)}
                 options={sideOptions(to)}
               />
@@ -232,6 +277,7 @@ function NewTransactionScreen() {
                 placeholder="Elige el destino"
                 hint="Si pagaste una tarjeta o un crédito, elígelo aquí: su deuda baja."
                 value={to}
+                error={wrong.to}
                 onChange={(event) => chooseSide(event.target.value, setTo)}
                 options={sideOptions(from)}
               />
@@ -276,57 +322,34 @@ function NewTransactionScreen() {
                   llega; si no, quedará contado dos veces.
                 </Notice>
               ) : null}
-            </>
-          ) : (
-            <Field
-              label="Descripción"
-              required
-              maxLength={512}
-              placeholder="Supermercado La Torre"
-              hint="Quién cobró o pagó. Es lo que se usa para reconocer el comercio."
-              value={counterparty}
-              onChange={(event) => setCounterparty(event.target.value)}
-            />
-          )}
+            </div>
+          </Collapse>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="pt-5">
             <Field
-              label="Monto"
+              label="Fecha y hora"
+              type="datetime-local"
               required
-              inputMode="decimal"
-              placeholder="0"
-              // Sent as a string: the API takes a decimal and a float would
-              // lose cents on the way out.
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-            <Select
-              label="Moneda"
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-              options={catalog.currencies}
+              value={occurredAt}
+              error={wrong.occurredAt}
+              onChange={(event) => {
+                setOccurredAt(event.target.value);
+                right("occurredAt");
+              }}
             />
           </div>
-
-          <Field
-            label="Fecha y hora"
-            type="datetime-local"
-            required
-            value={occurredAt}
-            onChange={(event) => setOccurredAt(event.target.value)}
-          />
 
           {/* Not on a traslado: its accounts are the two sides above, and it
                 is deliberately neither spending nor income, so there is no
                 category bucket for it to fall in and no comercio to create. */}
-          {isTransfer ? null : (
-            <>
+          <Collapse open={!isTransfer}>
+            <div className="flex flex-col gap-5 pt-5">
               <Select
                 label="Cuenta"
                 placeholder="Sin asignar"
                 hint="Dejarla sin asignar es válido: se adopta sola cuando declares la cuenta."
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                onChange={(event) => chooseSide(event.target.value, setAccountId)}
                 options={accounts.accounts.map((account) => ({
                   value: account.id,
                   label: account.name,
@@ -339,68 +362,73 @@ function NewTransactionScreen() {
                 value={category}
                 onChange={setCategory}
               />
-              <Field
-                label="Banco (opcional)"
-                maxLength={512}
-                value={bank}
-                onChange={(event) => setBank(event.target.value)}
-              />
-            </>
-          )}
+            </div>
+          </Collapse>
 
-          <TextArea
-            label="Nota (opcional)"
-            maxLength={512}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-
-          {error ? (
-            <p role="alert" className="text-outgoing text-sm">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="flex gap-3">
-            <Button
+          <div className="pt-3">
+            <button
               type="button"
-              variant="ghost"
-              full
-              onClick={() => void navigate({ to: "/transacciones" })}
+              onClick={() => setMore((is) => !is)}
+              aria-expanded={more}
+              aria-controls={moreId}
+              className="press press-wide flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-muted text-sm hover:text-text"
             >
-              Cancelar
-            </Button>
-            <Button type="submit" full disabled={saving || (isTransfer && noAccounts)}>
-              {saving ? "Guardando…" : "Guardar"}
-            </Button>
+              {isTransfer ? "Nota y moneda" : "Banco, nota y moneda"}
+              <ChevronDown
+                aria-hidden
+                className={cn("chevron-turn size-4 shrink-0", more && "rotate-180")}
+              />
+            </button>
+            <Collapse id={moreId} open={more}>
+              <div className="flex flex-col gap-5 pt-2 pb-1">
+                {isTransfer ? null : (
+                  <Field
+                    label="Banco (opcional)"
+                    maxLength={512}
+                    value={bank}
+                    onChange={(event) => setBank(event.target.value)}
+                  />
+                )}
+                <TextArea
+                  label="Nota (opcional)"
+                  maxLength={512}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <Select
+                  label="Moneda"
+                  value={currency}
+                  onChange={(event) => setCurrency(event.target.value)}
+                  options={catalog.currencies}
+                />
+              </div>
+            </Collapse>
+          </div>
+
+          <div className="flex flex-col gap-4 pt-4">
+            <Failure error={failure} />
+
+            <div className="flex gap-3">
+              <Button
+                variant="ghost"
+                full
+                onClick={() => void navigate({ to: "/transacciones" })}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                full
+                busy={saving ? "Guardando…" : false}
+                disabled={isTransfer && noAccounts}
+              >
+                <Check className="size-4" aria-hidden />
+                Guardar
+              </Button>
+            </div>
           </div>
         </form>
       </Card>
     </div>
-  );
-}
-
-function KindTab({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={
-        active
-          ? "rounded-xl border border-accent bg-accent-soft px-3 py-2.5 text-center font-medium text-sm text-text"
-          : "rounded-xl border border-line px-3 py-2.5 text-center text-muted text-sm hover:text-text"
-      }
-    >
-      {label}
-    </button>
   );
 }

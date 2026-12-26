@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeftRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Account,
   accountsQuery,
@@ -11,11 +11,14 @@ import {
 } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Failure } from "@/components/ui/Failure";
 import { Select } from "@/components/ui/Select";
+import { bringIntoView } from "@/lib/bringIntoView";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
 import { stopsCounting, writtenSideEffect } from "@/lib/declaring";
 import { formatMoney } from "@/lib/money";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 type DeclareTransferBody = Parameters<
   ReturnType<typeof useDeclareTransfer>["mutate"]
@@ -40,12 +43,25 @@ type DeclareTransferBody = Parameters<
  * which is why a matching movement on the chosen account turns the choice
  * back into pairing rather than being offered next to it.
  */
-export function DeclareTransfer({ movement }: { movement: Transaction }) {
+export function DeclareTransfer({
+  movement,
+  onDeclared,
+}: {
+  movement: Transaction;
+  onDeclared: () => void;
+}) {
   // Not suspense: it reads the owner's whole history, and the movement is
   // worth showing while it does.
   const { data: options } = useQuery(transferOptionsQuery(movement.id));
   const { data: held } = useSuspenseQuery(accountsQuery("all"));
   const [open, setOpen] = useState(false);
+  // «Cancelar» puts the focus back on whichever button opened the form.
+  const cancelled = useRef(false);
+  const opener = (button: HTMLButtonElement | null) => {
+    if (!button || !cancelled.current) return;
+    cancelled.current = false;
+    button.focus({ preventScroll: true });
+  };
 
   if (!options || options.refusal !== null) return null;
 
@@ -62,7 +78,11 @@ export function DeclareTransfer({ movement }: { movement: Transaction }) {
         movement={movement}
         options={options}
         accounts={byId}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          cancelled.current = true;
+          setOpen(false);
+        }}
+        onDeclared={onDeclared}
       />
     );
   }
@@ -82,6 +102,8 @@ export function DeclareTransfer({ movement }: { movement: Transaction }) {
         confirm="Sí, es la misma plata"
         request={{ counterpart_movement_id: counterpart.id }}
         onMore={() => setOpen(true)}
+        moreRef={opener}
+        onDeclared={onDeclared}
       />
     );
   }
@@ -100,12 +122,20 @@ export function DeclareTransfer({ movement }: { movement: Transaction }) {
         confirm="Sí, marcar como traslado"
         request={{ counterpart_account_id: only.id }}
         onMore={() => setOpen(true)}
+        moreRef={opener}
+        onDeclared={onDeclared}
       />
     );
   }
 
   return (
-    <Button variant="quiet" full className="text-xs" onClick={() => setOpen(true)}>
+    <Button
+      ref={opener}
+      variant="quiet"
+      full
+      className="min-h-11 text-xs"
+      onClick={() => setOpen(true)}
+    >
       <ArrowLeftRight className="size-3.5" />
       ¿Fue un traslado entre tus cuentas?
     </Button>
@@ -119,6 +149,8 @@ function Proposal({
   confirm,
   request,
   onMore,
+  moreRef,
+  onDeclared,
 }: {
   movement: Transaction;
   title: string;
@@ -126,6 +158,8 @@ function Proposal({
   confirm: string;
   request: DeclareTransferBody;
   onMore: () => void;
+  moreRef: (button: HTMLButtonElement | null) => void;
+  onDeclared: () => void;
 }) {
   const declare = useDeclareTransfer(movement.id);
 
@@ -144,21 +178,26 @@ function Proposal({
         </div>
       </div>
 
-      {declare.error ? (
-        <p role="alert" className="text-outgoing text-sm">
-          {declare.error.message}
-        </p>
-      ) : null}
+      <Failure error={declare.error} />
 
       <div className="flex flex-wrap gap-2">
         <Button
-          className="py-2 text-xs"
-          disabled={declare.isPending}
-          onClick={() => declare.mutate(request)}
+          className="min-h-11 py-2 text-xs"
+          busy={declare.isPending ? "Guardando…" : false}
+          // Awaited rather than given a callback: once it is a transfer this
+          // card is gone, and a callback goes with it.
+          onClick={() =>
+            void declare.mutateAsync(request).then(onDeclared, () => undefined)
+          }
         >
-          {declare.isPending ? "Guardando…" : confirm}
+          {confirm}
         </Button>
-        <Button variant="quiet" className="py-2 text-xs" onClick={onMore}>
+        <Button
+          ref={moreRef}
+          variant="quiet"
+          className="min-h-11 py-2 text-xs"
+          onClick={onMore}
+        >
           Elegir otra opción
         </Button>
       </div>
@@ -176,13 +215,23 @@ function DeclareForm({
   options,
   accounts,
   onClose,
+  onDeclared,
 }: {
   movement: Transaction;
   options: TransferOptions;
   accounts: Map<string, Account>;
   onClose: () => void;
+  onDeclared: () => void;
 }) {
   const declare = useDeclareTransfer(movement.id);
+  const reduced = useReducedMotion();
+  const box = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
+  useEffect(() => {
+    if (!box.current) return;
+    box.current.focus({ preventScroll: true });
+    bringIntoView(box.current, reduced);
+  }, []);
   const outgoing = movement.direction === "outgoing";
   const [choice, setChoice] = useState<Choice>(() => {
     const first = options.counterparts[0];
@@ -199,117 +248,117 @@ function DeclareForm({
   );
 
   function submit() {
-    if (choice.kind === "pair") {
-      declare.mutate({ counterpart_movement_id: choice.movementId });
-    } else if (choice.kind === "account") {
-      if (!accountId || already) return;
-      declare.mutate({ counterpart_account_id: accountId });
-    } else {
-      declare.mutate({});
-    }
+    if (choice.kind === "account" && (!accountId || already)) return;
+    const body: DeclareTransferBody =
+      choice.kind === "pair"
+        ? { counterpart_movement_id: choice.movementId }
+        : choice.kind === "account"
+          ? { counterpart_account_id: accountId }
+          : {};
+    void declare.mutateAsync(body).then(onDeclared, () => undefined);
   }
 
   return (
-    <Card lift={false} className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-medium">Marcar como traslado</h2>
-        <p className="mt-1 text-faint text-xs leading-relaxed">
-          {stopsCounting(movement)} El movimiento del banco se queda tal cual; si
-          cambias de idea, se puede deshacer.
-        </p>
-      </div>
+    <div ref={box} tabIndex={-1} className="rise focus:outline-none">
+      <Card lift={false} className="flex flex-col gap-4">
+        <div>
+          <h2 className="font-medium">Marcar como traslado</h2>
+          <p className="mt-1 text-faint text-xs leading-relaxed">
+            {stopsCounting(movement)} El movimiento del banco se queda tal cual; si
+            cambias de idea, se puede deshacer.
+          </p>
+        </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-muted text-sm">
-          {outgoing ? "¿A dónde fue la plata?" : "¿De dónde vino la plata?"}
-        </legend>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-muted text-sm">
+            {outgoing ? "¿A dónde fue la plata?" : "¿De dónde vino la plata?"}
+          </legend>
 
-        {options.counterparts.map((candidate) => (
+          {options.counterparts.map((candidate) => (
+            <ChoiceButton
+              key={candidate.id}
+              active={choice.kind === "pair" && choice.movementId === candidate.id}
+              onClick={() => setChoice({ kind: "pair", movementId: candidate.id })}
+              label={`Es este: ${formatMoney(candidate.amount, candidate.currency)} · ${formatDateTime(candidate.occurred_at)}`}
+              hint={`${
+                candidate.account_id
+                  ? (accounts.get(candidate.account_id)?.name ?? "otra cuenta tuya")
+                  : candidate.counterparty
+              }. Se emparejan y ningún saldo cambia.`}
+            />
+          ))}
+
+          {options.accounts.length > 0 ? (
+            <ChoiceButton
+              active={choice.kind === "account"}
+              onClick={() => setChoice({ kind: "account" })}
+              label={
+                outgoing
+                  ? "A una cuenta mía en Finflow"
+                  : "De una cuenta mía en Finflow"
+              }
+              hint="Finflow escribe ese lado en la cuenta que elijas y mueve su saldo."
+            />
+          ) : null}
+
           <ChoiceButton
-            key={candidate.id}
-            active={choice.kind === "pair" && choice.movementId === candidate.id}
-            onClick={() => setChoice({ kind: "pair", movementId: candidate.id })}
-            label={`Es este: ${formatMoney(candidate.amount, candidate.currency)} · ${formatDateTime(candidate.occurred_at)}`}
-            hint={`${
-              candidate.account_id
-                ? (accounts.get(candidate.account_id)?.name ?? "otra cuenta tuya")
-                : candidate.counterparty
-            }. Se emparejan y ningún saldo cambia.`}
-          />
-        ))}
-
-        {options.accounts.length > 0 ? (
-          <ChoiceButton
-            active={choice.kind === "account"}
-            onClick={() => setChoice({ kind: "account" })}
+            active={choice.kind === "outside"}
+            onClick={() => setChoice({ kind: "outside" })}
             label={
-              outgoing ? "A una cuenta mía en Finflow" : "De una cuenta mía en Finflow"
+              outgoing
+                ? "A una cuenta mía que no llevo en Finflow"
+                : "De una cuenta mía que no llevo en Finflow"
             }
-            hint="Finflow escribe ese lado en la cuenta que elijas y mueve su saldo."
+            hint="Solo deja de contar en tus totales. Ningún saldo cambia."
           />
+        </fieldset>
+
+        {choice.kind === "account" ? (
+          <>
+            <Select
+              label="Cuenta"
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+              options={options.accounts.map((option) => ({
+                value: option.id,
+                label: option.suggested ? `${option.name} (sugerida)` : option.name,
+              }))}
+            />
+            {already ? (
+              <p
+                role="status"
+                className="rounded-xl border border-warn/30 bg-warn/8 p-3 text-sm"
+              >
+                En esa cuenta ya está este mismo monto el{" "}
+                {formatDateTime(already.occurred_at)}. Emparéjalo arriba: escribir otro
+                lado ahí contaría la plata dos veces.
+              </p>
+            ) : chosen ? (
+              <p className="text-muted text-sm">
+                {writtenSideEffect(movement, chosen)}
+              </p>
+            ) : null}
+          </>
         ) : null}
 
-        <ChoiceButton
-          active={choice.kind === "outside"}
-          onClick={() => setChoice({ kind: "outside" })}
-          label={
-            outgoing
-              ? "A una cuenta mía que no llevo en Finflow"
-              : "De una cuenta mía que no llevo en Finflow"
-          }
-          hint="Solo deja de contar en tus totales. Ningún saldo cambia."
-        />
-      </fieldset>
+        <Failure error={declare.error} />
 
-      {choice.kind === "account" ? (
-        <>
-          <Select
-            label="Cuenta"
-            value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
-            options={options.accounts.map((option) => ({
-              value: option.id,
-              label: option.suggested ? `${option.name} (sugerida)` : option.name,
-            }))}
-          />
-          {already ? (
-            <p
-              role="status"
-              className="rounded-xl border border-warn/30 bg-warn/8 p-3 text-sm"
-            >
-              En esa cuenta ya está este mismo monto el{" "}
-              {formatDateTime(already.occurred_at)}. Emparéjalo arriba: escribir otro
-              lado ahí contaría la plata dos veces.
-            </p>
-          ) : chosen ? (
-            <p className="text-muted text-sm">{writtenSideEffect(movement, chosen)}</p>
-          ) : null}
-        </>
-      ) : null}
-
-      {declare.error ? (
-        <p role="alert" className="text-outgoing text-sm">
-          {declare.error.message}
-        </p>
-      ) : null}
-
-      <div className="flex gap-3">
-        <Button type="button" variant="ghost" full onClick={onClose}>
-          Cancelar
-        </Button>
-        <Button
-          type="button"
-          full
-          disabled={
-            declare.isPending ||
-            (choice.kind === "account" && (!accountId || !!already))
-          }
-          onClick={submit}
-        >
-          {declare.isPending ? "Guardando…" : "Marcar como traslado"}
-        </Button>
-      </div>
-    </Card>
+        <div className="flex gap-3">
+          <Button type="button" variant="ghost" full onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            full
+            disabled={choice.kind === "account" && (!accountId || !!already)}
+            busy={declare.isPending ? "Guardando…" : false}
+            onClick={submit}
+          >
+            Marcar como traslado
+          </Button>
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -330,7 +379,7 @@ function ChoiceButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "rounded-xl border px-3 py-2.5 text-left text-sm",
+        "press press-wide min-h-11 rounded-xl border px-3 py-2.5 text-left text-sm",
         active
           ? "border-accent bg-accent-soft font-medium text-text"
           : "border-line text-muted hover:text-text",

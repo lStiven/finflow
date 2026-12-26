@@ -1,10 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  useNavigate,
-  useRouterState,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Archive,
   ArrowRight,
@@ -13,8 +8,6 @@ import {
   ChevronDown,
   CreditCard,
   Eye,
-  Landmark,
-  Loader2,
   Lock,
   Pencil,
   Percent,
@@ -29,8 +22,8 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
-import { type SubmitEvent, useState } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { attentionOf, watchedCount } from "@/accounts/attention";
 import { balanceIssue, creditLimitIssue, nameIssue } from "@/accounts/edits";
 import { isFinanceable, RATE_BASIS_COPY, toPercent } from "@/accounts/financing";
@@ -52,16 +45,24 @@ import {
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
+import { AmountField } from "@/components/ui/AmountField";
+import { AskFirst } from "@/components/ui/AskFirst";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
+import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { storyOf } from "@/guides/stories";
+import { formatAmountInput, plainAmount } from "@/lib/amount";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { describeBalance, signOf, toChartValue } from "@/lib/money";
+import { useFlip } from "@/lib/useFlip";
+import { useAskedSearch } from "@/navigation/useAskedSearch";
 
 /** Which accounts the list shows. The API's own vocabulary. */
 type Scope = "open" | "closed" | "all";
@@ -72,10 +73,7 @@ const SCOPE_TABS: { value: Scope; label: string }[] = [
   { value: "all", label: "Todas" },
 ];
 
-/**
- * The tab, in the address: back undoes it, and closing an account lands on
- * «Cerradas» as a step somebody can take back. Absent means «Abiertas».
- */
+/** The tab, in the address, so back undoes it. Absent means «Abiertas». */
 type AccountsSearch = { ver?: "cerradas" | "todas" };
 
 const SCOPE_OF = { cerradas: "closed", todas: "all" } as const;
@@ -92,9 +90,12 @@ function searchOf(scope: Scope): AccountsSearch {
       : {};
 }
 
+function readSearch(raw: Record<string, unknown>): AccountsSearch {
+  return raw.ver === "cerradas" || raw.ver === "todas" ? { ver: raw.ver } : {};
+}
+
 export const Route = createFileRoute("/_app/cuentas/")({
-  validateSearch: (raw: Record<string, unknown>): AccountsSearch =>
-    raw.ver === "cerradas" || raw.ver === "todas" ? { ver: raw.ver } : {},
+  validateSearch: readSearch,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) =>
     Promise.all([
@@ -127,9 +128,15 @@ function AccountsScreen() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const scope = scopeOf(search);
-  // The router keeps this list on screen while the next tab loads; this is
-  // what says so.
-  const pending = useRouterState({ select: (state) => state.isLoading });
+  // The tab answers the finger; the list stays, dimmed, until the next one is
+  // here.
+  const asked = scopeOf(useAskedSearch("/cuentas", search, readSearch));
+  const pending = asked !== scope;
+  // Closing takes the account out of the list, so what happened, and the way
+  // back, is said above it.
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const move = (id: string, name: string, closed: boolean) =>
+    setMoved((was) => ({ id, name, closed, count: (was?.count ?? 0) + 1 }));
   const showScope = (next: Scope) => void navigate({ search: searchOf(next) });
 
   const { data: open } = useSuspenseQuery(accountsQuery("open"));
@@ -138,6 +145,9 @@ function AccountsScreen() {
   const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
 
   const accounts = data.accounts;
+  // Whatever is left when one goes slides into its place.
+  const list = useRef<HTMLElement>(null);
+  useFlip(list, accounts.map((account) => account.id).join());
   const primary = open.net_worth[0] ?? null;
   const others = open.net_worth.slice(1);
   // Nothing at all, ever — the only case the first-run explanation is for. A
@@ -176,7 +186,7 @@ function AccountsScreen() {
       ) : (
         <div className="flex flex-col gap-8">
           {primary ? (
-            <NetWorthStrip
+            <Position
               total={primary.total}
               assets={primary.assets}
               liabilities={primary.liabilities}
@@ -200,11 +210,21 @@ function AccountsScreen() {
                 {accounts.length}
               </span>
             </h2>
-            <ScopeTabs scope={scope} pending={pending} onChange={showScope} />
+            <Tabs
+              label="Qué cuentas ver"
+              value={asked}
+              options={SCOPE_TABS}
+              onChange={showScope}
+              compact
+            />
           </div>
 
+          {moved ? (
+            <MovedNotice key={moved.count} moved={moved} onMoved={move} />
+          ) : null}
+
           {accounts.length === 0 ? (
-            <Card lift={false}>
+            <Card lift={false} className={cn(pending && "opacity-60")}>
               <p className="py-8 text-center text-muted text-sm">
                 {scope === "closed"
                   ? "No has cerrado ninguna cuenta."
@@ -213,21 +233,24 @@ function AccountsScreen() {
             </Card>
           ) : (
             <section
+              ref={list}
+              aria-busy={pending}
               className={cn(
                 // Stretched so a row's feet line up, except while a card has a
                 // section open: its neighbour would grow by the whole panel.
-                "grid grid-cols-1 gap-4 has-data-open:items-start [&>*]:min-w-0 md:grid-cols-2",
+                "grid grid-cols-1 gap-4 transition-opacity has-data-unfolded:items-start [&>*]:min-w-0 md:grid-cols-2",
                 pending && "opacity-60",
               )}
             >
               {accounts.map((account, index) => (
-                <AccountCard
-                  key={account.id}
-                  account={account}
-                  kindLabel={labelOf(account.kind)}
-                  index={index}
-                  onClosed={() => showScope("closed")}
-                />
+                <div key={account.id} data-flip={account.id} className="grid">
+                  <AccountCard
+                    account={account}
+                    kindLabel={labelOf(account.kind)}
+                    index={index}
+                    onMoved={move}
+                  />
+                </div>
               ))}
             </section>
           )}
@@ -249,26 +272,35 @@ const HELP: PageHelp = {
   ],
 };
 
-function ScopeTabs({
-  scope,
-  pending,
-  onChange,
-}: {
-  scope: Scope;
-  pending: boolean;
-  onChange: (next: Scope) => void;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <Tabs
-        label="Qué cuentas ver"
-        value={scope}
-        options={SCOPE_TABS}
-        onChange={onChange}
-        compact
-      />
-      {pending ? <Loader2 className="size-4 animate-spin text-faint" /> : null}
-    </div>
+/** An account that has just been closed, or opened again. */
+type Moved = { id: string; name: string; closed: boolean; count: number };
+
+type OnMoved = (id: string, name: string, closed: boolean) => void;
+
+function MovedNotice({ moved, onMoved }: { moved: Moved; onMoved: OnMoved }) {
+  const reopen = useReopenAccount(moved.id);
+
+  return moved.closed ? (
+    <Said title={`Cerraste ${moved.name}.`}>
+      <p>Sigue en «Cerradas», con sus movimientos y su saldo.</p>
+      <Failure error={reopen.error} />
+      <Button
+        variant="ghost"
+        className="mt-2 min-h-11 py-2 text-xs"
+        busy={reopen.isPending ? "Reabriendo…" : false}
+        onClick={() =>
+          void reopen.mutateAsync().then(
+            () => onMoved(moved.id, moved.name, false),
+            () => undefined,
+          )
+        }
+      >
+        <RotateCcw className="size-3.5" aria-hidden />
+        Reabrir
+      </Button>
+    </Said>
+  ) : (
+    <Said title={`${moved.name} está abierta otra vez.`} />
   );
 }
 
@@ -387,13 +419,13 @@ const PITCH = [
 /* ------------------------------------------------------------- con cuentas */
 
 /**
- * The three figures, each with the line that says what it is made of.
+ * One question, «¿cuánto tengo?», and the two figures its answer is made of.
  *
- * «Debes» is the one that needed it: a loan watched rather than counted sits
- * in the list below with a debt on it, and a «Debes» that leaves it out reads
- * as a sum that does not add up until somebody says why.
+ * «Debes» says what it leaves out: a loan watched rather than counted sits in
+ * the list below with a debt on it, and without that line the sum reads as one
+ * that does not add up.
  */
-function NetWorthStrip({
+function Position({
   total,
   assets,
   liabilities,
@@ -407,87 +439,84 @@ function NetWorthStrip({
   /** Open accounts kept outside every total. */
   watched: number;
 }) {
-  const figures = [
-    {
-      label: "Patrimonio",
-      amount: total,
-      hue: "violet" as const,
-      icon: Wallet,
-      caption: "Lo que tienes menos lo que debes",
-    },
-    {
-      label: "Tienes",
-      amount: assets,
-      hue: "green" as const,
-      icon: Landmark,
-      caption: "Cuentas, efectivo e inversiones",
-    },
-    {
-      label: "Debes",
-      amount: liabilities,
-      hue: "accent" as const,
-      icon: CreditCard,
-      // Loans and mortgages are watched, never counted (the catalogue's
-      // `informational`), so what is owed here is the cards.
-      caption:
-        watched === 0
-          ? "Tus tarjetas de crédito"
-          : `Tus tarjetas; sin ${watched === 1 ? "el crédito" : `los ${watched} créditos`} que solo vigilas`,
-    },
-  ];
-
   return (
-    <section aria-label="Tu posición" className="grid gap-3 sm:grid-cols-3">
-      {figures.map(({ label, amount, hue, icon: Icon, caption }, index) => (
-        <div
-          key={label}
-          className={cn(
-            "surface surface-static rise flex flex-col gap-2 rounded-card border border-line bg-surface p-5",
-            hue === "violet" && "glow-violet",
-            hue === "green" && "glow-green",
-            hue === "accent" && "glow-accent",
-          )}
-          style={{ animationDelay: `${index * 70}ms` }}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-muted text-sm">{label}</p>
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-8 shrink-0 place-items-center rounded-lg",
-                hue === "violet" && "bg-violet/12 text-violet",
-                hue === "green" && "bg-incoming/12 text-incoming",
-                hue === "accent" && "bg-accent/12 text-accent",
-              )}
-            >
-              <Icon className="size-4" />
-            </span>
-          </div>
-          <CountUpMoney
-            amount={amount}
-            currency={currency}
-            size="md"
-            tone={
-              hue === "green" ? "positive" : hue === "accent" ? "negative" : "plain"
-            }
-          />
-          <p className="text-faint text-xs">{caption}</p>
+    <section aria-label="Tu posición">
+      <Card
+        glow="violet"
+        lift={false}
+        className="rise flex flex-col gap-5 md:flex-row md:items-center md:justify-between md:gap-10"
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-muted text-sm">Patrimonio</p>
+          <CountUpMoney amount={total} currency={currency} size="lg" />
+          <p className="text-faint text-xs">Lo que tienes menos lo que debes</p>
         </div>
-      ))}
+
+        <div className="grid grid-cols-2 gap-4 border-line border-t pt-4 md:gap-10 md:border-t-0 md:border-l md:pt-0 md:pl-10">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-muted text-sm">Tienes</p>
+            <CountUpMoney
+              amount={assets}
+              currency={currency}
+              size="sm"
+              tone="positive"
+              className="font-semibold"
+            />
+            <p className="text-faint text-xs">Cuentas, efectivo e inversiones</p>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-muted text-sm">Debes</p>
+            <CountUpMoney
+              amount={liabilities}
+              currency={currency}
+              size="sm"
+              tone="negative"
+              className="font-semibold"
+            />
+            {/* Loans and mortgages are watched, never counted (the catalogue's
+                `informational`), so what is owed here is the cards. */}
+            <p className="text-faint text-xs">
+              {watched === 0
+                ? "Tus tarjetas de crédito"
+                : `Tus tarjetas; sin ${watched === 1 ? "el crédito" : `los ${watched} créditos`} que solo vigilas`}
+            </p>
+          </div>
+        </div>
+      </Card>
     </section>
   );
+}
+
+/** Longer than a section takes to fold (`--time-panel`). */
+const FOLDED_MS = 420;
+
+/**
+ * True from the moment a section opens until the last one has folded: the card
+ * beside it is only stretched to match while neither is on the move.
+ */
+function useUnfolded(open: boolean): boolean {
+  const [unfolded, setUnfolded] = useState(open);
+  if (open && !unfolded) setUnfolded(true);
+
+  useEffect(() => {
+    if (open || !unfolded) return;
+    const timer = window.setTimeout(() => setUnfolded(false), FOLDED_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, unfolded]);
+
+  return unfolded;
 }
 
 function AccountCard({
   account,
   kindLabel,
   index,
-  onClosed,
+  onMoved,
 }: {
   account: Account;
   kindLabel: string;
   index: number;
-  onClosed: () => void;
+  onMoved: OnMoved;
 }) {
   // Tone and caption both from the one place allowed to decide what a balance
   // means: a paid-off card must not read "Debes" beside a zero.
@@ -506,6 +535,7 @@ function AccountCard({
   const [open, setOpen] = useState<Section | null>(null);
   const toggle = (section: Section) =>
     setOpen((current) => (current === section ? null : section));
+  const unfolded = useUnfolded(open !== null);
 
   return (
     <Card
@@ -516,7 +546,7 @@ function AccountCard({
         closed && "border-dashed",
       )}
       style={{ animationDelay: `${index * 60}ms` }}
-      data-open={open === null ? undefined : ""}
+      data-unfolded={unfolded ? "" : undefined}
     >
       <span
         aria-hidden
@@ -598,18 +628,11 @@ function AccountCard({
         />
       ) : null}
 
-      <p className="text-faint text-xs">
-        {account.movements_applied === 0
-          ? "Todavía no se le ha asignado ningún movimiento."
-          : `${account.movements_applied} ${
-              account.movements_applied === 1
-                ? "movimiento asignado"
-                : "movimientos asignados"
-            }.`}
-        {closed && account.closed_at !== null
-          ? ` Cerrada el ${formatDate(account.closed_at)}.`
-          : ""}
-      </p>
+      {account.closed_at !== null ? (
+        <p className="text-faint text-xs">
+          Cerrada el {formatDate(account.closed_at)}.
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-2.5">
         {canLinkAlerts(account.kind) ? (
@@ -642,18 +665,26 @@ function AccountCard({
           open={open === "settings"}
           onToggle={() => toggle("settings")}
         >
-          <Settings account={account} onClosed={onClosed} />
+          <Settings account={account} onMoved={onMoved} />
         </Panel>
       </div>
 
-      <Link
-        to="/transacciones"
-        search={{ account: account.id }}
-        className="-m-1 mt-auto flex items-center gap-1.5 self-start rounded-lg p-1 text-cyan text-sm transition-colors hover:text-text"
-      >
-        Ver sus movimientos
-        <ArrowRight className="size-3.5" aria-hidden />
-      </Link>
+      {account.movements_applied === 0 ? (
+        <p className="mt-auto text-faint text-xs">
+          Todavía no se le ha asignado ningún movimiento.
+        </p>
+      ) : (
+        <Link
+          to="/transacciones"
+          search={{ account: account.id }}
+          className="-my-3 mt-auto flex min-h-11 items-center gap-1.5 self-start text-cyan text-sm transition-colors hover:text-text"
+        >
+          {account.movements_applied === 1
+            ? "Ver su movimiento"
+            : `Ver sus ${account.movements_applied} movimientos`}
+          <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      )}
     </Card>
   );
 }
@@ -732,8 +763,8 @@ function CreditBar({ account }: { account: Account }) {
         className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-accent to-violet transition-[width] duration-700 ease-out"
-          style={{ width: `${percent}%` }}
+          className="share-bar h-full rounded-full bg-gradient-to-r from-accent to-violet"
+          style={{ "--share": used } as CSSProperties}
         />
       </div>
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-faint text-xs">
@@ -783,7 +814,7 @@ function Panel({
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={id}
-        className="flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
+        className="press press-wide flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left hover:bg-surface-raised"
       >
         <Icon className="size-3.5 shrink-0 text-faint" />
         <span className="min-w-0 flex-1 truncate text-muted text-xs">{summary}</span>
@@ -795,17 +826,15 @@ function Panel({
         <ChevronDown
           aria-hidden
           className={cn(
-            "size-3.5 shrink-0 text-faint transition-transform duration-200",
+            "chevron-turn size-3.5 shrink-0 text-faint",
             open && "rotate-180",
           )}
         />
       </button>
 
-      {open ? (
-        <div id={id} className="rise flex flex-col gap-4 border-line border-t p-3.5">
-          {children}
-        </div>
-      ) : null}
+      <Collapse id={id} open={open}>
+        <div className="flex flex-col gap-4 border-line border-t p-3.5">{children}</div>
+      </Collapse>
     </div>
   );
 }
@@ -930,6 +959,14 @@ function AttentionNotice({
  */
 function Instruments({ account }: { account: Account }) {
   const count = account.instruments.length;
+  // The one just linked, pointed at once it is in the list.
+  const [linked, setLinked] = useState<string | null>(null);
+  // How many have been taken off: the row that asked goes with its card.
+  const [gone, setGone] = useState(0);
+  const farewell = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (gone > 0) farewell.current?.focus({ preventScroll: true });
+  }, [gone]);
 
   return (
     <>
@@ -942,13 +979,32 @@ function Instruments({ account }: { account: Account }) {
       {count > 0 ? (
         <ul className="flex flex-col gap-2">
           {account.instruments.map((instrument) => (
-            <InstrumentRow key={instrument} account={account} instrument={instrument} />
+            <InstrumentRow
+              key={instrument}
+              account={account}
+              instrument={instrument}
+              fresh={instrument === linked}
+              onUnlinked={() => setGone((times) => times + 1)}
+            />
           ))}
         </ul>
       ) : null}
 
+      {gone > 0 ? (
+        <p
+          ref={farewell}
+          key={gone}
+          role="status"
+          tabIndex={-1}
+          className="rise flex items-center gap-1.5 text-incoming text-xs focus:outline-none"
+        >
+          <Check className="size-3.5" aria-hidden />
+          Desenlazada. Sus movimientos quedaron sin asignar.
+        </p>
+      ) : null}
+
       {account.closed_at === null ? (
-        <LinkInstrumentForm account={account} />
+        <LinkInstrumentForm account={account} onLinked={setLinked} />
       ) : (
         <p className="text-faint text-xs">
           Está cerrada, así que no adopta movimientos nuevos y no tiene sentido
@@ -974,82 +1030,70 @@ function Instruments({ account }: { account: Account }) {
 function InstrumentRow({
   account,
   instrument,
+  fresh,
+  onUnlinked,
 }: {
   account: Account;
   instrument: string;
+  fresh: boolean;
+  onUnlinked: () => void;
 }) {
   const unlink = useUnlinkInstrument(account.id);
-  const [confirming, setConfirming] = useState(false);
   const parts = parseInstrument(instrument);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (fresh) row.current?.focus({ preventScroll: true });
+  }, [fresh]);
 
   return (
-    <li className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs">
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1">{describeInstrument(instrument)}</span>
-        {parts !== null && !confirming ? (
-          <button
-            type="button"
-            aria-label={`Desenlazar ${describeInstrument(instrument)}`}
-            className="-my-2 grid size-11 shrink-0 place-items-center rounded-lg text-faint hover:bg-outgoing/10 hover:text-outgoing"
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2 className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+    <li
+      ref={row}
+      tabIndex={-1}
+      className={cn(
+        "relative rounded-lg border border-line bg-surface text-xs focus:outline-none",
+        fresh && "arrived before:inset-x-0",
+      )}
+    >
+      <p className="flex min-h-11 items-center pr-12 pl-2.5">
+        {describeInstrument(instrument)}
+      </p>
 
-      {confirming && parts !== null ? (
-        <div className="mt-2 flex flex-col gap-2 rounded-lg border border-warn/30 bg-warn/10 p-2.5">
-          <p className="flex items-start gap-2 leading-relaxed">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />
-            <span>
-              Sus movimientos vuelven a quedar sin asignar y el saldo de{" "}
-              <strong>{account.name}</strong> baja lo que ellos aportaban. Para moverlos
-              a otra cuenta, enlaza ahí la misma tarjeta.
-            </span>
+      {parts === null ? null : (
+        <AskFirst
+          tone="warn"
+          label={<Trash2 className="size-3.5" aria-hidden />}
+          name={`Desenlazar ${describeInstrument(instrument)}`}
+          className="absolute top-0 right-0 size-11 rounded-lg p-0 text-faint hover:bg-outgoing/10 hover:text-outgoing"
+          question={`¿Desenlazar ${describeInstrument(instrument)}?`}
+          yes="Sí, desenlazar"
+          working="Desenlazando…"
+          onYes={async () => {
+            await unlink.mutateAsync({
+              bank: parts.bank,
+              instrument_kind: parts.kind as InstrumentKind,
+              last_four: parts.lastFour,
+            });
+            onUnlinked();
+          }}
+        >
+          <p>
+            Sus movimientos vuelven a quedar sin asignar y el saldo de{" "}
+            <strong className="text-text">{account.name}</strong> baja lo que ellos
+            aportaban. Para moverlos a otra cuenta, enlaza ahí la misma tarjeta.
           </p>
-          <Failed error={unlink.error} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="ghost"
-              className="py-1.5 text-xs"
-              disabled={unlink.isPending}
-              onClick={() => {
-                unlink.mutate(
-                  {
-                    bank: parts.bank,
-                    instrument_kind: parts.kind as InstrumentKind,
-                    last_four: parts.lastFour,
-                  },
-                  { onSuccess: () => setConfirming(false) },
-                );
-              }}
-            >
-              {unlink.isPending ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Desenlazando…
-                </>
-              ) : (
-                "Sí, desenlazar"
-              )}
-            </Button>
-            <Button
-              variant="quiet"
-              className="py-1.5 text-xs"
-              disabled={unlink.isPending}
-              onClick={() => setConfirming(false)}
-            >
-              Mejor no
-            </Button>
-          </div>
-        </div>
-      ) : null}
+        </AskFirst>
+      )}
     </li>
   );
 }
 
-function LinkInstrumentForm({ account }: { account: Account }) {
+function LinkInstrumentForm({
+  account,
+  onLinked,
+}: {
+  account: Account;
+  onLinked: (instrument: string | null) => void;
+}) {
   // Already in the cache: the route loads it, so this suspends on nothing.
   const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
   const link = useLinkInstrument(account.id);
@@ -1067,6 +1111,7 @@ function LinkInstrumentForm({ account }: { account: Account }) {
     // Cleared first: a failed retry must not sit beside the previous
     // attempt's "adopted N movements".
     setApplied(null);
+    onLinked(null);
     const before = account.movements_applied;
     try {
       const updated = await link.mutateAsync({
@@ -1075,6 +1120,9 @@ function LinkInstrumentForm({ account }: { account: Account }) {
         last_four: lastFour.trim(),
       });
       setApplied(updated.movements_applied - before);
+      onLinked(
+        updated.instruments.find((each) => !account.instruments.includes(each)) ?? null,
+      );
       setKind("");
       setLastFour("");
     } catch {
@@ -1114,11 +1162,7 @@ function LinkInstrumentForm({ account }: { account: Account }) {
         }))}
       />
 
-      {link.error ? (
-        <p role="alert" className="text-outgoing text-sm">
-          {link.error.message}
-        </p>
-      ) : null}
+      <Failure error={link.error} />
 
       {applied !== null ? (
         <p
@@ -1135,17 +1179,12 @@ function LinkInstrumentForm({ account }: { account: Account }) {
       <Button
         type="submit"
         variant="ghost"
-        className="self-start py-2 text-xs"
-        disabled={!ready || link.isPending}
+        className="min-h-11 self-start py-2 text-xs"
+        disabled={!ready}
+        busy={link.isPending ? "Enlazando…" : false}
       >
-        {link.isPending ? (
-          <>
-            <Loader2 className="size-3.5 animate-spin" />
-            Enlazando…
-          </>
-        ) : (
-          `Enlazar ${kind === "" ? "otra tarjeta o cuenta" : instrumentLabel(kind).toLowerCase()}`
-        )}
+        Enlazar{" "}
+        {kind === "" ? "otra tarjeta o cuenta" : instrumentLabel(kind).toLowerCase()}
       </Button>
     </form>
   );
@@ -1154,7 +1193,7 @@ function LinkInstrumentForm({ account }: { account: Account }) {
 /* ------------------------------------------------------------------ ajustes */
 
 /** The three things about an account that are the owner's to change, and the end of it. */
-function Settings({ account, onClosed }: { account: Account; onClosed: () => void }) {
+function Settings({ account, onMoved }: { account: Account; onMoved: OnMoved }) {
   const owed = account.category === "liability";
 
   return (
@@ -1163,9 +1202,9 @@ function Settings({ account, onClosed }: { account: Account; onClosed: () => voi
       <BalanceForm account={account} />
       {owed ? <CreditLimitForm account={account} /> : null}
       {account.closed_at === null ? (
-        <CloseForm account={account} onClosed={onClosed} />
+        <CloseForm account={account} onMoved={onMoved} />
       ) : (
-        <ReopenForm account={account} />
+        <ReopenForm account={account} onMoved={onMoved} />
       )}
     </>
   );
@@ -1204,15 +1243,6 @@ function Saved({ children }: { children: ReactNode }) {
   );
 }
 
-function Failed({ error }: { error: Error | null }) {
-  if (error === null) return null;
-  return (
-    <p role="alert" className="text-outgoing text-xs">
-      {error.message}
-    </p>
-  );
-}
-
 function RenameForm({ account }: { account: Account }) {
   const rename = useRenameAccount(account.id);
   const [name, setName] = useState(account.name);
@@ -1231,7 +1261,7 @@ function RenameForm({ account }: { account: Account }) {
       setName(next.name);
       setSaved(true);
     } catch {
-      // `rename.error` carries it and `Failed` reports it below.
+      // `rename.error` carries it shown below.
     }
   }
 
@@ -1245,29 +1275,23 @@ function RenameForm({ account }: { account: Account }) {
         <Field
           label="Nombre de la cuenta"
           value={name}
+          error={changed ? issue : undefined}
           maxLength={120}
           onChange={(event) => {
             setName(event.target.value);
             setSaved(false);
           }}
         />
-        {changed && issue ? <p className="text-outgoing text-xs">{issue}</p> : null}
-        <Failed error={rename.error} />
+        <Failure error={rename.error} />
         {saved && !changed ? <Saved>Nombre guardado.</Saved> : null}
         <Button
           type="submit"
           variant="ghost"
-          className="self-start py-2 text-xs"
-          disabled={!canSave}
+          className="min-h-11 self-start py-2 text-xs"
+          disabled={!changed || issue !== undefined}
+          busy={rename.isPending ? "Guardando…" : false}
         >
-          {rename.isPending ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Guardando…
-            </>
-          ) : (
-            "Guardar nombre"
-          )}
+          Guardar nombre
         </Button>
       </form>
     </EditRow>
@@ -1284,11 +1308,11 @@ function RenameForm({ account }: { account: Account }) {
  */
 function BalanceForm({ account }: { account: Account }) {
   const restate = useRestateBalance(account.id);
-  const [balance, setBalance] = useState(account.balance);
+  const [balance, setBalance] = useState(() => formatAmountInput(account.balance));
   const [saved, setSaved] = useState(false);
 
-  const issue = balanceIssue(balance, account.kind);
-  const changed = balance.trim() !== account.balance;
+  const issue = balanceIssue(plainAmount(balance), account.kind);
+  const changed = balance.trim() !== formatAmountInput(account.balance);
   const canSave = issue === undefined && changed && !restate.isPending;
   const owed = account.category === "liability";
 
@@ -1297,11 +1321,11 @@ function BalanceForm({ account }: { account: Account }) {
     if (!canSave) return;
     setSaved(false);
     try {
-      const next = await restate.mutateAsync({ balance: balance.trim() });
-      setBalance(next.balance);
+      const next = await restate.mutateAsync({ balance: plainAmount(balance) });
+      setBalance(formatAmountInput(next.balance));
       setSaved(true);
     } catch {
-      // `restate.error` carries it and `Failed` reports it below.
+      // `restate.error` carries it shown below.
     }
   }
 
@@ -1316,35 +1340,29 @@ function BalanceForm({ account }: { account: Account }) {
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-2">
-        <Field
+        <AmountField
+          signed
           label={owed ? "¿Cuánto debe hoy?" : "¿Cuánto tiene hoy?"}
-          inputMode="decimal"
           placeholder="0"
           value={balance}
-          onChange={(event) => {
-            setBalance(event.target.value);
+          error={changed ? issue : undefined}
+          onChange={(value) => {
+            setBalance(value);
             setSaved(false);
           }}
         />
-        {changed && issue ? <p className="text-outgoing text-xs">{issue}</p> : null}
-        <Failed error={restate.error} />
+        <Failure error={restate.error} />
         {saved && !changed ? (
           <Saved>Saldo corregido. Ningún movimiento se tocó.</Saved>
         ) : null}
         <Button
           type="submit"
           variant="ghost"
-          className="self-start py-2 text-xs"
-          disabled={!canSave}
+          className="min-h-11 self-start py-2 text-xs"
+          disabled={!changed || issue !== undefined}
+          busy={restate.isPending ? "Guardando…" : false}
         >
-          {restate.isPending ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Guardando…
-            </>
-          ) : (
-            "Corregir saldo"
-          )}
+          Corregir saldo
         </Button>
       </form>
     </EditRow>
@@ -1354,11 +1372,13 @@ function BalanceForm({ account }: { account: Account }) {
 /** Only a liability has one; sending a limit on an asset is a 422, not a no-op. */
 function CreditLimitForm({ account }: { account: Account }) {
   const setLimit = useSetCreditLimit(account.id);
-  const [limit, setLimit_] = useState(account.credit_limit ?? "");
+  const shown = (stored: string | null) =>
+    stored === null ? "" : formatAmountInput(stored);
+  const [limit, setLimit_] = useState(() => shown(account.credit_limit));
   const [saved, setSaved] = useState(false);
 
-  const issue = creditLimitIssue(limit);
-  const changed = limit.trim() !== (account.credit_limit ?? "");
+  const issue = creditLimitIssue(plainAmount(limit));
+  const changed = limit.trim() !== shown(account.credit_limit);
   const canSave = issue === undefined && changed && !setLimit.isPending;
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -1369,12 +1389,12 @@ function CreditLimitForm({ account }: { account: Account }) {
       // Empty clears it: the endpoint takes the whole fact, so "no limit" is
       // a value that has to be sent rather than a field left out.
       const next = await setLimit.mutateAsync({
-        credit_limit: limit.trim() === "" ? null : limit.trim(),
+        credit_limit: limit.trim() === "" ? null : plainAmount(limit),
       });
-      setLimit_(next.credit_limit ?? "");
+      setLimit_(shown(next.credit_limit));
       setSaved(true);
     } catch {
-      // `setLimit.error` carries it and `Failed` reports it below.
+      // `setLimit.error` carries it shown below.
     }
   }
 
@@ -1385,33 +1405,26 @@ function CreditLimitForm({ account }: { account: Account }) {
       hint="El máximo que el banco te deja deber. Es lo que permite mostrar cuánto te queda disponible. Déjalo vacío para quitarlo."
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-2">
-        <Field
+        <AmountField
           label="Cupo total"
-          inputMode="decimal"
           placeholder="Sin cupo declarado"
           value={limit}
-          onChange={(event) => {
-            setLimit_(event.target.value);
+          error={changed ? issue : undefined}
+          onChange={(value) => {
+            setLimit_(value);
             setSaved(false);
           }}
         />
-        {changed && issue ? <p className="text-outgoing text-xs">{issue}</p> : null}
-        <Failed error={setLimit.error} />
+        <Failure error={setLimit.error} />
         {saved && !changed ? <Saved>Cupo guardado.</Saved> : null}
         <Button
           type="submit"
           variant="ghost"
-          className="self-start py-2 text-xs"
-          disabled={!canSave}
+          className="min-h-11 self-start py-2 text-xs"
+          disabled={!changed || issue !== undefined}
+          busy={setLimit.isPending ? "Guardando…" : false}
         >
-          {setLimit.isPending ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Guardando…
-            </>
-          ) : (
-            "Guardar cupo"
-          )}
+          Guardar cupo
         </Button>
       </form>
     </EditRow>
@@ -1419,25 +1432,12 @@ function CreditLimitForm({ account }: { account: Account }) {
 }
 
 /**
- * Closing, behind a confirmation, because there is no way back.
- *
- * The API has no reopen and no delete, deliberately: a closed account still
- * explains the movements it already holds. What the confirmation has to say is
- * the consequence somebody would not guess — alerts from its card keep
- * arriving and land unassigned, because a closed account takes no movements.
+ * Closing, behind a question. What it has to say is the consequence somebody
+ * would not guess: alerts from its card keep arriving and land unassigned,
+ * because a closed account takes no movements.
  */
-function CloseForm({ account, onClosed }: { account: Account; onClosed: () => void }) {
+function CloseForm({ account, onMoved }: { account: Account; onMoved: OnMoved }) {
   const close = useCloseAccount(account.id);
-  const [confirming, setConfirming] = useState(false);
-
-  async function onConfirm() {
-    try {
-      await close.mutateAsync();
-      onClosed();
-    } catch {
-      // `close.error` carries it and `Failed` reports it below.
-    }
-  }
 
   return (
     <EditRow
@@ -1445,59 +1445,32 @@ function CloseForm({ account, onClosed }: { account: Account; onClosed: () => vo
       title="Cerrar la cuenta"
       hint="Deja de recibir movimientos nuevos. No se borra: sus movimientos y su saldo siguen ahí, explicando lo que ya pasó."
     >
-      {confirming ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-warn/30 bg-warn/10 p-3">
-          <p className="flex items-start gap-2 text-xs leading-relaxed">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />
-            <span>
-              Vas a cerrar <strong>{account.name}</strong>. Si su tarjeta sigue enviando
-              alertas, esos movimientos quedarán sin asignar. Puedes volver a abrirla
-              cuando quieras.
-            </span>
-          </p>
-          <Failed error={close.error} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="ghost"
-              className="py-2 text-xs"
-              disabled={close.isPending}
-              onClick={onConfirm}
-            >
-              {close.isPending ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Cerrando…
-                </>
-              ) : (
-                "Sí, cerrarla"
-              )}
-            </Button>
-            <Button
-              variant="quiet"
-              className="py-2 text-xs"
-              disabled={close.isPending}
-              onClick={() => setConfirming(false)}
-            >
-              Mejor no
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button
-          variant="ghost"
-          className="self-start py-2 text-xs"
-          onClick={() => setConfirming(true)}
-        >
-          <Archive className="size-3.5" />
-          Cerrar cuenta
-        </Button>
-      )}
+      <AskFirst
+        variant="ghost"
+        tone="warn"
+        label={
+          <>
+            <Archive className="size-3.5" aria-hidden />
+            Cerrar cuenta
+          </>
+        }
+        question={`¿Cerrar ${account.name}?`}
+        yes="Sí, cerrarla"
+        working="Cerrando…"
+        onYes={async () => {
+          await close.mutateAsync();
+          onMoved(account.id, account.name, true);
+        }}
+      >
+        Si su tarjeta sigue enviando alertas, esos movimientos quedarán sin asignar.
+        Puedes volver a abrirla cuando quieras.
+      </AskFirst>
     </EditRow>
   );
 }
 
 /** The way back from a closure that turned out to be wrong. */
-function ReopenForm({ account }: { account: Account }) {
+function ReopenForm({ account, onMoved }: { account: Account; onMoved: OnMoved }) {
   const reopen = useReopenAccount(account.id);
 
   return (
@@ -1510,24 +1483,20 @@ function ReopenForm({ account }: { account: Account }) {
         Al reabrirla vuelve a la lista de cuentas abiertas y sus alertas caen otra vez
         aquí. Nada de lo que ya tiene cambia: la historia nunca se fue.
       </p>
-      <Failed error={reopen.error} />
+      <Failure error={reopen.error} />
       <Button
         variant="ghost"
-        className="self-start py-2 text-xs"
-        disabled={reopen.isPending}
-        onClick={() => reopen.mutate()}
+        className="min-h-11 self-start py-2 text-xs"
+        busy={reopen.isPending ? "Reabriendo…" : false}
+        onClick={() =>
+          void reopen.mutateAsync().then(
+            () => onMoved(account.id, account.name, false),
+            () => undefined,
+          )
+        }
       >
-        {reopen.isPending ? (
-          <>
-            <Loader2 className="size-3.5 animate-spin" />
-            Reabriendo…
-          </>
-        ) : (
-          <>
-            <RotateCcw className="size-3.5" />
-            Volver a abrirla
-          </>
-        )}
+        <RotateCcw className="size-3.5" aria-hidden />
+        Volver a abrirla
       </Button>
     </EditRow>
   );

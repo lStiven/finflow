@@ -10,19 +10,15 @@ import {
   useAmendBill,
   useDeclareBill,
 } from "@/api/queries";
-import { AmountField } from "@/bills/AmountField";
-import { Failure } from "@/bills/Failure";
-import {
-  CADENCES,
-  cadenceLabel,
-  formatAmountInput,
-  parseAmount,
-} from "@/bills/schedule";
+import { CADENCES, cadenceLabel } from "@/bills/schedule";
+import { AmountField } from "@/components/ui/AmountField";
 import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
 import { Sheet } from "@/components/ui/Sheet";
+import { formatAmountInput, parseAmount } from "@/lib/amount";
 import { cn } from "@/lib/cn";
 import { todayIso } from "@/lib/dates";
 import { categoryLabel, UNCATEGORIZED } from "@/merchants/categories";

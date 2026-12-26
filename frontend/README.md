@@ -181,6 +181,8 @@ src/
 ├── merchants/    lo mismo para comercios: categorías, origen de los alias, qué
 │                 grafía no se le puede quitar a un comercio
 ├── transfers/    declarar después que un movimiento fue un traslado
+├── movements/    cómo se llama un movimiento, qué le falta al escribirlo y qué se le
+│                 acaba de hacer
 ├── bills/        el calendario de cobros, cómo se ve cada uno y lo que el detector propone
 ├── plan/         la tarjeta del disponible del mes
 ├── budgets/      el progreso de cada presupuesto y su resumen

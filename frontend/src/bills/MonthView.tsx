@@ -14,9 +14,11 @@ import {
 } from "@/bills/month";
 import { Card } from "@/components/ui/Card";
 import { SuccessMark } from "@/components/ui/SuccessMark";
+import { bringIntoView } from "@/lib/bringIntoView";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { useDirection } from "@/lib/useDirection";
 import { useFlip } from "@/lib/useFlip";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
@@ -68,20 +70,6 @@ export function MonthView({
       )}
     </div>
   );
-}
-
-/** Which side something ordered came in from; nothing for the first one. */
-export function useDirection(at: string | number): "" | "forward" | "back" {
-  const [state, setState] = useState<{
-    at: string | number;
-    from: "" | "forward" | "back";
-  }>({ at, from: "" });
-
-  if (state.at === at) return state.from;
-  const from = at > state.at ? "forward" : "back";
-  setState({ at, from });
-
-  return from;
 }
 
 type BodyProps = {
@@ -272,26 +260,4 @@ function MonthBody({
       </p>
     </div>
   );
-}
-
-/**
- * Scrolls a row into view by where it is going, not by where a slide is still
- * showing it: `scrollIntoView` believes the transform and stays put.
- */
-function bringIntoView(row: HTMLElement, reduced: boolean) {
-  let top = 0;
-  for (
-    let at: HTMLElement | null = row;
-    at;
-    at = at.offsetParent instanceof HTMLElement ? at.offsetParent : null
-  ) {
-    top += at.offsetTop;
-  }
-  // The navigation bar covers the bottom of a phone.
-  const room = window.innerHeight - 160;
-  if (top >= window.scrollY + 80 && top <= window.scrollY + room) return;
-  window.scrollTo({
-    top: Math.max(0, top - window.innerHeight / 3),
-    behavior: reduced ? "auto" : "smooth",
-  });
 }

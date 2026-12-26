@@ -96,6 +96,31 @@ export function tallyOf(total: BudgetTotal): { ok: number; total: number } {
   return { ok: total.ok, total: total.ok + total.warning + total.over };
 }
 
+/** Every cap's state, one by one, the fine ones first and the passed ones last. */
+export function allCaps(totals: readonly BudgetTotal[]): BudgetState[] {
+  const many = (state: BudgetState) =>
+    Array<BudgetState>(totals.reduce((sum, total) => sum + total[state], 0)).fill(
+      state,
+    );
+
+  return [...many("ok"), ...many("warning"), ...many("over")];
+}
+
+/** The dashboard's sentence about them: what is fine, and what is not. */
+export function tallyLine(caps: readonly BudgetState[]): string {
+  const count = (state: BudgetState) => caps.filter((each) => each === state).length;
+  const warning = count("warning");
+  const over = count("over");
+
+  return [
+    `${count("ok")} de ${caps.length} en verde`,
+    warning > 0 ? `${warning} a punto de pasarse` : null,
+    over > 0 ? `${over} ${over === 1 ? "pasado" : "pasados"}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
 /**
  * The worst thing happening in a currency's caps, for the dashboard card.
  *

@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import type { BudgetProgress, BudgetTotal } from "@/api/queries";
 import {
+  allCaps,
   captionOf,
   hasCaps,
   isNarrowed,
@@ -21,6 +22,7 @@ import {
   percentUsed,
   scopeLabel,
   shiftMonth,
+  tallyLine,
   tallyOf,
   usedShare,
   warningMark,
@@ -141,6 +143,17 @@ describe("el resumen del tablero", () => {
     expect(worstOf(total({ ok: 9, warning: 0, over: 1 }))).toBe("over");
     expect(worstOf(total({ ok: 9, warning: 1, over: 0 }))).toBe("warning");
     expect(worstOf(total({ ok: 9, warning: 0, over: 0 }))).toBe("ok");
+  });
+
+  it("en Resumen se cuentan todos, sin sumar su plata", () => {
+    const caps = allCaps([
+      total({ ok: 1, warning: 0, over: 2 }),
+      total({ currency: "USD", ok: 1, warning: 1, over: 0 }),
+    ]);
+
+    expect(caps).toEqual(["ok", "ok", "warning", "over", "over"]);
+    expect(tallyLine(caps)).toBe("2 de 5 en verde · 1 a punto de pasarse · 2 pasados");
+    expect(tallyLine(["ok"])).toBe("1 de 1 en verde");
   });
 
   it("sin ningún tope no hay tarjeta", () => {
