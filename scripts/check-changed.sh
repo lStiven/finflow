@@ -4,6 +4,10 @@
 #
 #   scripts/check-changed.sh <base> [all|backend|web] [--full] [--plan]
 #
+# `auto` as base is what this branch already has on the remote: a push proves
+# what it sends, not all that `dev` holds over `master`. A branch that was never
+# pushed is compared with `origin/master`.
+#
 # What to run is decided by scripts/select_tests.py, never here. The cheap
 # checks run whole; only the backend's tests are selected. An empty or unknown
 # base runs everything. `--plan` prints the decision and stops.
@@ -26,6 +30,10 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+if [ "$base" = auto ]; then
+  base="$(git rev-parse --verify --quiet '@{upstream}' || echo origin/master)"
+fi
 
 fork=""
 if [ -n "$base" ]; then

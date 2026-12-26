@@ -27,7 +27,7 @@ reversión como red.
 | **Backend y web salen siempre juntos** | Una web publicada contra una API que aún no existe rompe la pantalla (pasó el 2026-09-01). |
 | **Nunca dos a la vez en la misma rama, y nunca se cancelan a mitad** | Un despliegue cortado entre el backend y la web los deja desacompasados. |
 | **Las e2e corren en el PR y otra vez tras el merge** | Un cambio de comportamiento que no toca el contrato (un saldo mal calculado) solo lo ve un flujo de punta a punta. En el PR se detecta antes de mezclar; tras el merge se prueba el commit resultante, antes de desplegar. Un PR de solo texto no las corre. |
-| **Solo corre lo que el cambio toca** | Lo decide `scripts/select_tests.py`, el mismo en el PR y en el `pre-push` ([abajo](#qué-corre-con-cada-cambio)). Un cambio en `.github/` o en el `justfile` corre todo. |
+| **Solo corre lo que el cambio toca** | Lo decide `scripts/select_tests.py`, el mismo en el PR y en el `pre-push` ([abajo](#qué-corre-con-cada-cambio)). |
 | **Un cambio solo de texto no prueba ni despliega nada** | `.md` y `docs/`, salvo el contrato. La ejecución arranca igual —es lo que hace que la puerta responda— y los trabajos se saltan. Un archivo que ninguna regla nombra, en cambio, corre **todo**. |
 | **Un push que toca código valida las dos mitades** | Despliega backend y web juntos, así que no puede subir una mitad que un push anterior en rojo no llegó a probar. La separación ahorra en los PR, donde ocurre casi todo. |
 | **Un push solo de texto no despliega** | Ni las e2e ni el despliegue corren si no hay código nuevo. *Run workflow* corre todas las pruebas. |
@@ -35,13 +35,14 @@ reversión como red.
 ## Qué corre con cada cambio
 
 ```bash
-just check-changed                        # contra el punto común con origin/master
-just check-changed origin/dev             # contra otra base
-just check-changed origin/master --plan   # solo decir qué correría
+just check-changed                 # lo que aún no está en GitHub
+just check-changed origin/master   # todo lo que la rama lleva sobre master
+just check-changed auto --plan     # solo decir qué correría
 ```
 
-Es lo mismo que corren el PR y el hook `pre-push`, que se activa una vez por clon con
-`just hooks` (o `just sync`). Incluye lo que aún no tiene commit. `just check-all` sigue probándolo todo.
+Es lo mismo que corren el PR, contra `master`, y el hook `pre-push`, contra lo que la
+rama ya tiene en GitHub (una rama nueva, contra `master`). El hook se activa una vez por
+clon con `just hooks` o `just sync`. Incluye lo que aún no tiene commit. `just check-all` sigue probándolo todo.
 
 Los chequeos baratos corren completos; **solo se eligen las pruebas de Python**. Las de
 la web tardan un par de segundos y van siempre todas.
@@ -56,7 +57,7 @@ la web tardan un par de segundos y van siempre todas.
 | `infra/` | La plantilla y las guardianas |
 | `scripts/` | Los chequeos del backend, sin pruebas |
 | Dependencias de Python, `Dockerfile`, `tests/conftest.py` | Todo el backend |
-| `justfile`, `.github/`, `.githooks/`, el propio selector | Todo |
+| `justfile`, `.github/`, `.githooks/`, el propio selector | Los chequeos de las dos mitades y la prueba del selector: no cambian la aplicación |
 | `.md`, el resto de `docs/` | Nada, salvo las pruebas que lean ese archivo |
 | **Algo sin regla** | **Todo** |
 

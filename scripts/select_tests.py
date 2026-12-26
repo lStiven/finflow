@@ -40,11 +40,11 @@ class Rule(Enum):
     CONTRACT = auto()  # the seam: the web compiles against it
     INFRA = auto()  # the template check, plus the guardians
     WEB = auto()
-    ALL = auto()
+    TOOLING = auto()  # how checks are run, not what the application does
     ALL_BACKEND = auto()
     INTEGRATION = auto()
     GRAPH = auto()  # whatever tests reach it
-    STATIC = auto()  # tooling no test imports
+    STATIC = auto()  # scripts no test imports
 
 
 # First match wins. A file no rule names runs everything, and
@@ -55,8 +55,8 @@ RULES: tuple[tuple[str, Rule], ...] = (
     (r"\.gitignore|\.devcontainer/.*", Rule.NOTHING),
     (r"infra/.*", Rule.INFRA),
     (r"frontend/.*", Rule.WEB),
-    (r"justfile|\.github/.*|\.githooks/.*", Rule.ALL),
-    (r"scripts/(select_tests\.py|check-changed\.sh)", Rule.ALL),
+    (r"justfile|\.github/.*|\.githooks/.*", Rule.TOOLING),
+    (r"scripts/(select_tests\.py|check-changed\.sh)", Rule.TOOLING),
     (r"pyproject\.toml|uv\.lock|\.python-version", Rule.ALL_BACKEND),
     (r"Dockerfile|\.dockerignore|\.env(\..+)?\.example", Rule.ALL_BACKEND),
     (r"tests/conftest\.py", Rule.ALL_BACKEND),
@@ -300,15 +300,12 @@ def make_plan(
         if rule is None:
             plan.run_everything(f"archivo sin regla: {path}")
             return plan
-        if rule is Rule.ALL:
-            plan.run_everything(f"cambió {path}")
-            return plan
 
         if not path.endswith(".py"):
             tests |= graph.readers_of(path)
         if rule is Rule.NOTHING:
             continue
-        if rule in (Rule.WEB, Rule.CONTRACT):
+        if rule in (Rule.WEB, Rule.CONTRACT, Rule.TOOLING):
             plan.web = "all"
         if rule is Rule.WEB:
             continue
@@ -320,6 +317,10 @@ def make_plan(
         elif rule is Rule.INFRA:
             plan.infra = True
             tests |= set(GUARDIANS)
+        elif rule is Rule.TOOLING:
+            # The cheap checks of both halves exercise the recipes; no test of
+            # the application can tell. A push proves everything in CI anyway.
+            tests.add(OWN_TEST)
         elif rule is Rule.STATIC:
             plan.infra = plan.infra or path == "scripts/check_template.py"
         elif rule is Rule.INTEGRATION:

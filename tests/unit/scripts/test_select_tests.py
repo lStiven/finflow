@@ -86,10 +86,18 @@ def test_no_change_runs_nothing(full: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["brand-new.toml", ".github/workflows/pipeline.yml", "justfile"]
+    "path", [".github/workflows/pipeline.yml", "justfile", "scripts/select_tests.py"]
 )
-def test_an_unknown_or_global_file_runs_everything(path: str) -> None:
-    plan = _plan_for(Change("docs/ci.md"), Change(path))
+def test_tooling_runs_the_cheap_checks_and_not_the_application(path: str) -> None:
+    plan = _plan_for(Change(path))
+
+    assert plan.backend_tests == [select_tests.OWN_TEST]
+    assert plan.web == "all"
+    assert _plan_for(Change(path), full=True).backend == "all"
+
+
+def test_an_unknown_file_runs_everything() -> None:
+    plan = _plan_for(Change("docs/ci.md"), Change("brand-new.toml"))
 
     assert (plan.backend, plan.web, plan.infra) == ("all", "all", True)
 
@@ -326,6 +334,23 @@ def test_a_renamed_module_runs_the_whole_backend(repo: pathlib.Path) -> None:
     _git(repo, "mv", f"{SRC}/a.py", f"{SRC}/b.py")
 
     assert "backend=all" in _plan(repo, "master").stdout
+
+
+def test_auto_looks_only_at_what_the_remote_lacks(repo: pathlib.Path) -> None:
+    _git(repo, "branch", "remote-dev")
+    _git(repo, "checkout", "-qb", "dev")
+    _git(repo, "branch", "-q", "--set-upstream-to=remote-dev")
+    _write(repo, {f"{SRC}/a.py": "x = 1"})
+    _commit(repo)
+    assert "backend=some" in _plan(repo, "auto").stdout
+
+    # Pushed: the same code is no longer this push's to prove.
+    _git(repo, "branch", "-qf", "remote-dev", "dev")
+    _write(repo, {"docs/a.md": "more"})
+    _commit(repo)
+
+    assert "code=false" in _plan(repo, "auto").stdout
+    assert "backend=some" in _plan(repo, "master").stdout
 
 
 @pytest.mark.parametrize("base", ["", "no-such-branch", "0" * 40])

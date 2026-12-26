@@ -23,8 +23,8 @@ check-static: format-check lint typecheck
 # Cheap checks whole, tests only for what changed. The pre-push hook and CI run
 # this same script; `check-all` is still the one that proves everything.
 #
-# Prove what changed since the merge-base with `base`.
-check-changed base="origin/master" *args:
+# Prove what changed since `base`: by default, whatever is not pushed yet.
+check-changed base="auto" *args:
     scripts/check-changed.sh "{{base}}" {{args}}
 
 fix:
