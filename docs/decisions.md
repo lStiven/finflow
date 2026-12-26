@@ -3101,6 +3101,20 @@ to whatever ends up serving the bundle, which the bundle is not told.
   the same form, one tab away, two colours for the same button read as two kinds
   of button.
 
+- **The setup notice remembers its last answer in the browser** (2026-12-26). It
+  comes from the API after the screen, and arriving late it pushed everything
+  down (CLS 0.10 at 320 px, 0 now). Only the notice reads that copy, a count and
+  the next stage: the welcome, the celebration and the guide wait for the real
+  answer. Holding the first paint for the request was rejected, because it would
+  slow every screen for everybody.
+
+- **A registration that fails is retried with the ticket, not the code**
+  (2026-12-26). The code is spent when it is accepted, so sending it again could
+  only be refused. The ticket stays in memory, never in storage. It cannot cover
+  everything: the backend spends the ticket before writing the account, on
+  purpose, so a failure after that still needs another code, and the screen says
+  so.
+
 ### Billing (2026-08-25)
 
 - **DynamoDB runs on-demand, and the free tier was the thing costing money.**

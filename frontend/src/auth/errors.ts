@@ -19,6 +19,9 @@ export function identityErrorMessage(cause: unknown): string {
     switch (cause.status) {
       case 410:
         return "El código venció. Pide uno nuevo.";
+      case 409:
+        // Only registering answers it, to somebody who just read that inbox.
+        return "Ya hay una cuenta con este correo. Vuelve y entra con ella.";
       case 429:
         return retryMessage(cause.retryAfterSeconds);
       case 403:

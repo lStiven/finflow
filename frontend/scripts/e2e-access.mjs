@@ -13,7 +13,10 @@
  * 3. **«Tu cuenta»**: a new name reaches the API; a switch moves when the
  *    server answers and stays when it fails; unlinking Telegram asks first.
  * 4. **Changing the password** keeps this session, and the new one signs in.
- * 5. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
+ * 5. **The code is spent once**: a registration that fails is sent again with
+ *    what it bought. And the notice of what is left to connect is drawn at
+ *    once, not when the API answers.
+ * 6. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
  *
  * The endpoints that send mail are answered here, in the browser, so no
  * message ever leaves; so is Telegram, which no local stack can confirm. The
@@ -89,7 +92,7 @@ const json = (status, body) => ({
   body: JSON.stringify(body),
 });
 
-async function theDoor(page) {
+async function theDoor(page, forcing) {
   const submit = page.locator('form button[type="submit"]');
   const email = page.getByLabel("Correo", { exact: true });
   const password = page.getByLabel("Contraseña", { exact: true });
@@ -149,6 +152,46 @@ async function theDoor(page) {
     await alert.innerText(),
     "El código venció. Pide uno nuevo.",
   );
+
+  // The code works once. What it bought is kept, so a registration that fails
+  // is sent again without asking for another.
+  let confirmed = 0;
+  const tickets = [];
+  const answers = [500, 403];
+  await page.route(`${API}/identity/verification/confirm`, (route) => {
+    confirmed += 1;
+    return route.fulfill(json(200, { verification_token: "prueba", expires_at: 1 }));
+  });
+  await page.route(`${API}/identity/register`, (route) => {
+    tickets.push(route.request().postDataJSON().verification_token);
+    return route.fulfill(json(answers[tickets.length - 1] ?? 500, {}));
+  });
+  forcing.on = true;
+  await code.fill("123456");
+  await submit.click();
+  await page.getByText("El servidor falló. Intenta de nuevo.").waitFor();
+  check(
+    "si el registro falla, el código aceptado se conserva",
+    [await code.inputValue(), await submit.isEnabled()],
+    ["123456", true],
+  );
+  await submit.click();
+  await page.getByText("La verificación caducó. Pide un código nuevo.").waitFor();
+  check(
+    "reintentar no vuelve a gastar el código",
+    [confirmed, tickets],
+    [1, ["prueba", "prueba"]],
+  );
+  check(
+    "si ya no sirve, el foco va a pedir otro",
+    [
+      await code.inputValue(),
+      await page.evaluate(() => document.activeElement?.textContent),
+    ],
+    ["", "Reenviar código"],
+  );
+  forcing.on = false;
+
   await page.getByRole("button", { name: "Usar otro correo" }).click();
   await email.waitFor();
   check("volver no pierde el correo", await email.inputValue(), EMAIL);
@@ -194,6 +237,22 @@ async function signIn(page, password) {
       JSON.stringify({ welcomeSeen: true, introSeen: true, readyCelebrated: true }),
     );
   });
+}
+
+/** What is left to connect is on screen before the API answers again. */
+async function theNotice(page) {
+  const notice = page.getByText("Te falta conectar tu banco");
+  await notice.waitFor();
+  const setup = `${API}/ingestion/setup`;
+  await page.route(setup, () => {});
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  check(
+    "el aviso de conectar el banco no espera al servidor",
+    await notice.isVisible(),
+    true,
+  );
+  await page.unroute(setup);
 }
 
 async function theAccount(page, token, forcing) {
@@ -335,8 +394,9 @@ async function main() {
   });
 
   try {
-    await theDoor(page);
+    await theDoor(page, forcing);
     await signIn(page, PASSWORD);
+    await theNotice(page);
     await theAccount(page, token, forcing);
     check("la pantalla no registró errores", problems, []);
   } catch (error) {

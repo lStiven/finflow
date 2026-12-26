@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessProblem, emailIssue } from "@/auth/access";
+import { accessProblem, emailIssue, ticketSurvives } from "@/auth/access";
 import { LENGTH_MESSAGE } from "@/auth/password";
 
 describe("emailIssue", () => {
@@ -42,5 +42,16 @@ describe("accessProblem", () => {
       field: "password",
       message: "Escribe tu contraseña.",
     });
+  });
+});
+
+describe("ticketSurvives", () => {
+  it("keeps it when nothing says it was spent", () => {
+    // No answer, too many attempts, and a server that fell over.
+    for (const status of [0, 429, 500, 503]) expect(ticketSurvives(status)).toBe(true);
+  });
+
+  it("lets it go when the API refused it or already used it", () => {
+    for (const status of [403, 409]) expect(ticketSurvives(status)).toBe(false);
   });
 });

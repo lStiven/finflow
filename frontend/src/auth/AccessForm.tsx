@@ -12,7 +12,12 @@ import {
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "@/api/errors";
 import { useAuth } from "@/auth/AuthContext";
-import { type AccessField, type AccessMode, accessProblem } from "@/auth/access";
+import {
+  type AccessField,
+  type AccessMode,
+  accessProblem,
+  ticketSurvives,
+} from "@/auth/access";
 import { identityErrorMessage } from "@/auth/errors";
 import { codeLooksComplete, LENGTH_MESSAGE, normalizeCode } from "@/auth/password";
 import { Button } from "@/components/ui/Button";
@@ -257,38 +262,57 @@ function CodeStep({
   const [failure, setFailure] = useState<Error | null>(null);
   const [busy, setBusy] = useState<"creating" | "resending" | null>(null);
   const [resent, setResent] = useState(false);
+  // What the code bought. The code only works once, so a registration that
+  // fails is sent again with this. Never stored: it lives as long as the step.
+  const [ticket, setTicket] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
+  const [spent, setSpent] = useState(0);
+  const resend = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
   }, []);
 
+  // Neither the code nor its ticket is any use now, and the button that had
+  // the focus went out with them. After the render that lets this one answer.
+  useEffect(() => {
+    if (spent > 0) resend.current?.focus();
+  }, [spent]);
+
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     // A guess of the wrong length would still spend one of the five attempts
     // the challenge allows, so the form does not let one through.
-    if (busy || !codeLooksComplete(code)) return;
+    if (busy || !(ticket || codeLooksComplete(code))) return;
     setBusy("creating");
     setWrong(null);
     setFailure(null);
     setResent(false);
 
-    let ticket: string;
-    try {
-      ticket = await confirmVerification(email, normalizeCode(code));
-    } catch (cause) {
-      setWrong(identityErrorMessage(cause));
-      setBusy(null);
-      box.current?.focus();
-      return;
+    let proof = ticket;
+    if (proof === null) {
+      try {
+        proof = await confirmVerification(email, normalizeCode(code));
+        setTicket(proof);
+      } catch (cause) {
+        setWrong(identityErrorMessage(cause));
+        setBusy(null);
+        box.current?.focus();
+        return;
+      }
     }
 
     try {
-      await register(email, password, ticket, name);
+      await register(email, password, proof, name);
       // `busy` stays: the new session takes this screen away.
     } catch (cause) {
       setFailure(new Error(identityErrorMessage(cause)));
       setBusy(null);
+      if (cause instanceof ApiError && !ticketSurvives(cause.status)) {
+        setTicket(null);
+        setCode("");
+        setSpent((times) => times + 1);
+      }
     }
   }
 
@@ -299,6 +323,7 @@ function CodeStep({
     setResent(false);
     try {
       await requestVerification(email);
+      setTicket(null);
       setCode("");
       setResent(true);
       box.current?.focus();
@@ -342,6 +367,8 @@ function CodeStep({
           required
           className="text-center font-mono text-xl tracking-[0.4em]"
           value={code}
+          readOnly={ticket !== null}
+          hint={ticket ? "Código aceptado. No hace falta otro." : undefined}
           error={wrong}
           onChange={(event) => {
             setCode(event.target.value);
@@ -352,7 +379,7 @@ function CodeStep({
         <Button
           type="submit"
           full
-          disabled={!codeLooksComplete(code)}
+          disabled={!(ticket || codeLooksComplete(code))}
           busy={busy === "creating" ? "Creando…" : false}
           className="py-3.5"
         >
@@ -360,6 +387,7 @@ function CodeStep({
         </Button>
         <div className="flex min-h-11 flex-wrap items-center justify-center gap-x-3 text-xs">
           <Button
+            ref={resend}
             variant="quiet"
             className="min-h-11 px-3 py-2 text-xs"
             disabled={busy === "creating"}
