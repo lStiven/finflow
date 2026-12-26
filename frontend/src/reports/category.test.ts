@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { Summary } from "@/api/queries";
+import { monthRange } from "@/lib/dates";
 import {
   averageMonth,
   categoryStats,
   dearestMonth,
   type MonthFigure,
+  monthsInside,
+  wholeMonthsIn,
 } from "@/reports/category";
 
 const month = (key: string, outgoing: string, partial = false): MonthFigure => ({
@@ -71,5 +75,45 @@ describe("una categoría, mes a mes", () => {
     expect(dearestMonth([month("2026-11", "0")])).toBeNull();
     // Un mes en cero después del primero con gasto sí es un mes.
     expect(averageMonth(run)).toEqual({ average: "133333.33", averagedOver: 3 });
+  });
+});
+
+describe("un periodo que no son meses enteros", () => {
+  const range = {
+    from: (monthRange("2026-10")?.from ?? 0) + 24 * 86_400,
+    to: (monthRange("2026-11")?.from ?? 0) + 15 * 86_400,
+  };
+
+  it("no promedia medio octubre como si fuera un octubre", () => {
+    const months = [month("2026-10", "900000"), month("2026-11", "50000")];
+    expect(wholeMonthsIn(months, range, "2026-12")).toEqual([]);
+    expect(
+      wholeMonthsIn(
+        months,
+        { from: range.from, to: monthRange("2026-11")?.to ?? 0 },
+        "2026-12",
+      ).map(({ key }) => key),
+    ).toEqual(["2026-11"]);
+  });
+
+  it("no cuenta el mes en curso como cerrado", () => {
+    const whole = monthRange("2026-11") ?? { from: 0, to: 0 };
+    expect(wholeMonthsIn([month("2026-11", "1")], whole, "2026-11")).toEqual([]);
+  });
+
+  it("el mes más caro sale de los días del periodo, en su moneda", () => {
+    const inside = {
+      groups: [
+        { key: "2026-11", totals: [{ currency: "COP", outgoing: "30000" }] },
+        {
+          key: "2026-10",
+          totals: [
+            { currency: "USD", outgoing: "900000" },
+            { currency: "COP", outgoing: "20000" },
+          ],
+        },
+      ],
+    } as unknown as Summary;
+    expect(dearestMonth(monthsInside(inside, "COP"))?.key).toBe("2026-11");
   });
 });

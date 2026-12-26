@@ -18,24 +18,20 @@ export function ActiveFilters({
   view,
   search,
   nameOf,
-  merchants,
+  merchant,
   onChange,
 }: {
   view: View;
   search: ReportSearch;
   nameOf: (category: string) => string;
-  /** The ones on screen, which is where a merchant's name comes from. */
-  merchants: readonly { key: string | null; label: string }[];
+  /** The name of the one filtered by, once it is known. */
+  merchant: string | undefined;
   onChange: (change: Partial<ReportSearch>) => void;
 }) {
   const group = useRef<HTMLElement>(null);
   const filters = [
     ["categoria", view.category && nameOf(view.category)],
-    [
-      "comercio",
-      view.merchantId &&
-        (merchants.find(({ key }) => key === view.merchantId)?.label ?? "Un comercio"),
-    ],
+    ["comercio", view.merchantId && (merchant ?? "Un comercio")],
     ["dia", view.day && formatIsoDayMonth(view.day)],
   ] as const;
   if (!filters.some(([, name]) => name)) return null;

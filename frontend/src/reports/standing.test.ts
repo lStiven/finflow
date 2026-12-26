@@ -326,6 +326,12 @@ describe("what a view can answer for", () => {
     expect(usableBills(NO_BILLS, viewOf({ comercio: "zara" }))).toBeNull();
   });
 
+  it("does not pass for unpaid the bills of days nobody asked for", () => {
+    const years = { periodo: "custom", from: "2025-01-01", to: "2026-12-26" } as const;
+    expect(usableBills(NO_BILLS, viewOf(years))).toBeNull();
+    expect(usableBills(NO_BILLS, viewOf({ periodo: "ano" }))).toBe(NO_BILLS);
+  });
+
   it("shows the plan only for the month and accounts it is about", () => {
     const plan = { currency: "COP" } as Allowance;
 

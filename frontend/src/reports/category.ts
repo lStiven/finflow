@@ -11,8 +11,10 @@
  * instead of taking its own, so the screen has one average and not two.
  */
 
-import type { Trend } from "@/api/queries";
+import type { Summary, Trend } from "@/api/queries";
+import { monthRange } from "@/lib/dates";
 import { averageOf, toChartValue } from "@/lib/money";
+import type { Range } from "@/lib/periods";
 
 export type MonthFigure = {
   /** The bucket's key, `2026-10`. */
@@ -67,6 +69,36 @@ export function averageMonth(months: readonly MonthFigure[]): {
     average: averageOf(counted.map((month) => month.outgoing)),
     averagedOver: counted.length,
   };
+}
+
+/**
+ * The months that are whole inside a period, which are the ones an average can
+ * take: half of October is not what an October costs.
+ */
+export function wholeMonthsIn(
+  months: readonly MonthFigure[],
+  range: Range,
+  thisMonth: string,
+): MonthFigure[] {
+  return months.filter(({ key }) => {
+    const whole = monthRange(key);
+    return (
+      key !== thisMonth &&
+      whole !== null &&
+      whole.from >= range.from &&
+      whole.to <= range.to
+    );
+  });
+}
+
+/** Each month of a period, counting only the days inside it. */
+export function monthsInside(summary: Summary, currency: string): MonthFigure[] {
+  return summary.groups.flatMap((group) => {
+    const figure = group.totals.find((entry) => entry.currency === currency);
+    return group.key && figure
+      ? [{ key: group.key, outgoing: figure.outgoing, partial: false }]
+      : [];
+  });
 }
 
 /** The month that cost the most, or null when none cost anything. */

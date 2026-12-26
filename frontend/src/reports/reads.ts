@@ -20,11 +20,12 @@ import {
   categoriesQuery,
   summaryQuery,
 } from "@/api/queries";
-import { currentMonthKey, dayStringOf, monthKeyMinus, monthRange } from "@/lib/dates";
+import { monthKeyMinus, monthRange } from "@/lib/dates";
 import type { Range } from "@/lib/periods";
 import { cashWindow } from "@/reports/cashflow";
 import { focusOf, type View } from "@/reports/shape";
 import {
+  billDays,
   type Comparison,
   closedComparison,
   monthsStanding,
@@ -85,19 +86,17 @@ export function readsFor(view: View) {
     ),
     categories: summaryQuery("category", spending),
     merchants: summaryQuery("merchant", spending),
-    /** One per window it is compared with, in the same order. */
-    earlier: view.windows.map((window) =>
+    /**
+     * One per window it is compared with, in the same order. Several months
+     * are held against their own average, so there they are not asked for.
+     */
+    earlier: (view.mode === "run" ? view.windows : []).map((window) =>
       summaryQuery(changedBy(view), {
         ...spendingFor(view, window),
         order: "amount",
       }),
     ),
-    bills: billsBetweenQuery(
-      dayStringOf(view.range.from),
-      dayStringOf(
-        Math.max(view.range.to, monthRange(currentMonthKey())?.to ?? view.range.to) - 1,
-      ),
-    ),
+    bills: billsBetweenQuery(billDays(view).from, billDays(view).to),
   };
 }
 

@@ -9,6 +9,7 @@
  */
 
 import type { Allowance, BillsView, Summary } from "@/api/queries";
+import { billWindow } from "@/bills/window";
 import {
   currentMonthKey,
   dayStringOf,
@@ -126,15 +127,24 @@ export function scopeOf(view: View): BillScope {
   };
 }
 
+/** The days whose bills are asked for: to the end of this month, for the estimate. */
+export function billDays({ range }: View): { from: string; to: string } {
+  const end = Math.max(range.to, monthRange(currentMonthKey())?.to ?? range.to);
+  return { from: dayStringOf(range.from), to: dayStringOf(end - 1) };
+}
+
 /**
  * The bills, or null when they cannot answer for this view.
  *
  * A bill may be declared with no account or no category. With one chosen,
  * whether it belongs there is unknown, and its rent would pass for daily
- * spending. Nor can they be split by merchant.
+ * spending. Nor can they be split by merchant. And a stretch longer than the
+ * API answers for would show its first months with no bills at all.
  */
 export function usableBills(bills: BillsView | null, view: View): BillsView | null {
   if (bills === null || view.merchantId !== undefined) return null;
+  const { from, to } = billDays(view);
+  if (billWindow(from, to).since > from) return null;
   const unknown = bills.bills.some(
     (bill) =>
       bill.direction === "outgoing" &&

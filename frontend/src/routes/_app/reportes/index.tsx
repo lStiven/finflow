@@ -25,6 +25,7 @@ import {
   accountsQuery,
   type CategoryOption,
   categoriesQuery,
+  merchantQuery,
 } from "@/api/queries";
 import { useAuth } from "@/auth/AuthContext";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
@@ -211,8 +212,13 @@ function Report({
     ...readsFor(view).merchants,
     placeholderData: keepPreviousData,
   });
-  const merchants = byMerchant?.groups ?? [];
-  const merchant = merchants.find(({ key }) => key === view.merchantId)?.label;
+  const listed = byMerchant?.groups.find(({ key }) => key === view.merchantId)?.label;
+  // A period without it, a saved view or a link does not bring its name.
+  const { data: named } = useQuery({
+    ...merchantQuery(view.merchantId ?? ""),
+    enabled: view.merchantId !== undefined && listed === undefined,
+  });
+  const merchant = listed ?? (view.merchantId ? named?.display_name : undefined);
   const about =
     (view.merchantId && merchant) ||
     (view.category ? nameOf(view.category) : undefined);
@@ -247,7 +253,7 @@ function Report({
         view={view}
         search={search}
         nameOf={nameOf}
-        merchants={merchants}
+        merchant={merchant}
         onChange={change}
       />
 
@@ -255,7 +261,7 @@ function Report({
         !isWhole(view) ? (
           <NothingFiltered />
         ) : standing.value?.lived ? (
-          <NothingYet />
+          <NothingYet search={search} running={view.running && view.month !== null} />
         ) : (
           <NothingHere />
         )
@@ -394,13 +400,25 @@ function NothingFiltered() {
   );
 }
 
-/** The first days of a month, for somebody who has others behind. */
-function NothingYet() {
+/** An empty period, for somebody who has others with something in them. */
+function NothingYet({ search, running }: { search: ReportSearch; running: boolean }) {
   return (
     <Card lift={false}>
-      <h2 className="font-medium">Todavía no hay movimientos en este periodo</h2>
-      <Link to="/reportes" search={{ periodo: "mes-pasado" }} className={TEXT_LINK}>
-        Ver el mes pasado
+      <h2 className="font-medium">
+        {running
+          ? "Todavía no hay movimientos este mes"
+          : "Sin movimientos en este periodo"}
+      </h2>
+      <Link
+        to="/reportes"
+        search={withChange(search, {
+          periodo: running ? "mes-pasado" : undefined,
+          from: undefined,
+          to: undefined,
+        })}
+        className={TEXT_LINK}
+      >
+        {running ? "Ver el mes pasado" : "Ver este mes"}
         <ArrowRight className="size-3.5" aria-hidden />
       </Link>
     </Card>

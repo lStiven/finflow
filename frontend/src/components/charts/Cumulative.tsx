@@ -45,6 +45,13 @@ export function Cumulative({
   const { days, current } = lines;
   const before = hidden.includes(BEFORE) ? null : lines.before;
   const [touched, setTouched] = useState<number | null>(null);
+  // On a phone nothing ends a touch, and the day chosen elsewhere has to show.
+  const about = `${days[0]}|${day ?? ""}`;
+  const [readFor, setReadFor] = useState(about);
+  if (readFor !== about) {
+    setReadFor(about);
+    setTouched(null);
+  }
   const last = Math.max(0, current.length - 1);
   const marked = day ? days.indexOf(day) : -1;
   const rest = marked >= 0 ? marked : last;

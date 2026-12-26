@@ -26,6 +26,26 @@ const SMALL_ELSEWHERE = "5";
 /** Nor under this many hundredths of what was being spent. */
 const SMALL_SHARE = 2;
 
+/**
+ * The earlier stretch to show when something stopped: the one where it cost
+ * the most. Against three months, last month may be one it was not in either.
+ */
+export function heaviestWindow(
+  earlier: readonly (readonly SummaryGroup[])[],
+  key: string | null,
+  currency: string,
+): number {
+  const amounts = earlier.map((groups) => {
+    const group = groups.find((each) => each.key === key);
+    return group ? figuresOf(group, currency).amount : "0";
+  });
+  return amounts.reduce(
+    (best, amount, index) =>
+      compareAmounts(amount, amounts[best] ?? "0") > 0 ? index : best,
+    0,
+  );
+}
+
 export type Shift = {
   /** The bucket: a category or a merchant, null for spending with neither. */
   key: string | null;

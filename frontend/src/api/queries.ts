@@ -18,6 +18,7 @@ import { INBOX_PAGE } from "@/alerts/inbox";
 import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components, paths } from "@/api/schema";
+import { billWindow } from "@/bills/window";
 import { DISPLAY_TIMEZONE, monthDayRange } from "@/lib/dates";
 import { withoutErased } from "@/movements/erased";
 
@@ -1690,9 +1691,6 @@ export const billsQuery = (month: string | null = null) =>
     },
   });
 
-/** The API refuses a wider window than this. */
-const WIDEST_BILL_WINDOW_DAYS = 400;
-
 /**
  * The bills of any stretch, for what a report calls fixed spending.
  *
@@ -1701,24 +1699,18 @@ const WIDEST_BILL_WINDOW_DAYS = 400;
  * that does not fit, it is the oldest days that are given up.
  */
 export const billsBetweenQuery = (from: string, to: string) => {
-  const day = 86_400_000;
-  const until = Date.parse(`${to}T00:00:00Z`) + 31 * day;
-  const since = Math.max(
-    Date.parse(`${from}T00:00:00Z`) - 31 * day,
-    until - (WIDEST_BILL_WINDOW_DAYS - 1) * day,
-  );
-  const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const { since, until } = billWindow(from, to);
 
   return queryOptions({
-    queryKey: [...queryKeys.bills, "between", iso(since), iso(until)],
+    queryKey: [...queryKeys.bills, "between", since, until],
     queryFn: () =>
       unwrap(
         api.GET("/financial/bills", {
           params: {
             query: {
               timezone: DISPLAY_TIMEZONE,
-              since: iso(since),
-              until: iso(until),
+              since,
+              until,
             },
           },
         }),

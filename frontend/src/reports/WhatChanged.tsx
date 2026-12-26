@@ -52,7 +52,7 @@ export function WhatChanged({
   view,
   search,
   now,
-  before,
+  beforeOf,
   current,
   earlier,
   stretches,
@@ -67,7 +67,7 @@ export function WhatChanged({
   search: ReportSearch;
   now: Range;
   /** The window shown when something stopped altogether. */
-  before: Range | null;
+  beforeOf: (key: string | null) => Range | null;
   current: readonly SummaryGroup[];
   earlier: readonly SummaryGroup[];
   /** How many stretches `earlier` holds. None is nothing to compare with. */
@@ -125,7 +125,7 @@ export function WhatChanged({
             reference={reference}
             view={view}
             now={now}
-            before={before}
+            before={beforeOf(shift.key)}
             report={
               shift.key === null || view.category
                 ? undefined

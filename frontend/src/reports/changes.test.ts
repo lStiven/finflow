@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SummaryGroup } from "@/api/queries";
-import { whatChanged } from "@/reports/changes";
+import { heaviestWindow, whatChanged } from "@/reports/changes";
 
 const group = (key: string | null, outgoing: string, movements: number) =>
   ({
@@ -98,5 +98,18 @@ describe("whatChanged", () => {
     expect(between(many, [])).toHaveLength(5);
     expect(between(many, [])[0]?.key).toBe("g");
     expect(between(many, [], 0)).toEqual([]);
+  });
+});
+
+describe("heaviestWindow", () => {
+  it("shows the month that had it, not the last one", () => {
+    const months = [[], [group("travel", "100", 1)], [group("travel", "900000", 1)]];
+    expect(heaviestWindow(months, "travel", "COP")).toBe(2);
+  });
+
+  it("stays on the nearest when none is larger", () => {
+    const months = [[group(null, "5", 1)], [group(null, "5", 1)]];
+    expect(heaviestWindow(months, null, "COP")).toBe(0);
+    expect(heaviestWindow([], "travel", "COP")).toBe(0);
   });
 });

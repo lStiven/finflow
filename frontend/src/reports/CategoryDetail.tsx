@@ -53,6 +53,8 @@ import {
   dearestMonth,
   type MonthFigure,
   monthlyOutgoing,
+  monthsInside,
+  wholeMonthsIn,
 } from "@/reports/category";
 import { CashSkeleton, RowsSkeleton } from "@/reports/Skeletons";
 import { bucketsOf } from "@/reports/shape";
@@ -130,11 +132,7 @@ function averageFor({ month, range }: Asked, months: readonly MonthFigure[]) {
   // is made of months, so its average is of the finished ones inside it.
   const { average, averagedOver } =
     month === null
-      ? averageMonth(
-          months.filter(
-            ({ key }) => key >= monthKeyOf(range.from) && key !== currentMonthKey(),
-          ),
-        )
+      ? averageMonth(wholeMonthsIn(months, range, currentMonthKey()))
       : categoryStats(months);
   return {
     average,
@@ -173,22 +171,31 @@ function Figures({ asked }: { asked: Asked }) {
   const beforeRead = useQuery(
     summaryQuery("month", { ...scopeOf(asked), from: days.from, to: days.to }),
   );
+  // Only the days asked for: the run's months are whole ones.
+  const insideRead = useQuery(
+    summaryQuery("month", {
+      ...scopeOf(asked),
+      from: asked.range.from,
+      to: asked.range.to,
+    }),
+  );
   const shown = useShown(
     JSON.stringify(asked),
-    trendRead.data && merchantsRead.data && beforeRead.data
+    trendRead.data && merchantsRead.data && beforeRead.data && insideRead.data
       ? {
           asked,
           trend: trendRead.data,
           merchants: merchantsRead.data,
           earlier: beforeRead.data,
+          inside: insideRead.data,
         }
       : null,
-    [trendRead, merchantsRead, beforeRead],
+    [trendRead, merchantsRead, beforeRead, insideRead],
   );
 
   return (
     <Block bare shown={shown} what="las cifras" skeleton={<FiguresSkeleton />}>
-      {({ asked, trend, merchants, earlier }) => {
+      {({ asked, trend, merchants, earlier, inside }) => {
         const { label, month, range, currency } = asked;
         const thisMonth = currentMonthKey();
         const before = sameDaysBefore(range);
@@ -199,9 +206,7 @@ function Figures({ asked }: { asked: Asked }) {
         const ticket = dividedBy(total, count);
         const previous = amountIn(earlier.totals, currency);
         const { average, averagedOver, averageLabel } = averageFor(asked, months);
-        const dearest = dearestMonth(
-          months.filter(({ key }) => key >= monthKeyOf(range.from)),
-        );
+        const dearest = dearestMonth(monthsInside(inside, currency));
         const partial = month === thisMonth;
         const when = whenOf(asked);
         return (

@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Block } from "@/components/ui/Block";
 import { type Shown, useShown } from "@/lib/shown";
+import { heaviestWindow } from "@/reports/changes";
 import { closedReads, readsFor } from "@/reports/reads";
 import { ChangesSkeleton } from "@/reports/Skeletons";
 import type { View } from "@/reports/shape";
@@ -65,19 +66,21 @@ export function ChangedCard({
       {({ view, search, figures, earlier, comparison, period, now, before }) => {
         const shared = { view, search, spent: figures.spent, nameOf, onChange };
         if (figures.kind === "run") {
+          const stretches = figures.compared.map(
+            (index) => earlier[index]?.groups ?? [],
+          );
           return (
             <WhatChanged
               {...shared}
               title="Qué cambió"
               now={view.range}
-              before={view.windows[figures.compared[0] ?? 0] ?? null}
+              beforeOf={(key) => {
+                const at = heaviestWindow(stretches, key, view.currency);
+                return view.windows[figures.compared[at] ?? 0] ?? null;
+              }}
               current={period}
               // Half a month behind would make every category look new.
-              earlier={
-                figures.since
-                  ? []
-                  : figures.compared.flatMap((index) => earlier[index]?.groups ?? [])
-              }
+              earlier={figures.since ? [] : stretches.flat()}
               stretches={figures.since ? 0 : figures.compared.length}
               reference={figures.reference}
             />
@@ -89,7 +92,7 @@ export function ChangedCard({
             unplacedIn={period}
             title={comparison?.title ?? "Qué cambió"}
             now={comparison?.now ?? view.range}
-            before={comparison?.before ?? null}
+            beforeOf={() => comparison?.before ?? null}
             current={now?.groups ?? []}
             earlier={before?.groups ?? []}
             stretches={comparison?.stretches ?? 0}
