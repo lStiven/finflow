@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   categoryPeriod,
   categorySearch,
+  dropOf,
   isInitialView,
   lastView,
   parseCategorySearch,
   parseSearch,
   parseStoredView,
+  pickOf,
   rememberView,
   resolveView,
+  sameView,
   viewToRestore,
   withChange,
 } from "@/reports/view";
@@ -16,6 +19,7 @@ import {
 const HOLDINGS = {
   net_worth: [{ currency: "COP" }, { currency: "USD" }],
   accounts: [{ id: "acc-1" }],
+  categories: ["restaurants", "custom:mascotas"],
 };
 
 const bogota = (local: string) => Date.parse(`${local}:00-05:00`) / 1000;
@@ -127,6 +131,72 @@ describe("what a period is measured against", () => {
   });
 });
 
+describe("what the screen is filtered by", () => {
+  it("is read from the address, and what is not one is left out", () => {
+    expect(
+      parseSearch({
+        por: "comercio",
+        categoria: "restaurants",
+        comercio: "8760c6fd-638b",
+        dia: "2026-12-18",
+      }),
+    ).toEqual({
+      por: "comercio",
+      categoria: "restaurants",
+      comercio: "8760c6fd-638b",
+      dia: "2026-12-18",
+    });
+    expect(
+      parseSearch({ por: "hora", categoria: 7, comercio: "../x", dia: "2026-02-30" }),
+    ).toEqual({});
+  });
+
+  it("ignores a category that does not exist and a day outside the period", () => {
+    const view = (search: Parameters<typeof resolveView>[0]) =>
+      resolveView(search, HOLDINGS);
+
+    expect(view({ categoria: "custom:mascotas" }).category).toBe("custom:mascotas");
+    expect(view({ categoria: "nada" }).category).toBeUndefined();
+    expect(view({ dia: "2026-12-26" }).day).toBe("2026-12-26");
+    expect(view({ dia: "2026-12-27" }).day).toBeUndefined();
+    expect(view({ dia: "2026-11-30" }).day).toBeUndefined();
+    expect(view({ dia: "2026-11-30", periodo: "3-meses" }).day).toBe("2026-11-30");
+  });
+
+  it("opens the next question when a row is tapped, and goes back when it is lifted", () => {
+    const picked = withChange({ cuenta: "acc-1" }, pickOf("categoria", "restaurants"));
+    expect(picked).toEqual({
+      cuenta: "acc-1",
+      categoria: "restaurants",
+      por: "comercio",
+    });
+    const deeper = withChange(picked, pickOf("comercio", "corral"));
+    expect(deeper).toMatchObject({ comercio: "corral", por: "dia" });
+
+    expect(withChange(deeper, dropOf("comercio"))).toEqual(picked);
+    expect(withChange(picked, dropOf("categoria"))).toEqual({ cuenta: "acc-1" });
+  });
+
+  it("is the same view whatever order the address wrote it in", () => {
+    expect(
+      sameView(
+        { por: "comercio", periodo: "mes", categoria: "restaurants" },
+        { periodo: "mes", categoria: "restaurants", por: "comercio" },
+      ),
+    ).toBe(true);
+    expect(sameView({ periodo: "mes" }, { periodo: "ano" })).toBe(false);
+  });
+
+  it("does not take a day or hidden series to another period", () => {
+    expect(
+      withChange(
+        { dia: "2026-12-18", ocultas: "anterior", categoria: "restaurants" },
+        { periodo: "6-meses" },
+      ),
+    ).toEqual({ periodo: "6-meses", categoria: "restaurants" });
+  });
+});
+
 describe("one category's report", () => {
   it("opens on the period, account and currency it was opened from", () => {
     expect(
@@ -188,6 +258,14 @@ describe("the last view", () => {
     });
     return held;
   }
+
+  it("is remembered, except for the day", () => {
+    storage();
+    rememberView("ana", { categoria: "restaurants", dia: "2026-12-18" });
+    expect(lastView("ana")).toEqual({ categoria: "restaurants" });
+    rememberView("ana", { dia: "2026-12-18" });
+    expect(lastView("ana")).toBeNull();
+  });
 
   it("belongs to one person: two on the same device never share it", () => {
     storage();

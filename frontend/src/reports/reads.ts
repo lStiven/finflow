@@ -19,11 +19,10 @@ import {
   billsBetweenQuery,
   categoriesQuery,
   summaryQuery,
-  transactionsQuery,
 } from "@/api/queries";
 import { currentMonthKey, dayStringOf, monthKeyMinus, monthRange } from "@/lib/dates";
 import type { Range } from "@/lib/periods";
-import type { View } from "@/reports/shape";
+import { focusOf, type View } from "@/reports/shape";
 import {
   type Comparison,
   closedComparison,
@@ -31,9 +30,8 @@ import {
   usableBills,
 } from "@/reports/standing";
 
-const TOP_MERCHANTS = 6;
-const BIGGEST = 5;
 const MONTH = 31 * 86_400;
+const NO_FILTER = { category: undefined, merchantId: undefined, day: undefined };
 
 /** What every read of a view has in common. */
 export function scopeFor(view: View, { from, to }: Range = view.range) {
@@ -42,6 +40,8 @@ export function scopeFor(view: View, { from, to }: Range = view.range) {
     to,
     currency: view.currency,
     account_id: view.accountId,
+    category: view.category,
+    merchant_id: view.merchantId,
     transfers: "exclude" as const,
   };
 }
@@ -62,26 +62,35 @@ function daysFrom(view: View): number {
   );
 }
 
+/** «Qué cambió» of a category is its merchants; of everything, the categories. */
+export function changedBy(view: View): "category" | "merchant" {
+  return view.category === undefined ? "category" : "merchant";
+}
+
 export function readsFor(view: View) {
-  const spending = spendingFor(view);
+  const byDay = {
+    from: view.mode === "months" ? view.range.from - MONTH : daysFrom(view),
+    to: view.range.to,
+  };
+  // One day picked narrows the lists and leaves the chart whole.
+  const spending = { ...spendingFor(view, focusOf(view)), order: "amount" as const };
 
   return {
-    days: summaryQuery("day", {
-      ...scopeFor(view),
-      from: view.mode === "months" ? view.range.from - MONTH : daysFrom(view),
-    }),
-    categories: summaryQuery("category", { ...spending, order: "amount" }),
+    days: summaryQuery("day", scopeFor(view, byDay)),
+    /** The same with no filter: since when there is data at all. */
+    lived: summaryQuery(
+      "day",
+      scopeFor({ ...view, ...NO_FILTER, accountId: undefined }, byDay),
+    ),
+    categories: summaryQuery("category", spending),
+    merchants: summaryQuery("merchant", spending),
     /** One per window it is compared with, in the same order. */
     earlier: view.windows.map((window) =>
-      summaryQuery("category", { ...spendingFor(view, window), order: "amount" }),
+      summaryQuery(changedBy(view), {
+        ...spendingFor(view, window),
+        order: "amount",
+      }),
     ),
-    merchants: summaryQuery("merchant", {
-      ...spending,
-      order: "amount",
-      top: TOP_MERCHANTS,
-    }),
-    weekday: summaryQuery("weekday", spending),
-    biggest: transactionsQuery({ ...spending, sort: "amount", limit: BIGGEST }),
     bills: billsBetweenQuery(
       dayStringOf(view.range.from),
       dayStringOf(
@@ -94,11 +103,11 @@ export function readsFor(view: View) {
 /** The two groupings behind «Qué cambió» over several months. */
 export function closedReads(view: View, comparison: Comparison) {
   return {
-    now: summaryQuery("category", {
+    now: summaryQuery(changedBy(view), {
       ...spendingFor(view, comparison.now),
       order: "amount",
     }),
-    before: summaryQuery("category", {
+    before: summaryQuery(changedBy(view), {
       ...spendingFor(view, comparison.before),
       order: "amount",
     }),
@@ -117,15 +126,15 @@ export async function loadReport(client: QueryClient, view: View): Promise<void>
   const cached = { staleTime: "static" } as const;
   const bills = client.query({ ...reads.bills, ...cached }).catch(() => null);
   const days = client.query({ ...reads.days, ...cached });
+  const lived = client.query({ ...reads.lived, ...cached });
 
   await Promise.all([
     days,
     bills,
     client.query({ ...reads.categories, ...cached }),
+    lived,
     ...reads.earlier.map((read) => client.query({ ...read, ...cached })),
     client.query({ ...reads.merchants, ...cached }),
-    client.query({ ...reads.weekday, ...cached }),
-    client.query({ ...reads.biggest, ...cached }),
     client.query(categoriesQuery),
     view.running && view.month
       ? client.query({ ...allowanceQuery, ...cached }).catch(() => null)
@@ -137,6 +146,7 @@ export async function loadReport(client: QueryClient, view: View): Promise<void>
   const comparison = closedComparison(
     monthsStanding(view, {
       days: await days,
+      lived: await lived,
       bills: usableBills(await bills, view),
     }).over,
   );

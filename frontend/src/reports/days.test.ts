@@ -5,6 +5,7 @@ import {
   daysInMonth,
   daysOf,
   hasMonth,
+  isoDaysBetween,
   isWholeMonth,
   linesOf,
   runningTotal,
@@ -141,5 +142,14 @@ describe("since when there is data", () => {
     expect(isWholeMonth(days, "2026-11")).toBe(false);
     expect(isWholeMonth(days, "2026-12")).toBe(true);
     expect(isWholeMonth([], "2026-12")).toBe(false);
+  });
+});
+
+describe("isoDaysBetween", () => {
+  it("counts both ends, over a month's end and a year's", () => {
+    expect(isoDaysBetween("2026-12-01", "2026-12-01")).toBe(1);
+    expect(isoDaysBetween("2026-02-27", "2026-03-01")).toBe(3);
+    expect(isoDaysBetween("2026-12-30", "2027-01-02")).toBe(4);
+    expect(isoDaysBetween("2026-12-02", "2026-12-01")).toBe(0);
   });
 });

@@ -19,7 +19,6 @@ import {
   monthRange,
 } from "@/lib/dates";
 import {
-  intervalFor,
   PRESETS,
   type PresetId,
   type Range,
@@ -38,9 +37,20 @@ export type ReportSearch = {
   moneda?: string;
   /** Against the average of three months; absent, against the month before. */
   comparar?: "promedio";
+  /** How «En qué se fue» is grouped; absent, by category. */
+  por?: Grouping;
+  /** What the whole screen is filtered by. */
+  categoria?: string;
+  /** A merchant's id. */
+  comercio?: string;
+  /** One day inside the period, `YYYY-MM-DD`. */
+  dia?: string;
   /** Series switched off in the chart, `ingresos,mercado`. */
   ocultas?: string;
 };
+
+/** The two that are not the default one. */
+export type Grouping = "comercio" | "dia";
 
 const DEFAULT_PERIOD: PresetId = "mes";
 /** Past this, custom dates read better month by month than day by day. */
@@ -92,16 +102,58 @@ export function parseSearch(raw: Record<string, unknown>): ReportSearch {
         ? raw.moneda
         : undefined,
     comparar: raw.comparar === "promedio" ? "promedio" : undefined,
+    por: raw.por === "comercio" || raw.por === "dia" ? raw.por : undefined,
+    categoria: text(raw.categoria),
+    comercio:
+      typeof raw.comercio === "string" && /^[\w-]{1,64}$/.test(raw.comercio)
+        ? raw.comercio
+        : undefined,
+    dia: dayOrNothing(raw.dia),
     ocultas: hiddenOrNothing(raw.ocultas),
   });
 }
 
-/** One change on top of what was chosen. */
+/**
+ * One change on top of what was chosen.
+ *
+ * Another period has other days and draws other series, so a day picked in the
+ * old one and what was hidden from its chart do not travel to it.
+ */
 export function withChange(
   search: ReportSearch,
   change: Partial<ReportSearch>,
 ): ReportSearch {
-  return parseSearch({ ...search, ...change });
+  const moved = "periodo" in change ? { dia: undefined, ocultas: undefined } : {};
+  return parseSearch({ ...search, ...moved, ...change });
+}
+
+/**
+ * Tapping a row filters the screen by it, and opens the next question: a
+ * category is made of merchants, and a merchant of days. Left on the same
+ * grouping, the list would be the one row that was just tapped.
+ */
+export function pickOf(
+  filter: "categoria" | "comercio",
+  value: string,
+): Partial<ReportSearch> {
+  return { [filter]: value, por: filter === "categoria" ? "comercio" : "dia" };
+}
+
+/** Taking a filter away goes back to the grouping it was chosen from. */
+export function dropOf(
+  filter: "categoria" | "comercio" | "dia",
+): Partial<ReportSearch> {
+  if (filter === "dia") return { dia: undefined };
+  return {
+    [filter]: undefined,
+    por: filter === "categoria" ? undefined : "comercio",
+  };
+}
+
+/** Whether two say the same, in whatever order an address wrote it. */
+export function sameView(left: ReportSearch, right: ReportSearch): boolean {
+  const written = (search: ReportSearch) => JSON.stringify(parseSearch({ ...search }));
+  return written(left) === written(right);
 }
 
 /** This month, every account, nothing hidden: what somebody sees the first time. */
@@ -113,6 +165,8 @@ export function isInitialView(search: ReportSearch): boolean {
 type Holdings = {
   net_worth: { currency: string }[];
   accounts: { id: string }[];
+  /** The categories that exist, with the ones this person wrote. */
+  categories?: readonly string[];
 };
 
 /** The choice turned into the window, currency and account every read shares. */
@@ -146,7 +200,17 @@ export function resolveView(search: ReportSearch, holdings: Holdings): View {
     accountId: holdings.accounts.some((account) => account.id === search.cuenta)
       ? search.cuenta
       : undefined,
-    interval: intervalFor(range),
+    category:
+      search.categoria && holdings.categories?.includes(search.categoria)
+        ? search.categoria
+        : undefined,
+    merchantId: search.comercio,
+    day:
+      search.dia &&
+      search.dia >= dayStringOf(range.from) &&
+      search.dia <= dayStringOf(Math.min(range.to, reportingNow()) - 1)
+        ? search.dia
+        : undefined,
   };
 }
 
@@ -264,8 +328,14 @@ export function lastView(userId: string): ReportSearch | null {
   }
 }
 
-/** Keeps this view, or forgets the one there was when this is the initial one. */
-export function rememberView(userId: string, search: ReportSearch): void {
+/**
+ * Keeps this view, or forgets the one there was when this is the initial one.
+ *
+ * A day is not kept: «este mes» means another month in January, and the 18th
+ * of December would come back as a filter on nothing.
+ */
+export function rememberView(userId: string, shown: ReportSearch): void {
+  const search = compact({ ...shown, dia: undefined });
   try {
     if (isInitialView(search)) window.localStorage.removeItem(keyFor(userId));
     else window.localStorage.setItem(keyFor(userId), JSON.stringify(search));

@@ -69,6 +69,17 @@ describe("nextStep", () => {
     ).toBe("cap");
   });
 
+  it("reads a merchant through the category the screen is filtered by", () => {
+    const gym = { shift: shift("m-1"), category: "health", currency: "COP" };
+
+    expect(
+      nextStep({ ...gym, series: [series({ merchant_id: "m-1" })], budgets: [] }).kind,
+    ).toBe("declare");
+    expect(
+      nextStep({ ...gym, series: [series({ merchant_id: "m-2" })], budgets: [] }),
+    ).toMatchObject({ kind: "cap", preset: { category: "health" } });
+  });
+
   it("offers nothing for what stopped", () => {
     expect(step(shift("health", "0"), [series({})])).toEqual({ kind: "none" });
   });

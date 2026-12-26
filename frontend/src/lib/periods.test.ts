@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   describeRange,
   describeWhen,
-  intervalFor,
   type Range,
   resolveRange,
   runningMonth,
@@ -85,14 +84,6 @@ describe("resolveRange", () => {
     expect(resolveRange("custom", { from: "2026-08-01" })).toBeNull();
     expect(resolveRange("custom", {})).toBeNull();
     expect(resolveRange("custom", { from: "2026-08-15", to: "2026-08-01" })).toBeNull();
-  });
-});
-
-describe("intervalFor", () => {
-  it("steps by day over a month, by week over a quarter, by month over a year", () => {
-    expect(intervalFor({ from: 0, to: 20 * DAY })).toBe("day");
-    expect(intervalFor({ from: 0, to: 90 * DAY })).toBe("week");
-    expect(intervalFor({ from: 0, to: 365 * DAY })).toBe("month");
   });
 });
 

@@ -24,16 +24,19 @@ export type NextStep =
 
 export function nextStep({
   shift,
+  category = shift.key,
   series,
   budgets,
   currency,
 }: {
   shift: Shift;
+  /** The category the screen is filtered by: then the shift is a merchant. */
+  category?: string | null;
   series: readonly RecurringSeries[];
   budgets: readonly BudgetProgress[];
   currency: string;
 }): NextStep {
-  if (shift.key === null || shift.key === UNCATEGORIZED) return { kind: "classify" };
+  if (category === null || category === UNCATEGORIZED) return { kind: "classify" };
   // A category with nothing in it this time needs neither a bill nor a cap.
   if (isZero(shift.current)) return { kind: "none" };
 
@@ -41,11 +44,12 @@ export function nextStep({
   const coming = series
     .filter(
       (found) =>
-        PAID.has(shift.key) &&
+        PAID.has(category) &&
         found.bill_id === null &&
         found.direction === "outgoing" &&
         found.currency === currency &&
-        found.category === shift.key &&
+        found.category === category &&
+        (category === shift.key || found.merchant_id === shift.key) &&
         certaintyOf(found) === "high",
     )
     .sort((left, right) => Number(right.confidence) - Number(left.confidence))[0];
@@ -55,14 +59,14 @@ export function nextStep({
     (budget) =>
       !budget.retired &&
       budget.currency === currency &&
-      budget.scope.categories.includes(shift.key ?? ""),
+      budget.scope.categories.includes(category),
   );
   if (cap) return { kind: "capped", name: cap.name };
 
   return {
     kind: "cap",
     preset: {
-      category: shift.key,
+      category,
       currency: currency as UncappedCategory["currency"],
       spent: shift.current,
     },

@@ -68,3 +68,10 @@ function slotOf(name: string): number {
   for (const letter of name) hash = (hash * 31 + (letter.codePointAt(0) ?? 0)) >>> 0;
   return hash % OWN_TONES.length;
 }
+
+/** The same hue for a line, which takes a colour and not a class; null is all spending. */
+export function categoryColor(category: string | null): string {
+  if (category === null) return "var(--color-accent)";
+  const hue = /bg-(chart-[a-z]+)/.exec(categoryTone(category))?.[1];
+  return `var(--color-${hue ?? "accent"})`;
+}

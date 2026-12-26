@@ -12,6 +12,7 @@ import type { Allowance, BillsView, Summary } from "@/api/queries";
 import {
   currentMonthKey,
   dayStringOf,
+  formatIsoDayMonth,
   formatMonthKey,
   monthKeyMinus,
   monthKeyOf,
@@ -23,6 +24,7 @@ import {
   type Day,
   daysInMonth,
   daysOf,
+  isoDaysBetween,
   isWholeMonth,
   type Lines,
   linesOf,
@@ -35,7 +37,7 @@ import {
   openBills,
 } from "@/reports/estimate";
 import { type Month, monthsOf, normalMonth } from "@/reports/months";
-import { figures, type View } from "@/reports/shape";
+import { figures, isWhole, type View } from "@/reports/shape";
 
 const DAY = 86_400;
 /** Days into a stretch by which somebody already here has moved money. */
@@ -65,7 +67,11 @@ export function coverageOf(days: readonly Day[], { from, to }: Range): Coverage 
 export type RunStanding = {
   kind: "run";
   title: string;
+  /** What went out on the day picked, when there is one. */
+  dayAmount: string | null;
   spent: string;
+  /** The part of it that was bills, or null when that cannot be said. */
+  fixed: string | null;
   incoming: string;
   /** What it is measured against, or null with nothing before. */
   previous: string | null;
@@ -88,7 +94,11 @@ export type RunStanding = {
 export type MonthsStanding = {
   kind: "months";
   title: string;
+  /** What went out on the day picked, when there is one. */
+  dayAmount: string | null;
   spent: string;
+  /** The part of it that was bills, or null when that cannot be said. */
+  fixed: string | null;
   incoming: string;
   months: Month[];
   /** The average of the closed ones, or null with none. */
@@ -99,27 +109,38 @@ export type MonthsStanding = {
   estimate: Estimate | null;
 };
 
+function amountOn(days: readonly Day[], day: string | undefined): string | null {
+  if (day === undefined) return null;
+  return days.find((each) => each.day === day)?.outgoing ?? "0";
+}
+
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function scopeOf(view: View): BillScope {
-  return { currency: view.currency, accountId: view.accountId };
+  return {
+    currency: view.currency,
+    accountId: view.accountId,
+    category: view.category,
+  };
 }
 
 /**
  * The bills, or null when they cannot answer for this view.
  *
- * A bill may be declared with no account. With one account chosen, whether it
- * was paid from there is unknown, and its rent would pass for daily spending.
+ * A bill may be declared with no account or no category. With one chosen,
+ * whether it belongs there is unknown, and its rent would pass for daily
+ * spending. Nor can they be split by merchant.
  */
 export function usableBills(bills: BillsView | null, view: View): BillsView | null {
-  if (bills === null || view.accountId === undefined) return bills;
+  if (bills === null || view.merchantId !== undefined) return null;
   const unknown = bills.bills.some(
     (bill) =>
       bill.direction === "outgoing" &&
       bill.currency === view.currency &&
-      bill.account_id === null,
+      ((view.accountId !== undefined && bill.account_id === null) ||
+        (view.category !== undefined && bill.category === null)),
   );
   return unknown ? null : bills;
 }
@@ -127,12 +148,12 @@ export function usableBills(bills: BillsView | null, view: View): BillsView | nu
 function estimateFor(
   view: View,
   month: string,
-  days: readonly Day[],
+  lived: readonly Day[],
   spent: string,
   bills: BillsView | null,
 ): Estimate | null {
   const window = monthRange(month);
-  if (bills === null || window === null) return null;
+  if (bills === null || window === null || view.day !== undefined) return null;
   const now = reportingNow();
   const today = dayStringOf(now - 1);
   const range = { from: window.from, to: Math.min(window.to, now) };
@@ -144,27 +165,48 @@ function estimateFor(
     day: Number(today.slice(8)),
     monthDays: daysInMonth(month),
     currency: view.currency,
-    wholeMonthBefore: isWholeMonth(days, monthKeyMinus(month, 1)),
+    wholeMonthBefore: isWholeMonth(lived, monthKeyMinus(month, 1)),
   });
+}
+
+type Reads = {
+  /** What is on screen, by day. */
+  days: Summary;
+  /** Everything, by day and unfiltered: what says since when there is data. */
+  lived: Summary;
+  bills: BillsView | null;
+  /** «Restaurantes», when the screen is filtered by something with a name. */
+  about?: string;
+};
+
+/** «¿Cómo voy en Restaurantes?» */
+function ask(question: string, about: string | undefined): string {
+  return `¿${question}${about ? ` en ${about}` : ""}?`;
+}
+
+/** The day picked, which takes the figure while the chart keeps the period. */
+function dayTitle(day: string, about: string | undefined): string {
+  return ask(`Cuánto gasté el ${formatIsoDayMonth(day)}`, about);
 }
 
 /** One stretch, day by day. */
 export function runStanding(
   view: View,
-  reads: { days: Summary; earlier: readonly Summary[]; bills: BillsView | null },
+  reads: Reads & { earlier: readonly Summary[] },
 ): RunStanding {
   const { range, month, running, windows, currency } = view;
   const days = daysOf(reads.days, currency);
-  const lived = within(days, range);
-  const spent = sumOf(lived.map((day) => day.outgoing)) ?? "0";
-  const incoming = sumOf(lived.map((day) => day.incoming)) ?? "0";
+  const everything = daysOf(reads.lived, currency);
+  const inRange = within(days, range);
+  const spent = sumOf(inRange.map((day) => day.outgoing)) ?? "0";
+  const incoming = sumOf(inRange.map((day) => day.incoming)) ?? "0";
 
   /*
    * One month before is compared even when it began half way, as Resumen does,
    * and the card says since when there is data. An average of such months
    * would only be a lower number with no explanation, so those are left out.
    */
-  const coverage = windows.map((window) => coverageOf(days, window));
+  const coverage = windows.map((window) => coverageOf(everything, window));
   const compared = windows.flatMap((_, index) =>
     windows.length === 1
       ? coverage[index] === "none"
@@ -192,21 +234,31 @@ export function runStanding(
     : `que tu promedio de ${compared.length} meses`;
 
   const until = Math.min(range.to, reportingNow());
-  const count = (from: number, to: number) =>
-    Math.max(1, Math.round((to - from) / DAY + 0.49));
-  const length = month ? daysInMonth(month) : count(range.from, range.to);
+  const count = (to: number) =>
+    isoDaysBetween(dayStringOf(range.from), dayStringOf(to - 1));
+  const length = month ? daysInMonth(month) : count(range.to);
 
   const estimate =
-    month && running ? estimateFor(view, month, days, spent, reads.bills) : null;
+    month && running ? estimateFor(view, month, everything, spent, reads.bills) : null;
 
   return {
     kind: "run",
-    title: month
-      ? running
-        ? "¿Cómo voy?"
-        : `¿Cómo cerró ${monthName(month)}?`
-      : "¿Cuánto gasté?",
+    title: view.day
+      ? dayTitle(view.day, reads.about)
+      : ask(
+          month
+            ? running
+              ? "Cómo voy"
+              : `Cómo cerró ${monthName(month)}`
+            : "Cuánto gasté",
+          reads.about,
+        ),
+    dayAmount: amountOn(inRange, view.day),
     spent,
+    fixed:
+      reads.bills && !view.day
+        ? fixedIn(reads.bills, range, scopeOf(view), spent)
+        : null,
     incoming,
     previous,
     than: running && month ? `${reference} a esta altura` : reference,
@@ -214,12 +266,12 @@ export function runStanding(
     compared,
     since:
       compared.length > 0 && coverage[compared[0] ?? 0] === "partial"
-        ? (days[0]?.day ?? null)
+        ? (everything[0]?.day ?? null)
         : null,
     lines: linesOf({
       days,
       from: dayStringOf(range.from),
-      lived: Math.min(length, count(range.from, until)),
+      lived: Math.min(length, count(until)),
       length,
       earlier: compared.flatMap((index) => {
         const window = windows[index];
@@ -235,8 +287,8 @@ export function runStanding(
     nameBefore,
     estimate,
     waiting:
-      month && running && estimate === null && reads.bills !== null
-        ? isWholeMonth(days, monthKeyMinus(month, 1))
+      month && running && estimate === null && reads.bills !== null && isWhole(view)
+        ? isWholeMonth(everything, monthKeyMinus(month, 1))
           ? "early"
           : "history"
         : null,
@@ -244,18 +296,16 @@ export function runStanding(
 }
 
 /** Several months, one column each. */
-export function monthsStanding(
-  view: View,
-  reads: { days: Summary; bills: BillsView | null },
-): MonthsStanding {
+export function monthsStanding(view: View, reads: Reads): MonthsStanding {
   const { range, currency } = view;
   const days = daysOf(reads.days, currency);
+  const everything = daysOf(reads.lived, currency);
   const spentDays = within(days, range);
   const thisMonth = currentMonthKey();
   const months = monthsOf({
     range,
     spent: spentDays,
-    lived: days,
+    lived: everything,
     bills: reads.bills,
     scope: scopeOf(view),
     thisMonth,
@@ -267,8 +317,15 @@ export function monthsStanding(
 
   return {
     kind: "months",
-    title: amount === null ? "¿Cuánto gasté?" : "¿Cuánto cuesta un mes normal?",
+    title: view.day
+      ? dayTitle(view.day, reads.about)
+      : ask(
+          amount === null ? "Cuánto gasté" : "Cuánto cuesta un mes normal",
+          reads.about,
+        ),
+    dayAmount: amountOn(spentDays, view.day),
     spent: sumOf(spentDays.map((day) => day.outgoing)) ?? "0",
+    fixed: reads.bills && !view.day ? sumOf(months.map((month) => month.fixed)) : null,
     incoming: sumOf(spentDays.map((day) => day.incoming)) ?? "0",
     months,
     normal: amount,
@@ -276,7 +333,7 @@ export function monthsStanding(
     running,
     estimate:
       running && fromStart && view.running
-        ? estimateFor(view, thisMonth, days, running.total, reads.bills)
+        ? estimateFor(view, thisMonth, everything, running.total, reads.bills)
         : null,
   };
 }
@@ -327,6 +384,7 @@ export function allowanceFor(
     view.month !== null &&
     view.running &&
     view.accountId === undefined &&
+    isWhole(view) &&
     allowance.currency === view.currency
     ? allowance
     : null;

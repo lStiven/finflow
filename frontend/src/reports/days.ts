@@ -38,6 +38,12 @@ export function calendar(from: string, count: number): string[] {
   );
 }
 
+/** How many days there are from one to another, both included. */
+export function isoDaysBetween(from: string, to: string): number {
+  const span = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
+  return Math.max(0, Math.round(span / 86_400_000) + 1);
+}
+
 /** What had gone out by the end of each day, for `count` days from `from`. */
 export function runningTotal(
   days: readonly Day[],

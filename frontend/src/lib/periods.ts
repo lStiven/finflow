@@ -1,9 +1,9 @@
 /**
- * The window a report covers, and how finely to slice it.
+ * The window a report covers.
  *
  * One decision drives the whole screen, so it lives in one place: the range
- * picks the interval the time charts step by, the previous window every delta
- * is measured against, and the days a drill-down link lands on.
+ * picks the previous window every delta is measured against and the days a
+ * drill-down link lands on.
  *
  * The subtle part is where a running period stops, and what it is measured
  * against. "Este mes" ends at *now*, and is compared with the **same days** of
@@ -15,7 +15,6 @@
  * window themselves, and `sameDaysBefore` is the one place that names it.
  */
 
-import type { TrendInterval } from "@/api/queries";
 import {
   currentMonthKey,
   formatDayMonth,
@@ -97,20 +96,6 @@ export function resolveRange(
   const back = preset === "mes" ? 0 : preset === "3-meses" ? 2 : 5;
   const start = monthRange(monthKeyMinus(month, back));
   return start ? { from: start.from, to: now } : null;
-}
-
-/**
- * How wide one step of a time chart should be for a range this long.
- *
- * Daily columns over a year is 365 marks nobody can read, and monthly columns
- * over three weeks is one. The thresholds are where a chart stops being
- * legible rather than anything the data knows about.
- */
-export function intervalFor({ from, to }: Range): TrendInterval {
-  const days = (to - from) / DAY;
-  if (days <= 32) return "day";
-  if (days <= 130) return "week";
-  return "month";
 }
 
 /** How many calendar months lie between two keys, `2026-11` to `2027-01` is 2. */

@@ -15,10 +15,12 @@
  *    they add up to what went in and out.
  * 3. **Each sentence of «Qué cambió» opens its movements** and offers one
  *    thing to do; the estimated close is the sum it shows.
- * 4. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
- * 5. **Another month stays that month** through a category's report and on to
+ * 4. **Tapping a category, a merchant or a day filters the whole screen**, and
+ *    what it then says is what those movements add up to.
+ * 5. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
+ * 6. **Another month stays that month** through a category's report and on to
  *    Transacciones.
- * 6. **It opens as it was left**: a link, then the last view, then this month;
+ * 7. **It opens as it was left**: a link, then the last view, then this month;
  *    «Atrás» undoes one change and «Volver a este mes» forgets the view.
  *
  * Read-only: it signs in as the seeded person and changes nothing.
@@ -332,9 +334,10 @@ async function main() {
       await route.fulfill({ response, json: body });
     });
     await page.goto(`${WEB}/reportes?periodo=mes-pasado`, { waitUntil: "networkidle" });
-    await page.locator('a[href*="/reportes/categoria"][href*="c="]').first().click();
+    await page.getByRole("button", { name: /^Mercado / }).click();
+    await page.getByRole("link", { name: "Abrir su reporte" }).click();
     await page.waitForURL((url) => url.pathname === "/reportes/categoria");
-    await page.unroute(grouped);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     check(
       "una categoría abre el mes que Reportes estaba mostrando",
       unquoted(new URL(page.url()).searchParams.get("mes")),
@@ -374,15 +377,81 @@ async function main() {
     check("«Atrás» deshace el último cambio", await period.innerText(), "3 meses");
     await settled();
 
-    const report = page.locator('a[href*="/reportes/categoria"][href*="c="]').first();
-    await report.click();
+    // -------------------- one category, one merchant, one day: the whole screen
+    await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "networkidle" });
+    const applied = page.getByRole("region", { name: "Filtros puestos" });
+    const rows = page.locator("li[data-flip] button");
+    // What the chart says at its last day, against the API's own rows.
+    const matches = async (what) => {
+      await settled();
+      const text = await running.getAttribute("aria-valuetext");
+      const now = search();
+      const query = new URLSearchParams({
+        transfers: "exclude",
+        direction: "outgoing",
+        from: String(dayStart(`${bogotaMonthKey(0)}-01`)),
+        to: String(
+          dayStart(`${bogotaMonthKey(0)}-${lastDayOf(bogotaMonthKey(0))}`) + 86_400,
+        ),
+      });
+      if (now.categoria) query.set("category", now.categoria);
+      if (now.comercio) query.set("merchant_id", now.comercio);
+      const sums = await sumsOf(call, query.toString());
+      check(what, pesosIn(text)[0], sums.outgoing);
+    };
+    await matches("la gráfica del mes suma lo que suman sus movimientos");
+
+    const category = (await rows.first().innerText()).split("\n")[0];
+    await rows.first().click();
+    await applied.waitFor();
+    check(
+      "tocar una categoría filtra la pantalla y pasa a sus comercios",
+      [Boolean(search().categoria), search().por],
+      [true, "comercio"],
+    );
+    check(
+      "el filtro queda a la vista, por su nombre",
+      await applied
+        .getByRole("button", { name: `Quitar el filtro ${category}` })
+        .count(),
+      1,
+    );
+    await matches("y la gráfica es solo de esa categoría");
+
+    await rows.first().click();
+    await page.waitForURL((url) => url.searchParams.has("comercio"));
+    await matches("tocar un comercio filtra también por él");
+
+    const picked = page.getByRole("slider", { name: "Gasto por día" });
+    const [ofTheDay] = pesosIn(await picked.getAttribute("aria-valuetext"));
+    await page.getByRole("button", { name: "Ver solo este día" }).click();
+    await page.waitForURL((url) => url.searchParams.has("dia"));
+    await settled();
+    check(
+      "un día toma la cifra y la gráfica sigue mostrando el mes",
+      pesosIn(await page.locator("main h2 + p").first().innerText())[0],
+      ofTheDay,
+    );
+    await page.goBack();
+    await page.waitForURL((url) => !url.searchParams.has("dia"));
+    await settled();
+    check("«Atrás» quita el día", await applied.getByRole("button").count(), 2);
+    await applied.getByRole("button").first().click();
+    await page.waitForURL((url) => !url.searchParams.has("categoria"));
+    await settled();
+    check("la «x» quita solo ese filtro", await applied.getByRole("button").count(), 1);
+
+    await page.goto(`${WEB}/reportes?periodo=3-meses`, { waitUntil: "networkidle" });
+    await rows.first().click();
+    await page.getByRole("link", { name: "Abrir su reporte" }).click();
     await page.waitForURL((url) => url.pathname === "/reportes/categoria");
     check(
-      "tocar una categoría abre su reporte, con el mismo periodo",
+      "«Abrir su reporte» lo abre con el mismo periodo",
       [Boolean(search().c), search().periodo],
       [true, "3-meses"],
     );
     await settled();
+    const chosenCategory = search().c;
 
     // Arriving with nothing in the address opens the last view, in its place.
     await page.goto(`${WEB}/cuentas`, { waitUntil: "networkidle" });
@@ -412,16 +481,19 @@ async function main() {
     );
     check(
       "guarda la elección, por persona, y ningún monto",
-      kept.length === 1 && kept[0][1],
-      '{"periodo":"3-meses"}',
+      kept.length === 1 && JSON.parse(kept[0][1]),
+      { periodo: "3-meses", por: "comercio", categoria: chosenCategory },
     );
 
     await page.goto(`${WEB}/reportes?periodo=mes-pasado`, { waitUntil: "networkidle" });
     check("un enlace manda sobre lo guardado", await period.innerText(), "Mes pasado");
 
-    await page.goto(`${WEB}/reportes?periodo=siglo&cuenta=ajena&moneda=1`, {
-      waitUntil: "networkidle",
-    });
+    await page.goto(
+      `${WEB}/reportes?periodo=siglo&cuenta=ajena&moneda=1&categoria=nada&dia=2020-02-30`,
+      {
+        waitUntil: "networkidle",
+      },
+    );
     check(
       "una dirección inválida abre igual, sin lo que no vale",
       await page.getByRole("region", { name: "Qué se muestra" }).isVisible(),

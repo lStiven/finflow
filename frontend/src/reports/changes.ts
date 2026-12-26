@@ -56,12 +56,16 @@ export const PAID: ReadonlySet<string | null> = new Set([
   "other",
 ]);
 
+export function nounFor(category: string | null): "pago" | "compra" {
+  return PAID.has(category) ? "pago" : "compra";
+}
+
 export function whatChanged({
   current,
   earlier,
   stretches,
   currency,
-  nounOf = (key) => (PAID.has(key) ? "pago" : "compra"),
+  nounOf = nounFor,
 }: {
   current: readonly SummaryGroup[];
   /** The groups of every earlier stretch, all together. */

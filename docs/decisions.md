@@ -2590,13 +2590,26 @@ to whatever ends up serving the bundle, which the bundle is not told.
 - **Reportes keeps its whole choice in the address, and the last one in this
   browser.** A link that says anything wins, then the last view, then this
   month; `reports/view.ts` holds the rule and the reading of both, equally
-  untrusted. The restore happens in `beforeLoad`, by replacing the address:
+  untrusted. Both the restore and the saving happen in `beforeLoad`: saved
+  once rendered, a filter somebody left through at once was lost. The restore
+  replaces the address:
   after rendering it would show the wrong view first, and pushing it would
   leave an entry «Atrás» could never get past. It happens only on *arriving*,
   because once there an empty address is «Volver a este mes» or «Atrás». What
   is stored is the choice by name, never an amount and never the days «este
   mes» meant. Per device on purpose: syncing it needs an endpoint, and it was
   left for later.
+
+- **Tapping a row filters the whole screen and moves to the next grouping.**
+  Four blocks used to say the same spending four ways, and tapping one left
+  the screen. A category opens on its merchants and a merchant on its days,
+  because on the same grouping the list would be the one row just tapped. A
+  day narrows the figure and the lists but not the chart: a running total of
+  one day is a point. Whether there is data to compare with is read off the
+  **unfiltered** days — a category with nothing in November spent nothing
+  there, which is not a November without Finflow. «Sin comercio» leads to
+  classify and does not filter, because the API has no such filter. The day
+  is the one thing in the address that is not remembered.
 
 - **«Cierre estimado» leaves two things out on purpose.** It is what was
   spent, plus the bills still due this month, plus the days left at the pace
@@ -2621,12 +2634,6 @@ to whatever ends up serving the bundle, which the bundle is not told.
   size; otherwise both counts are given. Declaring a bill is offered only in
   categories that are paid and not bought: clothes every month look like a
   series to the detector, and are not a bill.
-
-- **The interval is derived from the range, never picked per chart.** Filters
-  belong in one row that scopes everything below it, so a per-chart control
-  would let two charts on the same screen describe different windows. Day up
-  to a month, week up to about four, month beyond — thresholds about
-  legibility, not about the data.
 
 - **Many reads, and the accounts one first.** The currency is read off the
   accounts and is a parameter of every other call, because a report ranked by

@@ -27,6 +27,7 @@ export function Cumulative({
   color,
   nameNow,
   nameBefore,
+  day,
   hidden,
   onHide,
 }: {
@@ -36,13 +37,17 @@ export function Cumulative({
   color: string;
   nameNow: string;
   nameBefore: string;
+  /** The day the screen is filtered by, which is the one read at rest. */
+  day?: string;
   hidden: readonly string[];
   onHide: (hidden: string[]) => void;
 }) {
   const { days, current } = lines;
   const before = hidden.includes(BEFORE) ? null : lines.before;
   const [touched, setTouched] = useState<number | null>(null);
-  const rest = Math.max(0, current.length - 1);
+  const last = Math.max(0, current.length - 1);
+  const marked = day ? days.indexOf(day) : -1;
+  const rest = marked >= 0 ? marked : last;
   // A shorter period may have replaced the one being read.
   const at = touched !== null && touched < days.length ? touched : rest;
 
@@ -118,7 +123,7 @@ export function Cumulative({
             {current.length > 0 ? (
               <>
                 <path
-                  d={`${path(current)}L${x(rest)} ${HEIGHT}L${x(0)} ${HEIGHT}Z`}
+                  d={`${path(current)}L${x(last)} ${HEIGHT}L${x(0)} ${HEIGHT}Z`}
                   fill={color}
                   opacity="0.12"
                 />
@@ -160,7 +165,7 @@ export function Cumulative({
 
       <p aria-hidden className="flex min-h-6 flex-wrap items-baseline gap-x-4 text-sm">
         <span className="text-muted">
-          {touched === null && current.length === days.length
+          {touched === null && marked < 0 && current.length === days.length
             ? "Al final"
             : `Al ${formatIsoDayMonth(days[at] ?? "")}`}
         </span>

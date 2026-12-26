@@ -17,33 +17,26 @@
 
 import { useQuery, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
 import {
+  type Account,
   accountsQuery,
   allowanceQuery,
   categoriesQuery,
   type SummaryGroup,
 } from "@/api/queries";
-import { useAuth } from "@/auth/AuthContext";
-import { Columns } from "@/components/charts/Columns";
-import { categoryTone, SPENDING_FILL } from "@/components/charts/palette";
-import { RankedBars } from "@/components/charts/RankedBars";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import { isZero } from "@/lib/money";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
 import { useAskedSearch } from "@/navigation/useAskedSearch";
+import { ActiveFilters } from "@/reports/ActiveFilters";
+import { daysOf } from "@/reports/days";
+import { Explorer } from "@/reports/Explorer";
 import { HowAmIDoing } from "@/reports/HowAmIDoing";
 import { ReportFilters } from "@/reports/ReportFilters";
 import { closedReads, loadReport, readsFor } from "@/reports/reads";
-import {
-  drilldown,
-  rankedRows,
-  type View,
-  WEEKDAYS,
-  weekdaySeries,
-} from "@/reports/shape";
+import { isWhole, type View } from "@/reports/shape";
 import {
   allowanceFor,
   type Comparison,
@@ -51,22 +44,20 @@ import {
   monthsStanding,
   runStanding,
   usableBills,
+  within,
 } from "@/reports/standing";
 import {
-  categorySearch,
   hiddenKeys,
   lastView,
   parseSearch,
   type ReportSearch,
   rememberView,
   resolveView,
+  sameView,
   viewToRestore,
   withChange,
 } from "@/reports/view";
-import { Movements, WhatChanged } from "@/reports/WhatChanged";
-
-/** Six is where a ranked list stops being scannable; the rest becomes "Otros". */
-const TOP_ROWS = 6;
+import { WhatChanged } from "@/reports/WhatChanged";
 
 /* ------------------------------------------------------------------ route */
 
@@ -74,30 +65,43 @@ export const Route = createFileRoute("/_app/reportes/")({
   validateSearch: parseSearch,
   // Before anything loads, so the wrong view is never drawn first, and in
   // place of the address, so «Atrás» does not land on a screen that leaves.
-  beforeLoad: ({ context, search, cause }) => {
+  beforeLoad: ({ context, search, cause, preload }) => {
     const saved = viewToRestore({
       search,
       saved: context.session ? lastView(context.session.userId) : null,
       arriving: cause !== "stay",
     });
     if (saved) throw redirect({ to: "/reportes", search: saved, replace: true });
+    // Kept as it is asked for: whoever filters and leaves at once finds it so.
+    if (context.session && !preload) rememberView(context.session.userId, search);
   },
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps }) => {
     /*
-     * The accounts come first and alone because the currency is read off
-     * them, and the currency is a parameter of every other call — a report
-     * ranked by amount cannot be asked for without one. It is almost always a
-     * cache hit: every other screen loads the same query.
+     * These two come first because the rest is asked for with what they say:
+     * the currency is read off the accounts, and a report ranked by amount
+     * cannot be asked for without one; and a category that does not exist is
+     * refused by the API. Almost always a cache hit: every screen loads them.
      */
-    const accounts = await context.queryClient.query({
-      ...accountsQuery("all"),
-      staleTime: "static",
-    });
-    await loadReport(context.queryClient, resolveView(deps, accounts));
+    const [accounts, vocabulary] = await Promise.all([
+      context.queryClient.query({ ...accountsQuery("all"), staleTime: "static" }),
+      context.queryClient.query({ ...categoriesQuery, staleTime: "static" }),
+    ]);
+    await loadReport(
+      context.queryClient,
+      resolveView(deps, holdingsOf(accounts, vocabulary)),
+    );
   },
   component: ReportsScreen,
 });
+
+/** What an address is checked against: what this person really has. */
+function holdingsOf(
+  accounts: { accounts: Account[]; net_worth: { currency: string }[] },
+  vocabulary: { categories: { value: string }[] },
+) {
+  return { ...accounts, categories: vocabulary.categories.map(({ value }) => value) };
+}
 
 /** Every currency this person actually holds, in the order net worth reports. */
 function heldCurrencies(accounts: { net_worth: { currency: string }[] }): string[] {
@@ -108,30 +112,26 @@ function ReportsScreen() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: accounts } = useSuspenseQuery(accountsQuery("all"));
-  const view = resolveView(search, accounts);
-  const { session } = useAuth();
-  const userId = session?.userId;
-  useEffect(() => {
-    if (userId) rememberView(userId, search);
-  }, [userId, search]);
+  const { data: vocabulary } = useSuspenseQuery(categoriesQuery);
+  const holdings = holdingsOf(accounts, vocabulary);
+  const view = resolveView(search, holdings);
   /*
    * What was just chosen, while its figures load. The controls answer at once
    * and the figures already on screen stay, dimmed, until the new ones land.
    */
   const chosen = useAskedSearch(Route.to, search, parseSearch);
-  const waiting = JSON.stringify(chosen) !== JSON.stringify(search);
+  const waiting = !sameView(chosen, search);
   const change = (patch: Partial<ReportSearch>) =>
     navigate({ search: withChange(chosen, patch) });
 
   const reads = readsFor(view);
   const { data: days } = useSuspenseQuery(reads.days);
+  const { data: lived } = useSuspenseQuery(reads.lived);
   const { data: byCategory } = useSuspenseQuery(reads.categories);
   const earlier = useSuspenseQueries({ queries: reads.earlier }).map(
     (read) => read.data,
   );
   const { data: byMerchant } = useSuspenseQuery(reads.merchants);
-  const { data: byWeekday } = useSuspenseQuery(reads.weekday);
-  const { data: largest } = useSuspenseQuery(reads.biggest);
   const { data: bills } = useQuery(reads.bills);
   const { data: allowance } = useQuery({
     ...allowanceQuery,
@@ -142,18 +142,20 @@ function ReportsScreen() {
    * summary bucket's label *is* its key — so one this person wrote would read
    * as `custom:mascotas` in a legend without their own name for it.
    */
-  const { data: vocabulary } = useSuspenseQuery(categoriesQuery);
   const labels = categoryLabels(vocabulary.categories);
 
-  const { currency } = view;
-  const known = usableBills(bills ?? null, view);
-  const standing =
-    view.mode === "run"
-      ? runStanding(view, { days, earlier, bills: known })
-      : monthsStanding(view, { days, bills: known });
   const nameOf = (category: string | null) =>
     category === null ? "Sin comercio" : labelFrom(labels, category);
+  const merchant = byMerchant.groups.find(({ key }) => key === view.merchantId)?.label;
+  const known = usableBills(bills ?? null, view);
+  const about = merchant ?? (view.category ? nameOf(view.category) : undefined);
+  const standing =
+    view.mode === "run"
+      ? runStanding(view, { days, lived, earlier, bills: known, about })
+      : monthsStanding(view, { days, lived, bills: known, about });
   const empty = isZero(standing.spent) && isZero(standing.incoming);
+  // Every merchant is one row and every day has nothing before it.
+  const comparable = !view.merchantId && !view.day;
 
   return (
     <div className="flex flex-col gap-6">
@@ -165,11 +167,19 @@ function ReportsScreen() {
 
       <ReportFilters
         search={chosen}
-        view={waiting ? resolveView(chosen, accounts) : view}
+        view={waiting ? resolveView(chosen, holdings) : view}
         accounts={accounts.accounts}
         currencies={heldCurrencies(accounts)}
         onChange={change}
         onReset={() => navigate({ search: {} })}
+      />
+
+      <ActiveFilters
+        view={waiting ? resolveView(chosen, holdings) : view}
+        search={chosen}
+        nameOf={nameOf}
+        merchants={byMerchant.groups}
+        onChange={change}
       />
 
       <div
@@ -180,7 +190,11 @@ function ReportsScreen() {
         )}
       >
         {empty ? (
-          <NothingHere />
+          isWhole(view) ? (
+            <NothingHere />
+          ) : (
+            <NothingFiltered />
+          )
         ) : (
           <>
             <HowAmIDoing
@@ -191,97 +205,53 @@ function ReportsScreen() {
               onHide={(keys) => change({ ocultas: keys.join(",") || undefined })}
             />
 
-            {standing.kind === "run" ? (
-              <WhatChanged
-                title="Qué cambió"
-                view={view}
-                search={chosen}
-                now={view.range}
-                before={view.windows[standing.compared[0] ?? 0] ?? null}
-                current={byCategory.groups}
-                // Half a month behind would make every category look new.
-                earlier={
-                  standing.since
-                    ? []
-                    : standing.compared.flatMap((index) => earlier[index]?.groups ?? [])
-                }
-                stretches={standing.since ? 0 : standing.compared.length}
-                reference={standing.reference}
-                spent={standing.spent}
-                nameOf={nameOf}
-              />
-            ) : (
-              <ChangedOverMonths
-                view={view}
-                search={chosen}
-                comparison={closedComparison(standing.over)}
-                period={byCategory.groups}
-                spent={standing.spent}
-                nameOf={nameOf}
-              />
-            )}
-
-            <Panel title="Gastos por categoría">
-              <RankedBars
-                rows={rankedRows(byCategory, {
-                  view,
-                  top: TOP_ROWS,
-                  tone: categoryTone,
-                  label: (group) => nameOf(group.key),
-                  link: (group) =>
-                    group.key === null
-                      ? undefined
-                      : {
-                          to: "/reportes/categoria",
-                          search: categorySearch(chosen, group.key),
-                        },
-                })}
-                currency={currency}
-                empty="No hay gastos registrados en este periodo."
-              />
-            </Panel>
-
-            <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-              <Panel title="Dónde más gastas">
-                <RankedBars
-                  rows={rankedRows(byMerchant, {
-                    view,
-                    // Merchants appear nowhere else on the screen, so length
-                    // carries the whole story and one hue is enough.
-                    tone: () => SPENDING_FILL,
-                    label: (group) =>
-                      group.key === null ? "Sin comercio" : group.label,
-                    link: (group) =>
-                      group.key === null
-                        ? undefined
-                        : {
-                            to: "/transacciones",
-                            search: drilldown(view, { merchant: group.key }),
-                          },
-                  })}
-                  currency={currency}
-                  empty="Todavía no hay comercios reconocidos en este periodo."
+            {comparable ? (
+              standing.kind === "run" ? (
+                <WhatChanged
+                  title="Qué cambió"
+                  view={view}
+                  search={chosen}
+                  now={view.range}
+                  before={view.windows[standing.compared[0] ?? 0] ?? null}
+                  current={(view.category ? byMerchant : byCategory).groups}
+                  // Half a month behind would make every category look new.
+                  earlier={
+                    standing.since
+                      ? []
+                      : standing.compared.flatMap(
+                          (index) => earlier[index]?.groups ?? [],
+                        )
+                  }
+                  stretches={standing.since ? 0 : standing.compared.length}
+                  reference={standing.reference}
+                  spent={standing.spent}
+                  nameOf={nameOf}
+                  onChange={change}
                 />
-              </Panel>
-
-              <Panel title="Por día de la semana">
-                <Columns
-                  mode="grouped"
-                  buckets={WEEKDAYS.map((day) => ({
-                    key: day.key,
-                    label: day.short,
-                    full: day.full,
-                  }))}
-                  series={weekdaySeries(byWeekday, currency)}
-                  currency={currency}
-                  caption="Gasto por día de la semana"
+              ) : (
+                <ChangedOverMonths
+                  view={view}
+                  search={chosen}
+                  comparison={closedComparison(standing.over)}
+                  period={byCategory.groups}
+                  spent={standing.spent}
+                  nameOf={nameOf}
+                  onChange={change}
                 />
-              </Panel>
-            </div>
+              )
+            ) : null}
 
-            <Panel title="Tus mayores gastos">
-              <Movements movements={largest.transactions} />
-            </Panel>
+            <Explorer
+              view={view}
+              grouping={chosen.por}
+              onChange={change}
+              categories={byCategory}
+              merchants={byMerchant}
+              days={within(daysOf(days, view.currency), view.range)}
+              spent={standing.spent}
+              fixed={standing.fixed}
+              nameOf={nameOf}
+            />
           </>
         )}
       </div>
@@ -292,22 +262,13 @@ function ReportsScreen() {
 const HELP: PageHelp = {
   id: "reportes",
   points: [
-    "Desliza el dedo por la gráfica para leer cada día, y toca una frase para ver sus movimientos.",
+    "Toca una categoría, un comercio o un día y toda la pantalla habla solo de eso. La «x» lo quita.",
     "Reportes recuerda en este dispositivo cómo lo dejaste. «Volver a este mes» lo borra.",
     "Pasar plata entre tus cuentas no aparece como gasto.",
   ],
 };
 
 /* ------------------------------------------------------------------ parts */
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card lift={false} className="flex flex-col gap-4">
-      <h2 className="font-medium text-base">{title}</h2>
-      {children}
-    </Card>
-  );
-}
 
 /** The last month that closed, against the ones before it. */
 function ChangedOverMonths({
@@ -317,6 +278,7 @@ function ChangedOverMonths({
   period,
   spent,
   nameOf,
+  onChange,
 }: {
   view: View;
   search: ReportSearch;
@@ -324,12 +286,13 @@ function ChangedOverMonths({
   period: readonly SummaryGroup[];
   spent: string;
   nameOf: (category: string | null) => string;
+  onChange: (change: Partial<ReportSearch>) => void;
 }) {
   const reads = comparison && closedReads(view, comparison);
   const [now, before] = useSuspenseQueries({
     queries: reads ? Object.values(reads) : [],
   });
-  const shared = { view, search, unplacedIn: period, spent, nameOf };
+  const shared = { view, search, unplacedIn: period, spent, nameOf, onChange };
 
   if (!comparison || !now || !before) {
     return (
@@ -356,6 +319,18 @@ function ChangedOverMonths({
       stretches={comparison.stretches}
       reference={comparison.reference}
     />
+  );
+}
+
+/** The period has movements; the filter is what leaves it empty. */
+function NothingFiltered() {
+  return (
+    <Card lift={false}>
+      <h2 className="font-medium">Nada con estos filtros en este periodo</h2>
+      <p className="mt-1 text-muted text-sm">
+        Quita un filtro de los de arriba, o cambia el periodo.
+      </p>
+    </Card>
   );
 }
 

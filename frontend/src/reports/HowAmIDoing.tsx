@@ -12,7 +12,11 @@ import { Change } from "@/components/Change";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Cumulative } from "@/components/charts/Cumulative";
 import { MonthColumns } from "@/components/charts/MonthColumns";
-import { SPENDING_FILL } from "@/components/charts/palette";
+import {
+  categoryColor,
+  categoryTone,
+  SPENDING_FILL,
+} from "@/components/charts/palette";
 import { Money } from "@/components/Money";
 import { Card } from "@/components/ui/Card";
 import { FoldRow } from "@/components/ui/FoldRow";
@@ -20,7 +24,7 @@ import { currentMonthKey, formatIsoDayMonth } from "@/lib/dates";
 import { differenceOf, signOf } from "@/lib/money";
 import { breakdownOf, perDay } from "@/plan/allowance";
 import { ESTIMATE_FROM_DAY, type Estimate } from "@/reports/estimate";
-import { drilldown, monthDrilldown, type View } from "@/reports/shape";
+import { drilldown, isWhole, monthDrilldown, type View } from "@/reports/shape";
 import { type MonthsStanding, monthName, type RunStanding } from "@/reports/standing";
 
 export const TEXT_LINK =
@@ -41,7 +45,9 @@ export function HowAmIDoing({
 }) {
   const { currency } = view;
   const figure =
-    standing.kind === "months" ? (standing.normal ?? standing.spent) : standing.spent;
+    standing.dayAmount ??
+    (standing.kind === "months" ? standing.normal : null) ??
+    standing.spent;
 
   return (
     <Card lift={false} className="flex flex-col gap-4">
@@ -57,7 +63,9 @@ export function HowAmIDoing({
         </p>
         {/* Two lines on a phone whatever it says, so nothing below moves. */}
         <div className="min-h-10 text-muted text-sm sm:min-h-5">
-          {standing.kind === "run" ? (
+          {standing.dayAmount !== null ? (
+            <p>La gráfica sigue mostrando todo el periodo.</p>
+          ) : standing.kind === "run" ? (
             <Against standing={standing} currency={currency} />
           ) : (
             <Normal standing={standing} currency={currency} />
@@ -69,7 +77,8 @@ export function HowAmIDoing({
         <Cumulative
           lines={standing.lines}
           currency={currency}
-          color="var(--color-accent)"
+          color={categoryColor(view.category ?? null)}
+          day={view.day}
           nameNow={standing.nameNow}
           nameBefore={standing.nameBefore}
           hidden={hidden}
@@ -82,7 +91,7 @@ export function HowAmIDoing({
           estimate={standing.estimate?.total ?? null}
           runningMonth={currentMonthKey()}
           currency={currency}
-          tone={SPENDING_FILL}
+          tone={view.category ? categoryTone(view.category) : SPENDING_FILL}
           hidden={hidden}
           onHide={onHide}
           movementsOf={(month) => monthDrilldown(view, month.key)}
@@ -176,6 +185,9 @@ function Facts({
 }) {
   const { currency } = view;
   const left = differenceOf(incoming, spent) ?? "0";
+  // Money in is not in Restaurantes, nor in Carulla.
+  const whole = isWhole(view);
+  if (!whole && estimate === null) return null;
 
   return (
     <div className="-mb-3 grid grid-cols-1 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-x-8">
@@ -188,23 +200,25 @@ function Facts({
         </p>
       ) : null}
       {allowance ? <PerDay allowance={allowance} /> : null}
-      <Fact label="Entró" amount={incoming} currency={currency}>
-        <Sum
-          currency={currency}
-          rows={[
-            { label: "Entró", amount: incoming },
-            { label: "Salió", amount: spent },
-          ]}
-          total={{
-            label: signOf(left) < 0 ? "Faltó" : "Quedó",
-            amount: left.replace(/^-/, ""),
-          }}
-        />
-        <Link to="/transacciones" search={drilldown(view)} className={TEXT_LINK}>
-          Ver lo que entró y salió
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      </Fact>
+      {whole ? (
+        <Fact label="Entró" amount={incoming} currency={currency}>
+          <Sum
+            currency={currency}
+            rows={[
+              { label: "Entró", amount: incoming },
+              { label: "Salió", amount: spent },
+            ]}
+            total={{
+              label: signOf(left) < 0 ? "Faltó" : "Quedó",
+              amount: left.replace(/^-/, ""),
+            }}
+          />
+          <Link to="/transacciones" search={drilldown(view)} className={TEXT_LINK}>
+            Ver lo que entró y salió
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </Fact>
+      ) : null}
     </div>
   );
 }

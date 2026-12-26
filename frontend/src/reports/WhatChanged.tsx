@@ -31,12 +31,17 @@ import { currentMonthKey, formatDayMonth } from "@/lib/dates";
 import { isZero } from "@/lib/money";
 import { describeWhen, type Range } from "@/lib/periods";
 import { UNCATEGORIZED } from "@/merchants/categories";
-import { type Shift, whatChanged } from "@/reports/changes";
+import { nounFor, type Shift, whatChanged } from "@/reports/changes";
 import { TEXT_LINK } from "@/reports/HowAmIDoing";
 import { nextStep, unplaced } from "@/reports/nextStep";
 import { spendingFor } from "@/reports/reads";
 import type { View } from "@/reports/shape";
-import { type CategorySearch, categorySearch, type ReportSearch } from "@/reports/view";
+import {
+  type CategorySearch,
+  categorySearch,
+  pickOf,
+  type ReportSearch,
+} from "@/reports/view";
 
 const SHOWN = 4;
 /** Enough of the largest to find four with no merchant, which no filter asks for. */
@@ -55,6 +60,7 @@ export function WhatChanged({
   unplacedIn = current,
   spent,
   nameOf,
+  onChange,
 }: {
   title: string;
   view: View;
@@ -73,6 +79,7 @@ export function WhatChanged({
   /** Everything spent in the period, which is what a share is a share of. */
   spent: string;
   nameOf: (category: string | null) => string;
+  onChange: (change: Partial<ReportSearch>) => void;
 }) {
   const { currency } = view;
   const [capping, setCapping] = useState<Editing>({
@@ -82,8 +89,14 @@ export function WhatChanged({
   });
   const [capOpen, setCapOpen] = useState(false);
   const [capped, setCapped] = useState(0);
-  const shifts = whatChanged({ current, earlier, stretches, currency });
-  const nameless = unplaced(unplacedIn, currency, spent);
+  const shifts = whatChanged({
+    current,
+    earlier,
+    stretches,
+    currency,
+    nounOf: (key) => nounFor(view.category ?? key),
+  });
+  const nameless = view.category ? null : unplaced(unplacedIn, currency, spent);
 
   return (
     <Card lift={false} className="pb-2">
@@ -101,12 +114,21 @@ export function WhatChanged({
           <Sentence
             key={shift.key ?? "none"}
             shift={shift}
-            name={nameOf(shift.key)}
+            name={view.category ? shift.label : nameOf(shift.key)}
             reference={reference}
             view={view}
             now={now}
             before={before}
-            report={shift.key === null ? undefined : categorySearch(search, shift.key)}
+            report={
+              shift.key === null || view.category
+                ? undefined
+                : categorySearch(search, shift.key)
+            }
+            onOnly={
+              view.category && shift.key !== null
+                ? () => onChange(pickOf("comercio", shift.key ?? ""))
+                : undefined
+            }
             onCap={(preset) => {
               setCapping(({ id }) => ({ budget: null, preset, id: id + 1 }));
               setCapOpen(true);
@@ -167,6 +189,7 @@ function Sentence({
   now,
   before,
   report,
+  onOnly,
   onCap,
 }: {
   shift: Shift;
@@ -176,6 +199,8 @@ function Sentence({
   now: Range;
   before: Range | null;
   report: CategorySearch | undefined;
+  /** Filters the screen by this merchant. */
+  onOnly?: () => void;
   onCap: (preset: UncappedCategory) => void;
 }) {
   const [asked, setAsked] = useState(false);
@@ -187,7 +212,10 @@ function Sentence({
         <span className="flex items-baseline gap-3">
           <span
             aria-hidden
-            className={cn("size-2.5 shrink-0 rounded-sm", categoryTone(shift.key))}
+            className={cn(
+              "size-2.5 shrink-0 rounded-sm",
+              categoryTone(view.category ?? shift.key),
+            )}
           />
           <span className="text-muted text-sm leading-relaxed">
             <strong className="font-medium text-text">{name}:</strong>{" "}
@@ -210,6 +238,7 @@ function Sentence({
         window={isZero(shift.current) && before ? before : now}
         gone={isZero(shift.current)}
         report={report}
+        onOnly={onOnly}
         onCap={onCap}
       />
     </FoldRow>
@@ -223,6 +252,7 @@ function Evidence({
   window,
   gone,
   report,
+  onOnly,
   onCap,
 }: {
   asked: boolean;
@@ -231,11 +261,17 @@ function Evidence({
   window: Range;
   gone: boolean;
   report: CategorySearch | undefined;
+  /** Filters the screen by this merchant. */
+  onOnly?: () => void;
   onCap: (preset: UncappedCategory) => void;
 }) {
   const filters: TransactionFilters = {
     ...spendingFor(view, window),
-    ...(shift.key === null ? {} : { category: shift.key }),
+    ...(shift.key === null
+      ? {}
+      : view.category
+        ? { merchant_id: shift.key }
+        : { category: shift.key }),
     sort: "amount",
     limit: shift.key === null ? SEARCHED : SHOWN,
   };
@@ -245,32 +281,10 @@ function Evidence({
   const budgets = useQuery({ ...budgetsQuery(), enabled: asked, retry: false });
 
   if (movements.isError) {
-    return (
-      <div className="flex flex-wrap items-center gap-x-4 text-muted text-sm">
-        No pude traer los movimientos.
-        <button
-          type="button"
-          onClick={() => void movements.refetch()}
-          className={TEXT_LINK}
-        >
-          Intentar de nuevo
-        </button>
-      </div>
-    );
+    return <MovementsError onRetry={() => void movements.refetch()} />;
   }
   if (movements.isPending || recurring.isLoading || budgets.isLoading) {
-    return (
-      <div role="status" className="flex flex-col gap-2">
-        <span className="sr-only">Buscando los movimientos</span>
-        {[0, 1, 2].map((row) => (
-          <div
-            key={row}
-            aria-hidden
-            className="shimmer h-8 rounded-lg bg-surface-raised"
-          />
-        ))}
-      </div>
-    );
+    return <MovementsWaiting />;
   }
 
   const found = movements.data.transactions
@@ -278,6 +292,7 @@ function Evidence({
     .slice(0, SHOWN);
   const step = nextStep({
     shift,
+    category: view.category ?? shift.key,
     series: recurring.data?.series ?? [],
     budgets: budgets.data?.budgets ?? [],
     currency: view.currency,
@@ -325,6 +340,11 @@ function Evidence({
             Ver tu tope «{step.name}»
           </Link>
         ) : null}
+        {onOnly && !gone ? (
+          <button type="button" onClick={onOnly} className={TEXT_LINK}>
+            Ver solo {shift.label}
+          </button>
+        ) : null}
         {report && shift.key !== UNCATEGORIZED ? (
           <Link to="/reportes/categoria" search={report} className={TEXT_LINK}>
             Ver su reporte
@@ -332,6 +352,32 @@ function Evidence({
           </Link>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+export function MovementsError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 text-muted text-sm">
+      No pude traer los movimientos.
+      <button type="button" onClick={onRetry} className={TEXT_LINK}>
+        Intentar de nuevo
+      </button>
+    </div>
+  );
+}
+
+export function MovementsWaiting() {
+  return (
+    <div role="status" className="flex flex-col gap-2">
+      <span className="sr-only">Buscando los movimientos</span>
+      {[0, 1, 2].map((row) => (
+        <div
+          key={row}
+          aria-hidden
+          className="shimmer h-9 rounded-lg bg-surface-raised"
+        />
+      ))}
     </div>
   );
 }
