@@ -6,19 +6,11 @@ import {
   Check,
   ChevronDown,
   Combine,
-  Eye,
-  Hash,
-  Loader2,
   Merge,
-  Pencil,
   Scissors,
-  Sparkles,
   Store,
-  TriangleAlert,
-  Wallet,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
-import { type SubmitEvent, useState } from "react";
+import { type SubmitEvent, useId, useMemo, useRef, useState } from "react";
 import {
   categoriesQuery,
   type MerchantAlias,
@@ -33,13 +25,20 @@ import {
   useSplitAlias,
 } from "@/api/queries";
 import { Money } from "@/components/Money";
+import { AskFirst } from "@/components/ui/AskFirst";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
+import { FoldCard } from "@/components/ui/FoldCard";
+import { Said } from "@/components/ui/Said";
 import { type Option, Select } from "@/components/ui/Select";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
+import { useLeaving } from "@/lib/useLeaving";
 import {
+  aliasCountLabel,
   countGuesses,
   originCopy,
   statusLabel,
@@ -111,7 +110,7 @@ function MerchantScreen() {
       <div key={merchant.id} className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <Button
           variant="quiet"
-          className="self-start px-0 py-0 text-xs"
+          className="-ml-2 -mb-3 min-h-11 self-start px-2 py-2 text-xs"
           onClick={() =>
             void (movement
               ? navigate({
@@ -138,7 +137,10 @@ function MerchantScreen() {
             <Store className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="font-semibold text-2xl tracking-tight">
+            <h1
+              key={merchant.display_name}
+              className="swap-in font-semibold text-2xl tracking-tight"
+            >
               {merchant.display_name}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-faint text-xs">
@@ -149,7 +151,7 @@ function MerchantScreen() {
                 className={cn(
                   "rounded-full px-2 py-0.5",
                   merchant.needs_review
-                    ? "bg-accent/15 text-accent"
+                    ? "border border-accent/40 text-text"
                     : "bg-incoming/12 text-incoming",
                 )}
               >
@@ -165,20 +167,10 @@ function MerchantScreen() {
 
         <Figures merchant={merchant} />
 
-        {merchant.needs_review ? <ReviewCard merchant={merchant} /> : null}
-
-        <Link
-          to="/transacciones"
-          search={{ merchant: merchant.id }}
-          className="-m-1 flex items-center gap-1.5 self-start rounded-lg p-1 text-cyan text-sm transition-colors hover:text-text"
-        >
-          Ver sus movimientos
-          <ArrowRight className="size-3.5" />
-        </Link>
+        <ReviewCard merchant={merchant} />
 
         <EditSection merchant={merchant} />
-        <AliasSection merchant={merchant} />
-        <MergeSection merchant={merchant} />
+        <Spellings merchant={merchant} />
       </div>
     </>
   );
@@ -187,78 +179,51 @@ function MerchantScreen() {
 /* ------------------------------------------------------------------ cifras */
 
 /**
- * Three figures, and only one of them is money.
+ * One figure, and it is money.
  *
- * That separation is the point: `times_seen` counts appearances of the name
- * and would read as an amount next to an amount, so what was spent comes from
- * Financial's summary and is labelled as the different thing it is.
+ * `times_seen` counts appearances of the name and would read as an amount next
+ * to an amount, so it goes in the sentence under it. What was spent comes from
+ * Financial's summary: one figure per currency, all of them, because there is
+ * no exchange rate anywhere to make them one.
  */
 function Figures({ merchant }: { merchant: MerchantDetail }) {
   const { data: summary } = useSuspenseQuery(summaryQuery("merchant"));
-  const group = summary.groups.find((bucket) => bucket.key === merchant.id);
-  /*
-   * One figure per currency, all of them. The summary reports a total per
-   * currency and there is no exchange rate anywhere in the backend, so
-   * picking the first of several would show one number for a question with
-   * two answers — and never say which one it picked.
-   */
-  const spent = group?.totals ?? [];
+  const spent = summary.groups.find((bucket) => bucket.key === merchant.id)?.totals;
 
   return (
-    <section aria-label="En números" className="grid gap-3 sm:grid-cols-3">
-      <Figure icon={Wallet} label="Gastado aquí" hue="accent">
-        {spent.length === 0 ? (
-          <p className="text-faint text-sm">Nada todavía</p>
+    <Card
+      lift={false}
+      className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 py-4"
+    >
+      <div className="min-w-0">
+        <p className="text-muted text-sm">Gastado aquí</p>
+        {spent === undefined || spent.length === 0 ? (
+          <p className="mt-1 font-medium text-base">Nada todavía</p>
         ) : (
           spent.map((total) => (
-            <Money
-              key={total.currency}
-              amount={total.outgoing}
-              currency={total.currency}
-              size="md"
-            />
+            <p key={total.currency} className="mt-1">
+              <Money amount={total.outgoing} currency={total.currency} size="md" />
+            </p>
           ))
         )}
-      </Figure>
-      <Figure icon={Eye} label="Veces visto" hue="cyan">
-        <p className="font-semibold text-xl tabular">{merchant.times_seen}</p>
-      </Figure>
-      <Figure icon={Hash} label="Formas de escribirse" hue="violet">
-        <p className="font-semibold text-xl tabular">{merchant.alias_count}</p>
-      </Figure>
-    </section>
-  );
-}
-
-function Figure({
-  icon: Icon,
-  label,
-  hue,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  hue: "accent" | "cyan" | "violet";
-  children: ReactNode;
-}) {
-  return (
-    <div className="surface surface-static flex flex-col gap-2 rounded-card border border-line bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-muted text-sm">{label}</p>
-        <span
-          aria-hidden
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-lg",
-            hue === "accent" && "bg-accent/12 text-accent",
-            hue === "cyan" && "bg-cyan/12 text-cyan",
-            hue === "violet" && "bg-violet/12 text-violet",
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
+        <p className="mt-1 text-faint text-xs">
+          <span className="inline-block first-letter:uppercase">
+            {timesSeenLabel(merchant.times_seen)}
+          </span>
+          {merchant.alias_count > 1
+            ? `, con ${aliasCountLabel(merchant.alias_count)}`
+            : ""}
+        </p>
       </div>
-      {children}
-    </div>
+      <Link
+        to="/transacciones"
+        search={{ merchant: merchant.id }}
+        className="press -mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-cyan text-sm hover:text-text"
+      >
+        Ver sus movimientos
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    </Card>
   );
 }
 
@@ -268,154 +233,70 @@ function Figure({
  * The one-tap way out of the review queue, with what it actually means.
  *
  * Confirming is not "this is correct" in the abstract — it is accepting the
- * guessed spellings below as belonging here. So the card counts them, and
- * points at the list rather than pretending the decision is free.
+ * guessed spellings below as belonging here. So the card counts them. Once
+ * answered it folds into the one line that says so.
  */
 function ReviewCard({ merchant }: { merchant: MerchantDetail }) {
   const confirm = useConfirmMerchant(merchant.id);
   const guesses = countGuesses(merchant.aliases);
+  const pending = merchant.needs_review;
+  // Whether it was waiting when somebody got here: one reviewed last week has
+  // nothing to announce.
+  const [waited] = useState(pending);
+  const done = useRef<HTMLParagraphElement>(null);
+
+  if (!waited && !pending) return null;
 
   return (
-    <Card glow="accent" lift={false} className="relative overflow-hidden">
-      <span
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"
-      />
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent ring-1 ring-accent/25"
+    <div>
+      <Collapse open={pending}>
+        <Card
+          lift={false}
+          className="flex flex-col gap-4 border-accent/30 sm:flex-row sm:items-center"
         >
-          <Sparkles className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">Nadie ha mirado este comercio</p>
-          <p className="mt-1 text-muted text-sm leading-relaxed">
-            El nombre y la categoría los dedujo Finflow del texto de tus alertas.
-            {guesses > 0
-              ? ` Además hay ${guesses === 1 ? "una grafía que es una conjetura" : `${guesses} grafías que son conjeturas`}: mira la lista de abajo antes de aceptar.`
-              : " Nada aquí es una conjetura: las formas de abajo se agruparon por regla."}
-          </p>
-          {confirm.error ? (
-            <p role="alert" className="mt-2 text-outgoing text-xs">
-              {confirm.error.message}
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">¿Es este el nombre y la categoría?</p>
+            <p className="mt-1 text-muted text-sm leading-relaxed">
+              Finflow los dedujo de tus alertas.
+              {guesses > 0
+                ? ` ${guesses === 1 ? "Una de las formas de escribirse es una conjetura" : `${guesses} de las formas de escribirse son conjeturas`}: míralas abajo antes de aceptar.`
+                : ""}
             </p>
-          ) : null}
-        </div>
-        <Button
-          variant="ghost"
-          className="shrink-0 py-2 text-xs"
-          disabled={confirm.isPending}
-          onClick={() => confirm.mutate()}
-        >
-          {confirm.isPending ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Guardando…
-            </>
-          ) : (
-            <>
-              <Check className="size-3.5" />
-              Está bien así
-            </>
-          )}
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-/* -------------------------------------------------------------- piezas ui */
-
-/** A section of the screen: a heading, why it is here, and the thing itself. */
-function Section({
-  icon: Icon,
-  title,
-  hint,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  title: string;
-  hint: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Card lift={false} className="flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden />
-        <div className="min-w-0">
-          <h2 className="font-medium text-sm">{title}</h2>
-          <p className="mt-1 text-faint text-xs leading-relaxed">{hint}</p>
-        </div>
-      </div>
-      {children}
-    </Card>
-  );
-}
-
-/** One foldable block, closed until asked for. */
-function Fold({
-  summary,
-  icon: Icon,
-  children,
-}: {
-  summary: string;
-  icon: ComponentType<{ className?: string }>;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="rounded-xl border border-line bg-ink/60">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
+            <Failure error={confirm.error} />
+          </div>
+          <Button
+            variant="ghost"
+            className="shrink-0"
+            busy={confirm.isPending ? "Guardando…" : false}
+            onClick={() =>
+              confirm.mutate(undefined, {
+                onSuccess: () =>
+                  window.setTimeout(
+                    () => done.current?.focus({ preventScroll: true }),
+                    0,
+                  ),
+              })
+            }
+          >
+            <Check className="size-4" aria-hidden />
+            Está bien así
+          </Button>
+        </Card>
+      </Collapse>
+      <p
+        ref={done}
+        role="status"
+        tabIndex={-1}
+        className="text-incoming text-sm focus:outline-none"
       >
-        <Icon className="size-3.5 shrink-0 text-faint" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-muted text-xs">{summary}</span>
-        <ChevronDown
-          className={cn(
-            "size-3.5 shrink-0 text-faint transition-transform duration-200",
-            open && "rotate-180",
-          )}
-          aria-hidden
-        />
-      </button>
-      {open ? (
-        <div className="rise flex flex-col gap-4 border-line border-t p-3.5">
-          {children}
-        </div>
-      ) : null}
+        {pending ? null : (
+          <span className="swap-in flex items-center gap-1.5">
+            <Check className="size-4 shrink-0" aria-hidden />
+            Revisado. Ya no está en la cola.
+          </span>
+        )}
+      </p>
     </div>
-  );
-}
-
-function Failed({ error }: { error: Error | null }) {
-  if (error === null) return null;
-  return (
-    <p role="alert" className="text-outgoing text-xs">
-      {error.message}
-    </p>
-  );
-}
-
-function Saved({ children }: { children: ReactNode }) {
-  return (
-    <p role="status" className="rise flex items-start gap-1.5 text-incoming text-xs">
-      <Check className="mt-0.5 size-3.5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-function Spinner({ label }: { label: string }) {
-  return (
-    <>
-      <Loader2 className="size-3.5 animate-spin" />
-      {label}
-    </>
   );
 }
 
@@ -431,13 +312,8 @@ function EditSection({ merchant }: { merchant: MerchantDetail }) {
   const edit = useEditMerchant(merchant.id);
   const [name, setName] = useState(merchant.display_name);
   const [category, setCategory] = useState(merchant.category);
-  /*
-   * `null` until something is saved, and then whether that save is what took
-   * the merchant out of the review queue. Reading `needs_review` afterwards
-   * cannot answer it: by then it is false either way, so a merchant reviewed
-   * last week would be told it just left a queue it was never in.
-   */
-  const [saved, setSaved] = useState<{ leftQueue: boolean } | null>(null);
+  const told = useRef<HTMLParagraphElement>(null);
+  const [saved, setSaved] = useState(false);
 
   const issue = merchantNameIssue(name);
   const nameChanged = name.trim() !== merchant.display_name;
@@ -448,8 +324,7 @@ function EditSection({ merchant }: { merchant: MerchantDetail }) {
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave) return;
-    const leftQueue = merchant.needs_review;
-    setSaved(null);
+    setSaved(false);
     try {
       const next = await edit.mutateAsync({
         display_name: nameChanged ? name.trim() : undefined,
@@ -457,70 +332,82 @@ function EditSection({ merchant }: { merchant: MerchantDetail }) {
       });
       setName(next.display_name);
       setCategory(next.category);
-      setSaved({ leftQueue });
+      setSaved(true);
+      // The button folds away now that nothing is left to save.
+      told.current?.focus({ preventScroll: true });
     } catch {
-      // `edit.error` carries it and `Failed` reports it below.
+      // `edit.error` carries it, shown below.
     }
   }
 
   return (
-    <Section
-      icon={Pencil}
-      title="Cómo lo llamas"
-      hint="Solo cambia lo que ves tú: el texto que manda el banco se queda como está, y sus movimientos no se mueven. La categoría es la que suma en tu resumen de gastos."
-    >
+    <Card lift={false} className="flex flex-col gap-4">
+      <div>
+        <h2 className="font-medium text-sm">Nombre y categoría</h2>
+        <p className="mt-1 text-faint text-xs leading-relaxed">
+          Cambia lo que ves tú: el texto del banco se queda como está. La categoría es
+          la de todos sus movimientos.
+        </p>
+      </div>
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
         <Field
           label="Nombre"
           value={name}
           maxLength={MAX_NAME_LENGTH}
+          error={nameChanged ? issue : null}
           onChange={(event) => {
             setName(event.target.value);
-            setSaved(null);
+            setSaved(false);
           }}
         />
         <CategoryPicker
           value={category}
           onChange={(value) => {
             setCategory(value);
-            setSaved(null);
+            setSaved(false);
           }}
         />
-        {nameChanged && issue ? <p className="text-outgoing text-xs">{issue}</p> : null}
-        <Failed error={edit.error} />
-        {saved && !changed ? (
-          <Saved>
-            Guardado.
-            {saved.leftQueue ? " Este comercio ya cuenta como revisado." : ""}
-          </Saved>
-        ) : null}
-        {merchant.needs_review ? (
-          <p className="text-faint text-xs">
-            Guardar aquí también lo saca de la cola de revisión.
+        <Failure error={edit.error} />
+        {/* Together, so what is folded away leaves no gap behind it. */}
+        <div>
+          <Collapse open={changed || edit.isPending}>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button
+                type="submit"
+                disabled={!canSave && !edit.isPending}
+                busy={edit.isPending ? "Guardando…" : false}
+              >
+                <Check className="size-4" aria-hidden />
+                Guardar
+              </Button>
+              {merchant.needs_review ? (
+                <p className="min-w-0 flex-1 text-faint text-xs">
+                  Guardar también lo da por revisado.
+                </p>
+              ) : null}
+            </div>
+          </Collapse>
+          <p
+            ref={told}
+            role="status"
+            tabIndex={-1}
+            className="text-incoming text-sm focus:outline-none"
+          >
+            {saved && !changed ? (
+              <span className="swap-in flex items-center gap-1.5">
+                <Check className="size-4 shrink-0" aria-hidden />
+                Guardado.
+              </span>
+            ) : null}
           </p>
-        ) : null}
-        <Button
-          type="submit"
-          variant="ghost"
-          className="self-start py-2 text-xs"
-          disabled={!canSave}
-        >
-          {edit.isPending ? <Spinner label="Guardando…" /> : "Guardar cambios"}
-        </Button>
+        </div>
       </form>
-    </Section>
+    </Card>
   );
 }
 
 /* ------------------------------------------------------------------ alias */
 
-/**
- * Every spelling this merchant answers to, and the two ways one can be wrong.
- *
- * This is the screen's real content. A user has no reason to know the system
- * groups names at all, so the list has to say what it is showing — the raw
- * text as the bank writes it — before it offers to take one away.
- */
 /**
  * Where a spelling ended up, once it is no longer on this merchant.
  *
@@ -536,59 +423,123 @@ type Detached = {
   rawText: string;
 };
 
-function AliasSection({ merchant }: { merchant: MerchantDetail }) {
+/**
+ * The two rarer jobs, and what the last of them did.
+ *
+ * One notice between both: taking out the spelling a merge brought in leaves
+ * «ya es parte de…» saying something that stopped being true.
+ */
+function Spellings({ merchant }: { merchant: MerchantDetail }) {
   const [detached, setDetached] = useState<Detached | null>(null);
+  const [merged, setMerged] = useState<string | null>(null);
+
+  return (
+    <>
+      <AliasSection
+        merchant={merchant}
+        detached={detached}
+        onDetached={(result) => {
+          setDetached(result);
+          setMerged(null);
+        }}
+      />
+      <MergeSection
+        merchant={merchant}
+        merged={merged}
+        onMerged={(name) => {
+          setMerged(name);
+          setDetached(null);
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * Every spelling this merchant answers to, and the two ways one can be wrong.
+ *
+ * This is the screen's real content. A user has no reason to know the system
+ * groups names at all, so the list has to say what it is showing — the raw
+ * text as the bank writes it — before it offers to take one away.
+ */
+function AliasSection({
+  merchant,
+  detached,
+  onDetached,
+}: {
+  merchant: MerchantDetail;
+  detached: Detached | null;
+  onDetached: (result: Detached | null) => void;
+}) {
   const guesses = countGuesses(merchant.aliases);
   // Guesses first: they are the only ones the user is being asked about, and
   // a queue that buries them under twenty certainties is not a queue.
-  const aliases = [...merchant.aliases].sort((left, right) => {
-    const byGuess =
-      Number(originCopy(right.origin).guess) - Number(originCopy(left.origin).guess);
-    return byGuess !== 0 ? byGuess : right.times_seen - left.times_seen;
-  });
+  const aliases = useMemo(
+    () =>
+      [...merchant.aliases].sort((left, right) => {
+        const byGuess =
+          Number(originCopy(right.origin).guess) -
+          Number(originCopy(left.origin).guess);
+        return byGuess !== 0 ? byGuess : right.times_seen - left.times_seen;
+      }),
+    [merchant.aliases],
+  );
+  const rows = useLeaving(aliases, fingerprintOf);
 
   return (
-    <Section
+    <FoldCard
       icon={Combine}
       title="Cómo llega su nombre"
       hint={
-        <>
-          Un mismo negocio se escribe de muchas formas en las alertas —otra sede, otro
-          número, otra abreviatura—. Todas estas caen en{" "}
-          <strong className="text-muted">{merchant.display_name}</strong>.
-          {guesses > 0
-            ? " Las marcadas como conjetura son las que conviene mirar."
-            : ""}
-        </>
+        guesses > 0
+          ? `${aliasCountLabel(merchant.alias_count)}, ${guesses === 1 ? "una es conjetura" : `${guesses} son conjeturas`}`
+          : aliasCountLabel(merchant.alias_count)
       }
+      // What it is being asked to check, when there is something to check.
+      startsOpen={merchant.needs_review && guesses > 0}
     >
+      <p className="text-faint text-xs leading-relaxed">
+        Un mismo negocio se escribe de muchas formas en las alertas. Todas estas caen en{" "}
+        <strong className="text-muted">{merchant.display_name}</strong>.
+      </p>
+
       {detached ? (
-        <Saved>
-          <span className="font-mono">{detached.rawText}</span>
-          {detached.kind === "moved" ? " ahora es de " : " ya es "}
+        <Said
+          key={detached.rawText}
+          title={
+            detached.kind === "moved"
+              ? `Ahora es de ${detached.merchant.display_name}`
+              : `Ya es ${detached.merchant.display_name}, un comercio aparte`
+          }
+        >
+          Lo que llegue como <span className="font-mono">{detached.rawText}</span>{" "}
+          cuenta allá.{" "}
           <Link
             to="/comercios/$merchantId"
             params={{ merchantId: detached.merchant.id }}
             className="text-cyan underline underline-offset-2"
           >
-            {detached.merchant.display_name}
+            Ver {detached.merchant.display_name}
           </Link>
-          {detached.kind === "moved"
-            ? ". Los movimientos que traían ese texto ya cuentan allá."
-            : ", un comercio aparte. Lo que llegue con ese texto contará allá."}
-        </Saved>
+        </Said>
       ) : null}
 
-      <ul className="flex flex-col gap-2">
-        {aliases.map((alias) => (
-          <li key={alias.fingerprint}>
-            <AliasRow merchant={merchant} alias={alias} onDetached={setDetached} />
+      <ul className="flex flex-col">
+        {rows.map(({ item, leaving }) => (
+          <li key={item.fingerprint}>
+            <Collapse open={!leaving}>
+              <div className="pb-2">
+                <AliasRow merchant={merchant} alias={item} onDetached={onDetached} />
+              </div>
+            </Collapse>
           </li>
         ))}
       </ul>
-    </Section>
+    </FoldCard>
   );
 }
+
+const fingerprintOf = (alias: MerchantAlias) => alias.fingerprint;
 
 function AliasRow({
   merchant,
@@ -603,6 +554,8 @@ function AliasRow({
   // Both ways of taking a spelling away are refused by the same rule, so the
   // row asks once and the fold below says it once.
   const blocker = lastAliasBlocker(merchant.alias_count);
+  const [open, setOpen] = useState(false);
+  const id = useId();
 
   return (
     <div className="rounded-xl border border-line bg-ink/40 p-3.5">
@@ -611,8 +564,8 @@ function AliasRow({
         <p className="min-w-0 break-words font-mono text-sm">{alias.raw_text}</p>
         <span
           className={cn(
-            "shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-wider",
-            copy.guess ? "bg-warn/15 text-warn" : "bg-surface-raised text-faint",
+            "shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem]",
+            copy.guess ? "bg-warn/15 text-warn" : "bg-surface-raised text-muted",
           )}
         >
           {copy.label}
@@ -623,15 +576,27 @@ function AliasRow({
       </p>
       <p className="mt-1.5 text-faint text-xs leading-relaxed">{copy.hint}</p>
 
-      <div className="mt-3">
-        <Fold summary="No es de este comercio" icon={Scissors}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="press mt-1 inline-flex min-h-11 items-center gap-2 rounded-lg text-cyan text-xs hover:text-text"
+      >
+        <Scissors className="size-3.5" aria-hidden />
+        No es de este comercio
+        <ChevronDown
+          className={cn("chevron-turn size-3.5", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+      <Collapse id={id} open={open}>
+        <div className="flex flex-col gap-4 pt-1 pb-1">
           {blocker === undefined ? (
             <>
               <p className="text-faint text-xs leading-relaxed">
-                Dos salidas, según lo que sea. Cualquiera de las dos es{" "}
-                <strong className="text-muted">definitiva</strong>: desde entonces esta
-                grafía se resuelve por coincidencia exacta y ninguna regla vuelve a
-                decidir por ella. Para deshacerla hay que traerla de vuelta a mano.
+                Elige una de las dos. Queda fija: Finflow no la vuelve a adivinar, y
+                para deshacerla hay que traerla de vuelta a mano.
               </p>
               <MoveAliasForm
                 merchant={merchant}
@@ -652,8 +617,8 @@ function AliasRow({
              */
             <p className="text-faint text-xs leading-relaxed">{blocker}</p>
           )}
-        </Fold>
-      </div>
+        </div>
+      </Collapse>
     </div>
   );
 }
@@ -707,7 +672,7 @@ function MoveAliasForm({
       onDetached({ kind: "moved", merchant: moved, rawText: alias.raw_text });
       setTarget("");
     } catch {
-      // `move.error` carries it and `Failed` reports it below.
+      // `move.error` carries it, shown below.
     }
   }
 
@@ -732,14 +697,15 @@ function MoveAliasForm({
           capped ? "Se ofrecen los cien comercios vistos más recientemente." : undefined
         }
       />
-      <Failed error={move.error} />
+      <Failure error={move.error} />
       <Button
         type="submit"
         variant="ghost"
-        className="self-start py-2 text-xs"
-        disabled={target === "" || move.isPending}
+        className="self-start"
+        disabled={target === ""}
+        busy={move.isPending ? "Moviendo…" : false}
       >
-        {move.isPending ? <Spinner label="Moviendo…" /> : "Moverla allá"}
+        Moverla allá
       </Button>
     </form>
   );
@@ -777,7 +743,7 @@ function SplitAliasForm({
       setName("");
       setCategory("");
     } catch {
-      // `split.error` carries it and `Failed` reports it below.
+      // `split.error` carries it, shown below.
     }
   }
 
@@ -793,6 +759,7 @@ function SplitAliasForm({
         maxLength={MAX_NAME_LENGTH}
         value={name}
         hint="Si lo dejas vacío se queda con el texto del banco."
+        error={issue}
         onChange={(event) => setName(event.target.value)}
       />
       <CategoryPicker
@@ -800,15 +767,15 @@ function SplitAliasForm({
         value={category}
         onChange={setCategory}
       />
-      {issue ? <p className="text-outgoing text-xs">{issue}</p> : null}
-      <Failed error={split.error} />
+      <Failure error={split.error} />
       <Button
         type="submit"
         variant="ghost"
-        className="self-start py-2 text-xs"
-        disabled={issue !== undefined || split.isPending}
+        className="self-start"
+        disabled={issue !== undefined}
+        busy={split.isPending ? "Separando…" : false}
       >
-        {split.isPending ? <Spinner label="Separando…" /> : "Sacarla a comercio propio"}
+        Sacarla a comercio propio
       </Button>
     </form>
   );
@@ -823,47 +790,45 @@ function SplitAliasForm({
  * the absorbed merchant stops existing. That is what the confirmation step is
  * for, and what it has to name: which one survives.
  */
-function MergeSection({ merchant }: { merchant: MerchantDetail }) {
+function MergeSection({
+  merchant,
+  merged,
+  onMerged,
+}: {
+  merchant: MerchantDetail;
+  merged: string | null;
+  onMerged: (name: string | null) => void;
+}) {
   const mergeMerchants = useMergeMerchants(merchant.id);
   const { options, capped } = useOtherMerchants(merchant.id);
   const [absorbed, setAbsorbed] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
 
   const chosen = options.find((option) => option.value === absorbed);
 
-  async function onConfirm() {
-    if (chosen === undefined || mergeMerchants.isPending) return;
-    try {
-      await mergeMerchants.mutateAsync({ absorbed_merchant_id: absorbed });
-      setDone(chosen.label);
-      setAbsorbed("");
-      setConfirming(false);
-    } catch {
-      // `mergeMerchants.error` carries it and `Failed` reports it below.
-    }
-  }
-
   return (
-    <Section
+    <FoldCard
       icon={Merge}
       title="Fusionar con otro comercio"
-      hint="Cuando el mismo negocio quedó partido en dos fichas. Se quedan aquí todas sus formas de escribirse y todos sus movimientos."
+      hint="Si el mismo negocio quedó en dos fichas"
     >
+      {merged ? (
+        <Said key={merged} title={`${merged} ya es parte de ${merchant.display_name}`}>
+          Sus movimientos y sus formas de escribirse están aquí.
+        </Said>
+      ) : null}
       {options.length === 0 ? (
         <p className="text-faint text-xs leading-relaxed">
           Este es el único comercio que tienes, así que no hay con qué fusionarlo.
         </p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <>
           <Select
             label="¿Cuál es el mismo negocio que este?"
             placeholder="Elige el comercio que desaparece"
             value={absorbed}
             onChange={(event) => {
               setAbsorbed(event.target.value);
-              setConfirming(false);
-              setDone(null);
+              if (merged) onMerged(null);
             }}
             options={options}
             hint={
@@ -872,61 +837,38 @@ function MergeSection({ merchant }: { merchant: MerchantDetail }) {
                 : undefined
             }
           />
-
-          <Failed error={mergeMerchants.error} />
-          {done ? (
-            <Saved>
-              {done} ya es parte de {merchant.display_name}.
-            </Saved>
-          ) : null}
-
-          {confirming && chosen ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-warn/30 bg-warn/10 p-3">
-              <p className="flex items-start gap-2 text-xs leading-relaxed">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />
-                <span>
-                  <strong>{chosen.label}</strong> deja de existir y todo lo suyo pasa a{" "}
-                  <strong>{merchant.display_name}</strong>, que es el que se queda.{" "}
-                  <strong>Esto no se puede deshacer</strong> — no hay forma de volver a
-                  separarlos.
-                </span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="ghost"
-                  className="py-2 text-xs"
-                  disabled={mergeMerchants.isPending}
-                  onClick={onConfirm}
-                >
-                  {mergeMerchants.isPending ? (
-                    <Spinner label="Fusionando…" />
-                  ) : (
-                    "Sí, fusionarlos"
-                  )}
-                </Button>
-                <Button
-                  variant="quiet"
-                  className="py-2 text-xs"
-                  disabled={mergeMerchants.isPending}
-                  onClick={() => setConfirming(false)}
-                >
-                  Mejor no
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              className="self-start py-2 text-xs"
-              disabled={absorbed === ""}
-              onClick={() => setConfirming(true)}
-            >
-              <Merge className="size-3.5" />
-              Fusionar
-            </Button>
-          )}
-        </div>
+          <AskFirst
+            // Asked again from the start when another one is chosen.
+            key={absorbed}
+            label={
+              <>
+                <Merge className="size-4" aria-hidden />
+                Fusionar
+              </>
+            }
+            variant="ghost"
+            className="text-sm"
+            disabled={chosen === undefined}
+            tone="warn"
+            question={`¿Fusionar «${chosen?.label ?? ""}» con este?`}
+            yes="Sí, fusionarlos"
+            working="Fusionando…"
+            onYes={async () => {
+              const name = chosen?.label ?? "";
+              await mergeMerchants.mutateAsync({ absorbed_merchant_id: absorbed });
+              onMerged(name);
+              setAbsorbed("");
+            }}
+          >
+            <p>
+              <strong className="text-text">{chosen?.label}</strong> deja de existir y
+              todo lo suyo pasa a{" "}
+              <strong className="text-text">{merchant.display_name}</strong>. No se
+              puede deshacer.
+            </p>
+          </AskFirst>
+        </>
       )}
-    </Section>
+    </FoldCard>
   );
 }

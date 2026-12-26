@@ -366,7 +366,8 @@ async function main() {
         .locator("section[aria-roledescription='carrusel']")
         .evaluate((carousel) => {
           const next = [...carousel.querySelectorAll("button")].find(
-            (button) => button.textContent.trim() === "Siguiente",
+            // The last step's button says «Terminar», in the same place.
+            (button) => /^(Siguiente|Terminar)$/.test(button.textContent.trim()),
           );
           const outer = carousel.getBoundingClientRect();
           const inner = next.getBoundingClientRect();
@@ -398,7 +399,7 @@ async function main() {
           .getByText(`${total} de ${total}`, { exact: true })
           .filter({ visible: true })
           .isVisible()) &&
-          (await page.getByRole("button", { name: "Siguiente" }).isDisabled()),
+          (await page.getByRole("button", { name: "Terminar" }).isVisible()),
       );
     }
     check("cada recorrido llega a su último paso", walked, [true, true, true, true]);
@@ -408,6 +409,29 @@ async function main() {
       true,
       true,
     ]);
+    await page.getByRole("button", { name: "Terminar" }).click();
+    await page
+      .waitForURL((url) => url.pathname === "/guias", { timeout: 5_000 })
+      .catch(() => {});
+    check(
+      "«Terminar» vuelve a Guías",
+      new URL(page.url()).pathname.replace(/\/$/, ""),
+      "/guias",
+    );
+
+    // --------------------------------------- a long guide, by its index
+    await page.goto(`${WEB}/guias/cuentas-y-movimientos`, { waitUntil: "networkidle" });
+    await page
+      .getByRole("navigation", { name: "En esta guía" })
+      .getByRole("link", { name: "Cuando algo no cuadra" })
+      .click();
+    check(
+      "el índice de una guía lleva a su parte, y el foco va con él",
+      await page.evaluate(() => document.activeElement?.textContent),
+      "Cuando algo no cuadra",
+    );
+    await page.goto(`${WEB}/guias/flujos`, { waitUntil: "networkidle" });
+
     await page.getByRole("tab", { name: "De qué está hecha una cuota" }).click();
     check(
       "el recorrido elegido queda en la dirección",

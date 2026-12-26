@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, CircleHelp } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleHelp } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { More } from "@/components/ui/More";
 import { cn } from "@/lib/cn";
 
 export type TutorialSlide = {
@@ -29,10 +30,13 @@ const SWIPE_PX = 48;
 export function Tutorial({
   label,
   slides,
+  onDone,
 }: {
   /** What the whole sequence is, for a screen reader. */
   label: string;
   slides: TutorialSlide[];
+  /** Where the last step leads. Without it, the last step is where it stops. */
+  onDone?: () => void;
 }) {
   const [view, setView] = useState<{ index: number; direction: "forward" | "back" }>({
     index: 0,
@@ -112,7 +116,7 @@ export function Tutorial({
         next. The visible slide sits on top, remounted so its picture plays
         as it arrives. The others are inert, unread and unanimated.
       */}
-      <div className="grid touch-pan-y">
+      <div className="grid touch-pan-y grid-cols-1">
         {slides.map((each, at) => (
           <div
             key={each.title}
@@ -134,7 +138,9 @@ export function Tutorial({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-line border-t px-2 py-2 sm:px-3">
+      {/* On a phone the dots take a line of their own: beside the buttons
+          there is no room for them to be as big as a finger. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 border-line border-t px-2 py-2 sm:px-3">
         <Button
           variant="quiet"
           onClick={() => go(index - 1)}
@@ -142,10 +148,10 @@ export function Tutorial({
           className="px-3"
         >
           <ArrowLeft className="size-4" aria-hidden />
-          <span className="max-sm:sr-only">Anterior</span>
+          Anterior
         </Button>
 
-        <div className="flex items-center">
+        <div className="-order-1 flex basis-full justify-center sm:order-none sm:basis-auto">
           {slides.map((each, at) => (
             <button
               key={each.title}
@@ -153,34 +159,41 @@ export function Tutorial({
               onClick={() => go(at)}
               aria-label={`Ir al paso ${at + 1}: ${each.title}`}
               aria-current={at === index ? "step" : undefined}
-              className="grid size-7 place-items-center rounded-full"
+              className="grid size-11 place-items-center rounded-full"
             >
               <span
                 aria-hidden
                 className={cn(
-                  "block h-1.5 rounded-full transition-all duration-300",
+                  "tab-indicator block size-2 rounded-full",
                   at === index
-                    ? "w-5 bg-accent"
+                    ? "scale-150 bg-accent"
                     : at < index
-                      ? "w-1.5 bg-muted"
-                      : "w-1.5 bg-line",
+                      ? "bg-muted"
+                      : "bg-line",
                 )}
               />
             </button>
           ))}
         </div>
 
-        <Button
-          variant={index === last ? "quiet" : "ghost"}
-          onClick={() => go(index + 1)}
-          disabled={index === last}
-          // `quiet` has no border: without this one the carousel would lose
-          // 2 px on its last slide, and the page would shift with it.
-          className={cn("px-3", index === last && "border border-transparent")}
-        >
-          <span className="max-sm:sr-only">Siguiente</span>
-          <ArrowRight className="size-4" aria-hidden />
-        </Button>
+        {index === last && onDone ? (
+          <Button variant="ghost" onClick={onDone} className="px-3">
+            Terminar
+            <Check className="size-4" aria-hidden />
+          </Button>
+        ) : (
+          <Button
+            variant={index === last ? "quiet" : "ghost"}
+            onClick={() => go(index + 1)}
+            disabled={index === last}
+            // `quiet` has no border: without this one the carousel would lose
+            // 2 px on its last slide, and the page would shift with it.
+            className={cn("px-3", index === last && "border border-transparent")}
+          >
+            Siguiente
+            <ArrowRight className="size-4" aria-hidden />
+          </Button>
+        )}
       </div>
 
       <p className="sr-only" aria-live="polite">
@@ -216,15 +229,19 @@ function SlideBody({
           </div>
         ) : null}
         {slide.help ? (
-          <details className="group mt-3">
-            <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg text-cyan text-sm [&::-webkit-details-marker]:hidden">
-              <CircleHelp className="size-4" aria-hidden />
-              {slide.help.question}
-            </summary>
-            <div className="rise mt-1 rounded-xl border border-line bg-ink p-3 text-muted text-sm leading-relaxed">
+          <More
+            className="mt-2"
+            question={
+              <>
+                <CircleHelp className="size-4 shrink-0" aria-hidden />
+                {slide.help.question}
+              </>
+            }
+          >
+            <div className="rounded-xl border border-line bg-ink p-3">
               {slide.help.answer}
             </div>
-          </details>
+          </More>
         ) : null}
       </div>
     </>

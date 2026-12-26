@@ -119,9 +119,25 @@ function ConnectScreen() {
     }
   }, [pinned, paso, navigate]);
 
+  // Back from a step, the status comes in from the side it was left on.
+  const [fromStep, setFromStep] = useState(false);
+  if (pinned && !fromStep) setFromStep(true);
+  // And the focus goes along, both ways: the button that led here is gone.
+  const status = useRef<HTMLDivElement>(null);
+  const [entered, setEntered] = useState(false);
+  const atStatus = view?.kind === "status";
+  useEffect(() => {
+    if (!atStatus || !fromStep) return;
+    status.current?.querySelector("h1")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }, [atStatus, fromStep]);
+
   if (!state || !view) return null;
 
-  const open = (id: StageId) => void navigate({ search: { paso: stageNumber(id) } });
+  const open = (id: StageId) => {
+    setEntered(true);
+    void navigate({ search: { paso: stageNumber(id) } });
+  };
   const toStatus = () => {
     setCelebrated(false);
     void navigate({ search: {} });
@@ -137,12 +153,17 @@ function ConnectScreen() {
           }}
         />
       ) : view.kind === "status" ? (
-        <div className="mx-auto w-full max-w-4xl">
-          <ConnectionSummary
-            state={state}
-            onOpenStage={open}
-            onFilterUpdated={(terms) => record({ filterSenders: terms })}
-          />
+        <div className="-mx-4 overflow-x-clip px-4">
+          <div
+            ref={status}
+            className={cn("mx-auto w-full max-w-4xl", fromStep && "step-in-back")}
+          >
+            <ConnectionSummary
+              state={state}
+              onOpenStage={open}
+              onFilterUpdated={(terms) => record({ filterSenders: terms })}
+            />
+          </div>
         </div>
       ) : (
         <Wizard
@@ -150,6 +171,7 @@ function ConnectScreen() {
           stage={view.stage}
           review={view.review}
           celebrating={celebrating}
+          entered={entered}
           onOpen={open}
           onStatus={toStatus}
           acknowledge={acknowledge}
@@ -165,6 +187,7 @@ function Wizard({
   stage,
   review,
   celebrating,
+  entered,
   onOpen,
   onStatus,
   acknowledge,
@@ -175,6 +198,8 @@ function Wizard({
   /** Revisiting a finished setup rather than doing it. */
   review: boolean;
   celebrating: boolean;
+  /** Came from a button on this screen, not from a link or a reload. */
+  entered: boolean;
   onOpen: (id: StageId) => void;
   onStatus: () => void;
   acknowledge: Onboarding["acknowledge"];
@@ -182,7 +207,7 @@ function Wizard({
 }) {
   const reduced = useReducedMotion();
   const top = useRef<HTMLDivElement>(null);
-  const lastStage = useRef(stage);
+  const lastStage = useRef(entered ? null : stage);
 
   // Which way the step came from, so it slides in from that side. Adjusted
   // during render, the way React suggests for state that follows a prop.
@@ -234,7 +259,7 @@ function Wizard({
           <Link
             to="/conectar"
             search={{}}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg text-cyan text-sm underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-cyan text-sm underline-offset-4 hover:underline"
           >
             <ArrowLeft className="size-4" aria-hidden />
             Estado de la conexión
@@ -244,51 +269,53 @@ function Wizard({
 
       <Stepper stages={state.stages} viewing={stage} onSelect={onOpen} />
 
-      <div
-        key={stage}
-        className={cn(
-          "mt-8",
-          shown.direction === "back" ? "step-in-back" : "step-in-forward",
-        )}
-      >
-        {stage === "banks" ? (
-          <BanksStep
-            unapprovedSenders={state.unapprovedSenders}
-            filterDone={done("filter")}
-            continueLabel={review ? "Listo" : "Continuar"}
-            onContinue={review ? onStatus : () => onOpen("address")}
-            onOpenFilter={() => onOpen("filter")}
-          />
-        ) : stage === "address" ? (
-          <AddressStep
-            address={state.address}
-            confirmedAt={state.forwardingConfirmedAt}
-            receiving={state.firstAlertAt !== null || state.complete}
-            requestedAt={state.forwardingRequestedAt}
-            onCopied={() => acknowledge("addressCopied")}
-            onRequested={() => record({ forwardingRequestedAt: nowInSeconds() })}
-            onContinue={() => onOpen("filter")}
-          />
-        ) : stage === "filter" ? (
-          <FilterStep
-            address={state.address}
-            addressConfirmed={done("address")}
-            done={done("filter")}
-            onDone={(terms) => {
-              record({ gmailSubmitted: true, filterSenders: terms });
-              onOpen("first-alert");
-            }}
-            onOpenBanks={() => onOpen("banks")}
-            onOpenAddress={() => onOpen("address")}
-          />
-        ) : (
-          <ConfirmStep
-            state={state}
-            celebrating={celebrating}
-            onOpenStage={onOpen}
-            onSummary={onStatus}
-          />
-        )}
+      {/* Clipped, so a step coming in sideways never widens the page. */}
+      <div className="-mx-4 mt-8 overflow-x-clip px-4">
+        <div
+          key={stage}
+          className={cn(
+            shown.direction === "back" ? "step-in-back" : "step-in-forward",
+          )}
+        >
+          {stage === "banks" ? (
+            <BanksStep
+              unapprovedSenders={state.unapprovedSenders}
+              filterDone={done("filter")}
+              continueLabel={review ? "Listo" : "Continuar"}
+              onContinue={review ? onStatus : () => onOpen("address")}
+              onOpenFilter={() => onOpen("filter")}
+            />
+          ) : stage === "address" ? (
+            <AddressStep
+              address={state.address}
+              confirmedAt={state.forwardingConfirmedAt}
+              receiving={state.firstAlertAt !== null || state.complete}
+              requestedAt={state.forwardingRequestedAt}
+              onCopied={() => acknowledge("addressCopied")}
+              onRequested={() => record({ forwardingRequestedAt: nowInSeconds() })}
+              onContinue={() => onOpen("filter")}
+            />
+          ) : stage === "filter" ? (
+            <FilterStep
+              address={state.address}
+              addressConfirmed={done("address")}
+              done={done("filter")}
+              onDone={(terms) => {
+                record({ gmailSubmitted: true, filterSenders: terms });
+                onOpen("first-alert");
+              }}
+              onOpenBanks={() => onOpen("banks")}
+              onOpenAddress={() => onOpen("address")}
+            />
+          ) : (
+            <ConfirmStep
+              state={state}
+              celebrating={celebrating}
+              onOpenStage={onOpen}
+              onSummary={onStatus}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

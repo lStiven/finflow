@@ -1,6 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, Plug } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { STAGE_COPY } from "@/onboarding/copy";
+import { pendingOf, recallPending, rememberPending } from "@/onboarding/nudge";
 import { useOnboarding } from "@/onboarding/useOnboarding";
 
 /**
@@ -11,16 +14,27 @@ import { useOnboarding } from "@/onboarding/useOnboarding";
  * is the thing people learn to stop reading. What it shows is the count and
  * the next stage by name, so "what is missing" is answerable without opening
  * anything. Not on the guide itself, which shows the same thing larger.
+ *
+ * Until the API answers it shows what it said last time, so that it does not
+ * land on a screen somebody is already using and push it down.
  */
 export function OnboardingNudge() {
+  const { session } = useAuth();
+  const userId = session?.userId ?? "";
   const { state } = useOnboarding();
+  const remembered = useMemo(() => recallPending(userId), [userId]);
   const onGuide = useRouterState({
     select: (router) => router.location.pathname === "/conectar",
   });
 
-  if (!state || state.complete || !state.current || onGuide) return null;
+  useEffect(() => {
+    if (state && userId) rememberPending(userId, pendingOf(state));
+  }, [state, userId]);
 
-  const next = STAGE_COPY[state.current];
+  const pending = state ? pendingOf(state) : remembered;
+  if (!pending || onGuide) return null;
+
+  const next = STAGE_COPY[pending.next];
 
   return (
     <Link
@@ -38,7 +52,7 @@ export function OnboardingNudge() {
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium text-sm">Te falta conectar tu banco</span>
           <span className="tabular text-faint text-xs">
-            {state.doneCount} de {state.total} listos
+            {pending.done} de {pending.total} listos
           </span>
         </span>
         <span className="mt-0.5 block truncate text-muted text-sm">

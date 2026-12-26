@@ -16,7 +16,13 @@
  *    screen says so above the list.
  * 4. **A movement leads to its merchant**: its name on the movement opens the
  *    merchant's page, and that page's way back returns to the movement.
- * 5. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
+ * 5. **The queue is worked through without looking for the place again**: the
+ *    focus goes to the next row, and the last one says «Todo revisado».
+ * 6. **A merchant's page**: a new name shows in its title; merging says which
+ *    one disappears before doing it; taking a spelling out leads to where it
+ *    went.
+ * 7. **A category of one's own** is written, renamed and deleted in its sheet.
+ * 8. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
  *
  * Reviewing cannot be undone, so the seeded queue is left alone: this
  * registers its own person, approves their bank, and delivers two alerts
@@ -246,7 +252,22 @@ async function main() {
         JSON.stringify(["comercios"]),
       );
     });
-    await page.goto(`${WEB}/comercios?review=true`, { waitUntil: "networkidle" });
+    await page.goto(`${WEB}/comercios?review=true&search=zzzz`, {
+      waitUntil: "networkidle",
+    });
+    check(
+      "buscar algo que no está en la cola no dice que todo está revisado",
+      [
+        await page.getByText("Todo revisado", { exact: true }).count(),
+        await page.getByText("Ninguno por revisar coincide con estos filtros").count(),
+      ],
+      [0, 1],
+    );
+    await page.goto(`${WEB}/comercios?review=true&page=2`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByRole("button", { name: "Ver los que quedan" }).click();
+    await page.waitForURL((url) => !url.searchParams.has("page"));
 
     const okFirst = page.getByRole("button", {
       name: `Está bien ${first.display_name}`,
@@ -286,6 +307,11 @@ async function main() {
     check("«Está bien» lo confirma en la API", confirmed.needs_review, false);
     await okFirst.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
     check("y sale de la cola en pantalla", await okFirst.count(), 0);
+    check(
+      "el foco ya está en la respuesta del siguiente",
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+      `Está bien ${second.display_name}`,
+    );
 
     // ------------------------------- a movement leads to its merchant
     const {
@@ -341,6 +367,93 @@ async function main() {
       1,
     );
     check("sin salir de la lista", new URL(page.url()).pathname, "/comercios");
+    const finished = page.getByText("Todo revisado", { exact: true });
+    await finished.waitFor({ timeout: 10_000 }).catch(() => {});
+    check("y siendo el último, dice que está todo revisado", await finished.count(), 1);
+
+    // ------------------------------------------- a category of their own
+    const own = `Mascotas ${RUN}`;
+    const renamed = `Animales ${RUN}`;
+    const mine = async () =>
+      (await call("/merchants/categories")).categories
+        .map((category) => category.label)
+        .filter((label) => label.endsWith(RUN));
+    await page.getByRole("button", { name: "Tus categorías", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Tus categorías" });
+    await sheet.getByRole("button", { name: "Nueva categoría" }).click();
+    await sheet.getByRole("textbox").fill(own);
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("button", { name: `Cambiar el nombre de ${own}` }).waitFor();
+    check("una categoría propia se escribe en su hoja", await mine(), [own]);
+    await sheet.getByRole("button", { name: `Cambiar el nombre de ${own}` }).click();
+    await sheet.getByRole("textbox").fill(renamed);
+    await page.keyboard.press("Enter");
+    await sheet
+      .getByRole("button", { name: `Cambiar el nombre de ${renamed}` })
+      .waitFor();
+    check("se le cambia el nombre ahí mismo", await mine(), [renamed]);
+    await sheet.getByRole("button", { name: `Borrar ${renamed}` }).click();
+    check("borrarla pregunta antes", await mine(), [renamed]);
+    await sheet.getByRole("button", { name: /^Sí, / }).click();
+    check(
+      "y al aceptar, se borra",
+      await until(mine, (left) => !left.length, 10_000),
+      [],
+    );
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+
+    // --------------------------------------------------- a merchant's page
+    await page.goto(`${WEB}/comercios/${first.id}`, { waitUntil: "networkidle" });
+    const title = page.getByRole("heading", { level: 1 });
+    const name = `Mi súper ${RUN}`;
+    await page.getByLabel("Nombre", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Guardado." }).waitFor();
+    check("el nombre nuevo queda en el título", await title.innerText(), name);
+
+    await page.getByRole("button", { name: /^Fusionar con otro comercio/ }).click();
+    await choose(page, page, "¿Cuál es el mismo negocio que este?", {
+      label: second.display_name,
+    });
+    await page.getByRole("button", { name: "Fusionar", exact: true }).click();
+    const question = page.getByText(`¿Fusionar «${second.display_name}» con este?`);
+    await question.waitFor();
+    check(
+      "fusionar pregunta antes, y no ha hecho nada",
+      (await call(`/merchants/${first.id}`)).alias_count,
+      1,
+    );
+    await page.getByRole("button", { name: "Sí, fusionarlos" }).click();
+    const merged = page
+      .getByRole("status")
+      .filter({ hasText: `${second.display_name} ya es parte de ${name}` });
+    await merged.waitFor();
+    check(
+      "al aceptar, el otro pasa a ser parte de este",
+      (await call(`/merchants/${first.id}`)).alias_count,
+      2,
+    );
+
+    await page.getByRole("button", { name: /^Cómo llega su nombre/ }).click();
+    await page.getByRole("button", { name: "No es de este comercio" }).last().click();
+    await page.getByRole("button", { name: "Sacarla a comercio propio" }).click();
+    await page.getByRole("status").filter({ hasText: "un comercio aparte" }).waitFor();
+    check(
+      "sacar una forma la quita de aquí",
+      (await call(`/merchants/${first.id}`)).alias_count,
+      1,
+    );
+    check("y lo dicho de la fusión se retira", await merged.count(), 0);
+    await page.getByRole("link", { name: /^Ver / }).last().click();
+    await page.waitForURL((url) => url.pathname !== `/comercios/${first.id}`);
+    check(
+      "su enlace lleva al comercio nuevo",
+      new URL(page.url()).pathname.startsWith("/comercios/"),
+      true,
+    );
+    check("cuya pantalla no se va de lado a 390 px", await sideways(page), false);
+    await page.goto(`${WEB}/comercios`, { waitUntil: "networkidle" });
 
     check("a 390 px Comercios no se va de lado", await sideways(page), false);
     await page.setViewportSize({ width: 320, height: 640 });
@@ -357,7 +470,7 @@ async function main() {
   console.log(steps.join("\n"));
   console.log(
     failures === 0
-      ? "\ne2e comercios: todo bien. Las dos respuestas de la cola, sin salir de la lista."
+      ? "\ne2e comercios: todo bien. La cola, las categorías y la ficha de un comercio."
       : `\ne2e comercios: ${failures} problema(s).`,
   );
   process.exitCode = failures === 0 ? 0 : 1;

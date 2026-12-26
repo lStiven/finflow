@@ -20,6 +20,9 @@ import { cn } from "@/lib/cn";
 import { WaitingDot } from "@/onboarding/parts";
 
 export const Route = createFileRoute("/_app/guias/avisos")({
+  // Waited on, so the card that says whether it is connected does not push
+  // the reading down once it knows. It never rejects.
+  loader: ({ context }) => context.queryClient.prefetchQuery(alertChannelsQuery),
   component: AlertsGuide,
 });
 
@@ -38,7 +41,7 @@ function AlertsGuide() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <Link
         to="/guias"
-        className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+        className="press -my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs hover:text-text"
       >
         <ArrowLeft className="size-3.5" />
         Guías

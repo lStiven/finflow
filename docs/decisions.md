@@ -3060,7 +3060,7 @@ to whatever ends up serving the bundle, which the bundle is not told.
   where one lands, and takes the focus: the button that did it is gone. Kept in
   memory and not in the address, or a reload would announce it again.
 
-- **The caps are counted on Resumen, never added up** (2026-12-26). Two budgets
+- **The caps are counted on Resumen and Presupuestos, never added up** (2026-12-26). Two budgets
   may cover the same category, so the sum of their limits is not an amount
   anybody has, and it read as one.
 
@@ -3075,6 +3075,48 @@ to whatever ends up serving the bundle, which the bundle is not told.
   `financing.ts` still read only decimals and did not have to learn a second
   way of writing them. Rates are left as typed: «19.56» is a percentage, and its
   dot is not a thousand.
+
+- **A cap is edited in the sheet, not where its card was** (2026-12-26). The card
+  used to be swapped for the whole form in one frame, which the owner called rude
+  and lifeless. Unfolding the form in place was the alternative: five fields and
+  sixteen categories push every other cap off the screen, and comparing them is
+  what the screen is for. The mutations wait for the list to refresh before they
+  settle, so the sheet closes onto the card already changed and never onto the
+  old one.
+
+- **A merchant's page has one notice for its two rarer jobs** (2026-12-26). With
+  one per section they contradicted each other: merge B into A, take B's spelling
+  back out, and «B ya es parte de A» was still on screen.
+
+- **A switch moves when the server answers** (2026-12-26), not when it is pressed.
+  Believing the alerts were turned off when they were not is the expensive
+  mistake, so nothing is drawn ahead of the answer; the row says it is saving.
+
+- **«Ya lo actualicé» does not pretend to check** (2026-12-26). The approved
+  design had it say «Revisando…», but nothing outside Gmail can see a filter: it
+  only records their word. It says so, and that the next alert will prove it.
+
+- **Signing up is magenta, like everything that is a screen's main action**
+  (2026-12-26). It used to be cyan to set it apart from signing in; with both on
+  the same form, one tab away, two colours for the same button read as two kinds
+  of button.
+
+- **The setup notice remembers its last answer in the browser** (2026-12-26). It
+  comes from the API after the screen, and arriving late it pushed everything
+  down (CLS 0.10 at 320 px, 0 now). Only the notice reads that copy, a count and
+  the next stage: the welcome, the celebration and the guide wait for the real
+  answer. Holding the first paint for the request was rejected, because it would
+  slow every screen for everybody.
+
+- **A registration that fails is retried with the ticket, not the code**
+  (2026-12-26). The code is spent when it is accepted, so sending it again could
+  only be refused. The ticket stays in memory, never in storage. It cannot cover
+  everything: the backend spends the ticket before writing the account, on
+  purpose, so a failure after that still needs another code, and the screen says
+  so. When a retry is refused it signs in with what was just typed first: the
+  lost answer may have made the account, and an address that has one is never
+  sent a code. Passwords over 72 bytes are stopped in the form, because bcrypt
+  refuses them after the ticket or the reset link is already spent.
 
 ### Billing (2026-08-25)
 

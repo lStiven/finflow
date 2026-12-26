@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Turn, turned } from "@/movements/turn";
+import { type Turn, turned } from "@/lib/turn";
 
 const first: Turn = { filters: "a", page: 1, count: 0, from: "" };
 

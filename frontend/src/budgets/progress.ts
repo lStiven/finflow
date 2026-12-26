@@ -20,6 +20,7 @@ import type {
   BudgetTotal,
 } from "@/api/queries";
 import { monthDayRange } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
 
 /**
  * How much of a cap is used, from 0 to 1.
@@ -76,6 +77,40 @@ export function captionOf(budget: BudgetProgress): string {
   if (budget.state === "warning") return `Vas por el ${percentUsed(budget)}%`;
 
   return `Te queda el ${100 - percentUsed(budget)}%`;
+}
+
+/**
+ * The line under the bar: the state in words and the money it comes to.
+ *
+ * Once. A green cap used to say «te queda el 17 %» beside «queda $ 180.000»,
+ * which is one fact written twice.
+ */
+export function statusLine(budget: BudgetProgress): string {
+  const over = overBy(budget);
+  if (over) return `Te pasaste del tope por ${formatMoney(over, budget.currency)}`;
+
+  const left = leftOf(budget);
+  const room = left
+    ? `quedan ${formatMoney(left, budget.currency)}`
+    : "no queda nada del tope";
+  const line = budget.state === "ok" ? room : `${captionOf(budget)} · ${room}`;
+
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+const URGENCY: Record<BudgetState, number> = { over: 0, warning: 1, ok: 2 };
+
+/**
+ * What needs looking at first: passed, then close, then fine, and within each
+ * the fullest one. A cap whose categories are gone counts nothing, so it is
+ * last whatever its state says.
+ */
+export function byUrgency(budgets: readonly BudgetProgress[]): BudgetProgress[] {
+  const rank = (budget: BudgetProgress) => (budget.retired ? 3 : URGENCY[budget.state]);
+  const share = (budget: BudgetProgress) =>
+    Number(budget.limit) > 0 ? Number(budget.spent) / Number(budget.limit) : 0;
+
+  return [...budgets].sort((a, b) => rank(a) - rank(b) || share(b) - share(a));
 }
 
 /** The share used as a whole number, for copy rather than for geometry. */

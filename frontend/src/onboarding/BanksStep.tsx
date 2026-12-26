@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Check,
-  ChevronDown,
   Filter,
   Loader2,
   MailWarning,
@@ -12,9 +11,12 @@ import {
 } from "lucide-react";
 import { type SubmitEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Collapse } from "@/components/ui/Collapse";
 import { Field } from "@/components/ui/Field";
+import { FoldCard } from "@/components/ui/FoldCard";
 import { cn } from "@/lib/cn";
 import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
+import { useLast } from "@/lib/useLast";
 import {
   type BankState,
   bankOfSender,
@@ -72,6 +74,7 @@ export function BanksStep({
   const { senders, save, busy, savingKey, error } = control;
   const [confirming, setConfirming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const other = useRef<HTMLButtonElement>(null);
   const [addedSince, setAddedSince] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
@@ -79,6 +82,8 @@ export function BanksStep({
   const any = hasSenders(senders);
   // Approved a moment ago and still listed until the setup is asked again.
   const discarded = unapprovedSenders.filter((sender) => !isApproved(sender, senders));
+
+  const shown = useLast(discarded.length > 0 ? discarded : null);
 
   function added(name: string) {
     setAnnouncement(`Listo: Finflow aceptará las alertas de ${name}.`);
@@ -114,8 +119,10 @@ export function BanksStep({
         lead="Finflow solo aceptará los correos de los bancos que elijas. Todo lo demás se descarta sin leerse."
       />
 
-      {discarded.length > 0 ? (
-        <DiscardedSenders senders={discarded} control={control} className="mb-5" />
+      {shown ? (
+        <Collapse open={discarded.length > 0}>
+          <DiscardedSenders senders={shown} control={control} className="mb-5" />
+        </Collapse>
       ) : null}
 
       <ul className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2" aria-busy={busy}>
@@ -175,10 +182,11 @@ export function BanksStep({
 
         <li>
           <button
+            ref={other}
             type="button"
             onClick={() => setAdding((open) => !open)}
             aria-expanded={adding}
-            className="flex min-h-22 w-full items-center gap-3 rounded-2xl border border-line border-dashed p-4 text-left text-muted transition-colors duration-150 hover:border-accent/45 hover:text-text"
+            className="press press-wide flex min-h-22 w-full items-center gap-3 rounded-2xl border border-line border-dashed p-4 text-left text-muted hover:border-accent/45 hover:text-text"
           >
             <span
               aria-hidden
@@ -196,15 +204,18 @@ export function BanksStep({
         </li>
       </ul>
 
-      {adding ? (
+      <Collapse open={adding}>
         <OtherBankForm
           senders={senders}
           busy={busy}
           saving={savingKey?.startsWith("custom:") ?? false}
           onAdd={addCustom}
-          onCancel={() => setAdding(false)}
+          onCancel={() => {
+            setAdding(false);
+            other.current?.focus({ preventScroll: true });
+          }}
         />
-      ) : null}
+      </Collapse>
 
       {error ? (
         <p role="alert" className="mt-4 text-outgoing text-sm">
@@ -212,8 +223,8 @@ export function BanksStep({
         </p>
       ) : null}
 
-      {addedSince ? (
-        <div className="rise mt-4 flex items-start gap-3 rounded-2xl border border-warn/30 bg-warn/7 p-4">
+      <Collapse open={addedSince !== null}>
+        <div className="mt-4 flex items-start gap-3 rounded-2xl border border-warn/30 bg-warn/7 p-4">
           <Filter className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
           <div className="min-w-0 text-sm">
             <p className="font-medium text-warn">
@@ -226,13 +237,13 @@ export function BanksStep({
             <button
               type="button"
               onClick={onOpenFilter}
-              className="mt-2 font-medium text-cyan underline-offset-4 hover:underline"
+              className="press inline-flex min-h-11 items-center font-medium text-cyan underline-offset-4 hover:underline"
             >
               Ver el filtro nuevo
             </button>
           </div>
         </div>
-      ) : null}
+      </Collapse>
 
       <ApprovedDetails control={control} />
 
@@ -299,102 +310,117 @@ function ChoiceCard({
   const cancel = useCallback(() => onCancel(), [onCancel]);
   useDismissOnEscape(cancel, confirming);
 
+  const asked = useRef(false);
   useEffect(() => {
     // The safe answer gets the focus: Enter on an open question keeps the bank.
-    if (confirming)
-      box.current?.querySelector<HTMLButtonElement>("[data-cancel]")?.focus();
+    // And it goes back to the bank once the question is over.
+    if (confirming || asked.current) {
+      box.current
+        ?.querySelector<HTMLButtonElement>(
+          confirming ? "[data-cancel]" : "[data-choice]",
+        )
+        ?.focus({ preventScroll: true });
+    }
+    asked.current = confirming;
   }, [confirming]);
-
-  if (confirming) {
-    return (
-      <div
-        ref={box}
-        className="rise flex min-h-22 flex-col justify-center gap-3 rounded-2xl border border-outgoing/40 bg-outgoing/6 p-4"
-      >
-        <div>
-          <p className="text-sm">
-            ¿Dejar de aceptar los correos de{" "}
-            <strong className="wrap-anywhere">{name}</strong>?
-          </p>
-          <p className={cn("mt-1 text-xs", leavesNothing ? "text-warn" : "text-faint")}>
-            {leavesNothing
-              ? "Es el único: Finflow dejará de registrar movimientos nuevos."
-              : "Lo que ya se registró se queda."}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" data-cancel onClick={onCancel} className="py-2">
-            Cancelar
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={onConfirm}
-            disabled={disabled}
-            className="border-outgoing/40 py-2 text-outgoing hover:bg-outgoing/10"
-          >
-            {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            Quitar
-          </Button>
-        </div>
-      </div>
-    );
-  }
 
   const on = state === "on";
 
   return (
-    <button
-      type="button"
-      onClick={onActivate}
-      disabled={disabled}
-      aria-pressed={on}
-      className={cn(
-        "group relative flex min-h-22 w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all duration-200",
-        "disabled:cursor-wait",
-        on
-          ? "border-incoming/45 bg-incoming/7"
-          : state === "partial"
-            ? "border-warn/40 bg-warn/6 hover:border-warn/60"
-            : "border-line bg-surface hover:-translate-y-0.5 hover:border-accent/45 hover:bg-surface-raised",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-xl font-semibold uppercase ring-1",
-          tone,
-        )}
-      >
-        {monogram}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-sm wrap-anywhere">{name}</span>
-        <span
+    <div ref={box} className="h-full">
+      <Collapse open={confirming}>
+        <div className="flex min-h-22 flex-col justify-center gap-3 rounded-2xl border border-outgoing/40 bg-outgoing/6 p-4">
+          <div>
+            <p className="text-sm">
+              ¿Dejar de aceptar los correos de{" "}
+              <strong className="wrap-anywhere">{name}</strong>?
+            </p>
+            <p
+              className={cn("mt-1 text-xs", leavesNothing ? "text-warn" : "text-faint")}
+            >
+              {leavesNothing
+                ? "Es el único: Finflow dejará de registrar movimientos nuevos."
+                : "Lo que ya se registró se queda."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="ghost"
+              data-cancel
+              onClick={onCancel}
+              className="min-h-11 py-2"
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={onConfirm}
+              disabled={disabled && !saving}
+              busy={saving ? "Quitando…" : false}
+              className="min-h-11 border-outgoing/40 py-2 text-outgoing hover:bg-outgoing/10"
+            >
+              Quitar
+            </Button>
+          </div>
+        </div>
+      </Collapse>
+      <Collapse open={!confirming}>
+        <button
+          data-choice
+          type="button"
+          // Not `disabled`, which would drop the focus while it is saved.
+          onClick={disabled ? undefined : onActivate}
+          aria-disabled={disabled || undefined}
+          aria-pressed={on}
           className={cn(
-            "mt-0.5 block text-xs",
-            on ? "text-incoming" : state === "partial" ? "text-warn" : "text-muted",
+            "press press-wide group relative flex min-h-22 w-full items-center gap-3 rounded-2xl border p-4 text-left",
+            "aria-disabled:cursor-wait",
+            on
+              ? "border-incoming/45 bg-incoming/7"
+              : state === "partial"
+                ? "border-warn/40 bg-warn/6 hover:border-warn/60"
+                : "border-line bg-surface hover:border-accent/45 hover:bg-surface-raised",
           )}
         >
-          {saving ? "Guardando…" : detail}
-        </span>
-      </span>
-      <span aria-hidden className="shrink-0">
-        {saving ? (
-          <Loader2 className="size-5 animate-spin text-faint" />
-        ) : on ? (
           <span
-            key="on"
-            className="pop grid size-6 place-items-center rounded-full bg-incoming text-ink"
+            aria-hidden
+            className={cn(
+              "grid size-11 shrink-0 place-items-center rounded-xl font-semibold uppercase ring-1",
+              tone,
+            )}
           >
-            <Check className="size-3.5" strokeWidth={3} />
+            {monogram}
           </span>
-        ) : state === "partial" ? (
-          <TriangleAlert className="size-5 text-warn" />
-        ) : (
-          <span className="block size-6 rounded-full border-2 border-line transition-colors group-hover:border-accent/60" />
-        )}
-      </span>
-    </button>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-sm wrap-anywhere">{name}</span>
+            <span
+              className={cn(
+                "mt-0.5 block text-xs",
+                on ? "text-incoming" : state === "partial" ? "text-warn" : "text-muted",
+              )}
+            >
+              {saving ? "Guardando…" : detail}
+            </span>
+          </span>
+          <span aria-hidden className="shrink-0">
+            {saving ? (
+              <Loader2 className="size-5 animate-spin text-faint" />
+            ) : on ? (
+              <span
+                key="on"
+                className="pop grid size-6 place-items-center rounded-full bg-incoming text-ink"
+              >
+                <Check className="size-3.5" strokeWidth={3} />
+              </span>
+            ) : state === "partial" ? (
+              <TriangleAlert className="size-5 text-warn" />
+            ) : (
+              <span className="block size-6 rounded-full border-2 border-line transition-colors group-hover:border-accent/60" />
+            )}
+          </span>
+        </button>
+      </Collapse>
+    </div>
   );
 }
 
@@ -435,7 +461,7 @@ function OtherBankForm({
       ref={box}
       onSubmit={submit}
       noValidate
-      className="rise mt-3 rounded-2xl border border-line bg-surface p-4 sm:p-5"
+      className="mt-3 rounded-2xl border border-line bg-surface p-4 sm:p-5"
     >
       <Field
         label="¿Desde qué correo te escribe tu banco?"
@@ -450,20 +476,15 @@ function OtherBankForm({
         autoCapitalize="none"
         spellCheck={false}
         inputMode="email"
-        aria-invalid={problem ? true : undefined}
+        error={problem}
       />
-      {problem ? (
-        <p role="alert" className="mt-2 text-outgoing text-sm">
-          {problem}
-        </p>
-      ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {saving ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <Plus className="size-4" aria-hidden />
-          )}
+        <Button
+          type="submit"
+          disabled={busy && !saving}
+          busy={saving ? "Agregando…" : false}
+        >
+          <Plus className="size-4" aria-hidden />
           Agregar
         </Button>
         <Button variant="quiet" onClick={onCancel}>
@@ -489,97 +510,93 @@ function ApprovedDetails({ control }: { control: SendersControl }) {
   ];
 
   return (
-    <details className="group mt-6 rounded-2xl border border-line bg-surface/60">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-muted text-sm transition-colors hover:text-text [&::-webkit-details-marker]:hidden">
-        <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
-        Detalles avanzados
-        <span className="ml-auto text-faint text-xs tabular">
-          {entries.length} {entries.length === 1 ? "remitente" : "remitentes"}
-        </span>
-        <ChevronDown
-          className="size-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
-          aria-hidden
-        />
-      </summary>
-      <div className="border-line border-t p-4">
-        <p className="text-faint text-xs leading-relaxed">
-          Finflow acepta los correos que lleguen exactamente desde estos remitentes. Uno
-          que empieza por @ es un dominio: acepta cualquier dirección que termine así.
-        </p>
-        {entries.length === 0 ? (
-          <p className="mt-3 text-muted text-sm">
-            Ninguno todavía: tu dirección no acepta nada.
+    <div className="mt-6">
+      <FoldCard
+        icon={SlidersHorizontal}
+        title="Detalles avanzados"
+        hint={`${entries.length} ${entries.length === 1 ? "remitente" : "remitentes"}`}
+      >
+        <div>
+          <p className="text-faint text-xs leading-relaxed">
+            Finflow acepta los correos que lleguen exactamente desde estos remitentes.
+            Uno que empieza por @ es un dominio: acepta cualquier dirección que termine
+            así.
           </p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {entries.map((entry) => {
-              const key = `${entry.type}:${entry.value}`;
-              const shown = entry.type === "domain" ? `@${entry.value}` : entry.value;
-              const bank = bankOfSender(
-                entry.type === "domain" ? `x@${entry.value}` : entry.value,
-                banks,
-              );
-              const asking = confirming === key;
-              const leavesNothing = !hasSenders(withoutSender(senders, entry));
+          {entries.length === 0 ? (
+            <p className="mt-3 text-muted text-sm">
+              Ninguno todavía: tu dirección no acepta nada.
+            </p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {entries.map((entry) => {
+                const key = `${entry.type}:${entry.value}`;
+                const shown = entry.type === "domain" ? `@${entry.value}` : entry.value;
+                const bank = bankOfSender(
+                  entry.type === "domain" ? `x@${entry.value}` : entry.value,
+                  banks,
+                );
+                const asking = confirming === key;
+                const leavesNothing = !hasSenders(withoutSender(senders, entry));
 
-              return (
-                <li
-                  key={key}
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink px-3 py-2"
-                >
-                  <code className="min-w-0 flex-1 break-all text-xs">{shown}</code>
-                  {bank ? (
-                    <span className="text-faint text-xs">{bank.name}</span>
-                  ) : null}
-                  {asking ? (
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "text-xs",
-                          leavesNothing ? "text-warn" : "text-muted",
-                        )}
-                      >
-                        {leavesNothing ? "Es el último. ¿Quitar?" : "¿Quitar?"}
+                return (
+                  <li
+                    key={key}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink py-1 pr-1 pl-3"
+                  >
+                    <code className="min-w-0 flex-1 break-all text-xs">{shown}</code>
+                    {bank ? (
+                      <span className="text-faint text-xs">{bank.name}</span>
+                    ) : null}
+                    {asking ? (
+                      <span className="swap-in flex items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "text-xs",
+                            leavesNothing ? "text-warn" : "text-muted",
+                          )}
+                        >
+                          {leavesNothing ? "Es el último. ¿Quitar?" : "¿Quitar?"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            save(withoutSender(senders, entry), `raw:${key}`, () =>
+                              setConfirming(null),
+                            )
+                          }
+                          disabled={busy}
+                          className="press min-h-11 rounded-lg px-3 text-outgoing text-xs hover:bg-outgoing/10 disabled:opacity-45"
+                        >
+                          {savingKey === `raw:${key}` ? "Quitando…" : "Sí, quitar"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirming(null)}
+                          className="press min-h-11 rounded-lg px-3 text-muted text-xs hover:bg-surface-raised"
+                        >
+                          No
+                        </button>
                       </span>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() =>
-                          save(withoutSender(senders, entry), `raw:${key}`, () =>
-                            setConfirming(null),
-                          )
-                        }
+                        onClick={() => setConfirming(key)}
                         disabled={busy}
-                        className="min-h-8 rounded-lg px-2 text-outgoing text-xs hover:bg-outgoing/10 disabled:opacity-45"
+                        aria-label={`Quitar ${shown}`}
+                        title={`Quitar ${shown}`}
+                        className="press grid size-11 shrink-0 place-items-center rounded-lg text-faint hover:bg-outgoing/15 hover:text-outgoing disabled:opacity-45"
                       >
-                        {savingKey === `raw:${key}` ? "Quitando…" : "Sí, quitar"}
+                        <X className="size-3.5" aria-hidden />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirming(null)}
-                        className="min-h-8 rounded-lg px-2 text-muted text-xs hover:bg-surface-raised"
-                      >
-                        No
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirming(key)}
-                      disabled={busy}
-                      aria-label={`Quitar ${shown}`}
-                      title={`Quitar ${shown}`}
-                      className="grid size-8 shrink-0 place-items-center rounded-lg text-faint transition-colors hover:bg-outgoing/15 hover:text-outgoing disabled:opacity-45"
-                    >
-                      <X className="size-3.5" aria-hidden />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </details>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </FoldCard>
+    </div>
   );
 }
 
@@ -601,7 +618,7 @@ export function DiscardedSenders({
   return (
     <div
       className={cn(
-        "rise rounded-2xl border border-warn/30 bg-warn/7 p-4 sm:p-5",
+        "rounded-2xl border border-warn/30 bg-warn/7 p-4 sm:p-5",
         className,
       )}
     >
@@ -630,14 +647,11 @@ export function DiscardedSenders({
                     key,
                   )
                 }
-                disabled={control.busy}
-                className="px-3 py-2 text-xs"
+                disabled={control.busy && control.savingKey !== key}
+                busy={control.savingKey === key ? "Aceptando…" : false}
+                className="min-h-11 px-3 py-2 text-xs"
               >
-                {control.savingKey === key ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <Check className="size-3.5" aria-hidden />
-                )}
+                <Check className="size-3.5" aria-hidden />
                 Es de mi banco
               </Button>
             </li>

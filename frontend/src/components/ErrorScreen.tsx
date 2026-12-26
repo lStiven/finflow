@@ -9,6 +9,7 @@ import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-route
 import { ArrowLeft, Home, RotateCw } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useFramed } from "@/components/Screen";
+import { buttonClass } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { COPY, type ErrorKind, errorKind } from "@/lib/failures";
 
@@ -70,7 +71,7 @@ export function ErrorScreen({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-solid px-5 py-3 font-semibold text-accent-ink text-sm transition-all hover:brightness-108"
+              className={cn(buttonClass(), "px-5")}
             >
               <RotateCw className="size-4" aria-hidden />
               Intentar de nuevo
@@ -79,7 +80,7 @@ export function ErrorScreen({
             <button
               type="button"
               onClick={() => window.history.back()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-solid px-5 py-3 font-semibold text-accent-ink text-sm transition-all hover:brightness-108"
+              className={cn(buttonClass(), "px-5")}
             >
               <ArrowLeft className="size-4" aria-hidden />
               Volver

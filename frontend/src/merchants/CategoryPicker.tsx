@@ -13,8 +13,9 @@
  */
 
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { categoriesQuery, useCreateCategory } from "@/api/queries";
+import { Collapse } from "@/components/ui/Collapse";
 import { Select } from "@/components/ui/Select";
 import { CategoryNameForm } from "@/merchants/CategoryNameForm";
 import {
@@ -48,6 +49,20 @@ export function CategoryPicker({
   const { data } = useSuspenseQuery(categoriesQuery);
   const create = useCreateCategory();
   const [naming, setNaming] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+
+  // Back to the list it was opened from, once that one is there again.
+  const done = () => {
+    setNaming(false);
+    setError(null);
+    window.setTimeout(
+      () =>
+        field.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus({
+          preventScroll: true,
+        }),
+      0,
+    );
+  };
   const [error, setError] = useState<string | null>(null);
 
   async function onCreate(name: string) {
@@ -56,59 +71,57 @@ export function CategoryPicker({
     try {
       const created = await create.mutateAsync({ label: name });
       onChange(created.value);
-      setNaming(false);
+      done();
     } catch (cause) {
       setError(createCategoryError(cause));
     }
   }
 
-  if (naming) {
-    return (
-      <CategoryNameForm
-        label="Nueva categoría"
-        submitLabel="Crear"
-        pendingLabel="Creando…"
-        pending={create.isPending}
-        error={error}
-        categories={data.categories}
-        onSubmit={(name) => void onCreate(name)}
-        onCancel={() => {
-          setNaming(false);
-          setError(null);
-        }}
-      />
-    );
-  }
-
   return (
-    <Select
-      label={label}
-      required={required}
-      placeholder={placeholder}
-      hint={hint}
-      value={value}
-      onChange={(event) => {
-        if (event.target.value === CREATE) {
-          setNaming(true);
-          return;
-        }
+    <div ref={field}>
+      <Collapse open={naming}>
+        <CategoryNameForm
+          label="Nueva categoría"
+          submitLabel="Crear"
+          pendingLabel="Creando…"
+          pending={create.isPending}
+          error={error}
+          categories={data.categories}
+          onSubmit={(name) => void onCreate(name)}
+          onCancel={done}
+        />
+      </Collapse>
+      <Collapse open={!naming}>
+        <Select
+          label={label}
+          required={required}
+          placeholder={placeholder}
+          hint={hint}
+          value={value}
+          onChange={(event) => {
+            if (event.target.value === CREATE) {
+              setNaming(true);
+              return;
+            }
 
-        onChange(event.target.value);
-      }}
-      options={[
-        ...data.categories
-          // With a placeholder there are two ways to say "Sin categoría" and
-          // they are not the same thing: the placeholder sends no category at
-          // all, while picking `uncategorized` is a decision, and a decision
-          // confirms the merchant — quietly taking it out of the review queue
-          // for somebody who only meant to leave the field alone.
-          .filter((category) => !(placeholder && isUncategorized(category.value)))
-          .map((category) => ({
-            value: category.value,
-            label: categoryLabel(category.value, category.label),
-          })),
-        { value: CREATE, label: "＋ Crear una categoría…" },
-      ]}
-    />
+            onChange(event.target.value);
+          }}
+          options={[
+            ...data.categories
+              // With a placeholder there are two ways to say "Sin categoría" and
+              // they are not the same thing: the placeholder sends no category at
+              // all, while picking `uncategorized` is a decision, and a decision
+              // confirms the merchant — quietly taking it out of the review queue
+              // for somebody who only meant to leave the field alone.
+              .filter((category) => !(placeholder && isUncategorized(category.value)))
+              .map((category) => ({
+                value: category.value,
+                label: categoryLabel(category.value, category.label),
+              })),
+            { value: CREATE, label: "＋ Crear una categoría…" },
+          ]}
+        />
+      </Collapse>
+    </div>
   );
 }

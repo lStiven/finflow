@@ -13,6 +13,13 @@ describe("identityErrorMessage", () => {
     expect(identityErrorMessage(new ApiError(403, null))).toContain("código nuevo");
   });
 
+  it("says an account already exists in the reader's language", () => {
+    const taken = new ApiError(409, {
+      detail: "An account with this email already exists",
+    });
+    expect(identityErrorMessage(taken)).toContain("Ya hay una cuenta");
+  });
+
   it("says how long to wait when the API said", () => {
     expect(identityErrorMessage(new ApiError(429, null, 45))).toBe(
       "Espera 45 segundos y vuelve a intentarlo.",

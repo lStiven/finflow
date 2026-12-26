@@ -30,7 +30,7 @@ function FlowsScreen() {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <Link
         to="/guias"
-        className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+        className="press -my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs hover:text-text"
       >
         <ArrowLeft className="size-3.5" />
         Guías
@@ -54,7 +54,7 @@ function FlowsScreen() {
             aria-selected={each.id === story.id}
             onClick={() => void navigate({ search: { ver: each.id }, replace: true })}
             className={cn(
-              "min-h-11 rounded-xl border px-3 text-left text-sm transition-colors",
+              "press min-h-11 rounded-xl border px-3 text-left text-sm",
               each.id === story.id
                 ? "border-accent/50 bg-accent-soft text-text"
                 : "border-line text-muted hover:border-accent/30 hover:text-text",
@@ -66,8 +66,12 @@ function FlowsScreen() {
       </div>
 
       {/* Keyed on the story: switching starts the new one at its first step. */}
-      <div key={story.id} role="tabpanel" aria-label={story.title} className="rise">
-        <Tutorial label={story.title} slides={story.slides} />
+      <div key={story.id} role="tabpanel" aria-label={story.title} className="fade-in">
+        <Tutorial
+          label={story.title}
+          slides={story.slides}
+          onDone={() => void navigate({ to: "/guias" })}
+        />
       </div>
     </div>
   );

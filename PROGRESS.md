@@ -67,7 +67,7 @@ Todo el backend de la versión 1 está terminado y probado:
 - **Las categorías se pueden inventar, corregir y borrar.** Las dieciséis que
   trae la aplicación las ve todo el mundo; encima de esas, cada quien escribe
   las suyas (corto: máximo 24 caracteres, porque se leen en una lista y en una
-  gráfica). Se administran en un panel plegable dentro de Comercios. Cambiarle
+  gráfica). Se administran en una hoja dentro de Comercios. Cambiarle
   el nombre a una no mueve nada —el nombre y la identidad son cosas distintas—
   y borrarla devuelve sus comercios a «Sin categoría», diciendo antes cuántos
   son. Al escribir un movimiento a mano se le puede poner la categoría ahí
@@ -160,8 +160,8 @@ Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
 **Estado técnico:** 88 operaciones de API en cinco contextos, siete procesos en
-la nube, 2502 pruebas de Python y 562 del frontend, todas en verde, y quince
-e2e en el navegador (`just e2e`), medido el 2026-10-10. El contrato de la API y los tipos del
+la nube, 2502 pruebas de Python y 744 del frontend, todas en verde, y quince
+e2e en el navegador (`just e2e`); las del frontend, medidas el 2026-12-26. El contrato de la API y los tipos del
 frontend están sincronizados.
 
 **Pantallas:** veintidós —la última, `/guias/flujos`, el 2026-10-10—, y están todas menos una. Resumen, Transacciones (incluido crear,
@@ -345,6 +345,17 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
+  errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
+  despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
+  `just e2e-acceso`. Además, el aviso de conectar el banco ya no empuja la página y
+  un registro que falla se reintenta sin pedir otro código. Solo frontend.
+- 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
+  (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
+  hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.
+- 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
+  se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
+  se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.
 - 2026-12-26 — **Cuentas: lote 3 de 6 del rediseño.** Una sola tarjeta de posición,
   cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
   tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
@@ -353,14 +364,3 @@ AWS (ver Trabas).
   mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
   recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
   lista. Solo frontend.
-- 2026-12-26 — **Panel, barra y ayudas: lote 1 de 6 del rediseño.** Un solo panel
-  para todas las pantallas, «Más» y avisos en la hoja común, y «Cómo funciona»
-  cerrada hasta que alguien la pida. Solo frontend. Reportes
-  queda fuera de los seis lotes, salvo su ayuda.
-- 2026-12-26 — **Facturas, rediseñada.** Dos vistas («Este mes» y «Mis facturas»),
-  cada cobro en un solo sitio, flechas de mes y una respuesta animada por cada
-  acción. Solo frontend, sin cambios de API. Revisada a 390 y 1280 px, con teclado
-  y con movimiento reducido. Falta que Stiven la vea en desarrollo.
-- 2026-12-26 — **`e2e-guias` ya no falla según lo lento del runner** (tumbó el
-  despliegue del PR #20): la prueba mide de una sola vez, y «Siguiente» conserva su
-  alto en el último paso. Va en el PR #21; el #20 se publicó en su segundo intento.

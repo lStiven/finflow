@@ -4,6 +4,7 @@ import { useState } from "react";
 import { channelState } from "@/alerts/channels";
 import { alertChannelsQuery, useCreateAlertChannel } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
+import { Collapse } from "@/components/ui/Collapse";
 
 /**
  * Connecting Telegram: one tap, then waiting for «Empezar».
@@ -19,7 +20,12 @@ import { Button } from "@/components/ui/Button";
  * channels query polls until the channel turns up verified; whoever renders
  * this stops rendering it at that point.
  */
-export function ConnectTelegram() {
+export function ConnectTelegram({
+  variant = "primary",
+}: {
+  /** `ghost` where connecting is one thing among others on the screen. */
+  variant?: "primary" | "ghost";
+}) {
   const { data } = useQuery(alertChannelsQuery);
   const create = useCreateAlertChannel();
   const [link, setLink] = useState<string | null>(null);
@@ -40,30 +46,25 @@ export function ConnectTelegram() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Button disabled={create.isPending} onClick={() => void onLink()}>
-        {create.isPending ? (
-          <>
-            <Loader2 className="size-4 animate-spin" />
-            Preparando…
-          </>
-        ) : (
-          <>
-            <Send className="size-4" />
-            {link || pending ? "Conectar otra vez" : "Conectar Telegram"}
-          </>
-        )}
+      <Button
+        variant={variant}
+        busy={create.isPending ? "Preparando…" : false}
+        onClick={() => void onLink()}
+      >
+        <Send className="size-4" aria-hidden />
+        {link || pending ? "Conectar otra vez" : "Conectar Telegram"}
       </Button>
 
-      {link ? (
-        <div className="rise rounded-xl border border-line bg-ink p-3.5">
-          <p className="flex items-center gap-2 text-sm">
-            <Loader2 className="size-4 animate-spin text-violet" />
+      <Collapse open={link !== null}>
+        <div className="rounded-xl border border-line bg-ink p-3.5">
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Loader2 className="size-4 shrink-0 animate-spin text-violet" aria-hidden />
             Esperando a que pulses Empezar en Telegram…
           </p>
           <p className="mt-2 text-faint text-xs">
             Si no se abrió solo,{" "}
             <a
-              href={link}
+              href={link ?? undefined}
               target="_blank"
               rel="noopener noreferrer"
               className="text-violet underline underline-offset-2"
@@ -73,7 +74,8 @@ export function ConnectTelegram() {
             . Sirve una sola vez y vence a los 15 minutos.
           </p>
         </div>
-      ) : pending ? (
+      </Collapse>
+      {pending && link === null && !create.isPending ? (
         // A link from an earlier visit: its token is gone from this page,
         // so the honest offer is a fresh one, which retires the old.
         <p className="text-faint text-xs">

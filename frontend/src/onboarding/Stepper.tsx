@@ -41,12 +41,12 @@ export function Stepper({
                 type="button"
                 onClick={() => onSelect(stage.id)}
                 aria-current={here ? "step" : undefined}
-                className="group flex min-h-11 w-full min-w-0 flex-col gap-2 rounded-lg pt-1 text-left"
+                className="press group flex min-h-11 w-full min-w-0 flex-col gap-2 rounded-lg pt-1 text-left"
               >
                 <span
                   aria-hidden
                   className={cn(
-                    "h-1 w-full rounded-full transition-colors duration-500",
+                    "h-1 w-full rounded-full transition-colors duration-200",
                     here
                       ? "bg-accent"
                       : stage.status === "done"

@@ -349,6 +349,63 @@ async function firstBudget(browser) {
       await page.getByText("Empieza con un tope para todo el mes").count(),
       0,
     );
+
+    // What was done is said once: paging away and back must not repeat it, nor
+    // take the focus from the arrow that was pressed.
+    await page.getByRole("button", { name: "Mes siguiente" }).click();
+    await page.waitForURL((url) => url.searchParams.has("mes"));
+    await page.getByRole("button", { name: "Mes anterior" }).click();
+    await page.waitForURL((url) => !url.searchParams.has("mes"));
+    await page.locator("[data-budget]").first().waitFor();
+    await page.waitForTimeout(100);
+    check(
+      "pasar de mes y volver deja el foco en la flecha",
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+      "Mes anterior",
+    );
+
+    // A slow answer must not close the sheet somebody opened while it came.
+    await call(`/financial/budgets/${view.budgets[0].id}`, { method: "DELETE" });
+    for (const label of ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"]) {
+      await call("/merchants/categories", {
+        method: "POST",
+        body: JSON.stringify({ label }),
+      });
+    }
+    await page.goto(`${WEB}/presupuestos`, { waitUntil: "networkidle" });
+    await page.route(`${API}/financial/budgets`, async (route) => {
+      if (route.request().method() === "POST") {
+        await new Promise((done) => setTimeout(done, 1500));
+      }
+      await route.continue();
+    });
+    await page
+      .getByLabel("¿Cuánto quieres gastar como máximo al mes?")
+      .fill("1.500.000");
+    await page.getByRole("button", { name: "Poner el tope" }).click();
+    await page.getByRole("button", { name: "Prefiero elegir categorías" }).click();
+    const sheet = page.getByRole("dialog", { name: "Poner un tope" });
+    const name = sheet.getByRole("textbox", { name: "Nombre", exact: true });
+    await name.fill("Salidas");
+    await page.locator("[data-budget]").first().waitFor({ state: "attached" });
+    await page.waitForTimeout(300);
+    check(
+      "un tope que tarda no cierra la hoja donde ya se escribe otro",
+      (await name.count()) ? await name.inputValue() : null,
+      "Salidas",
+    );
+
+    await sheet.getByRole("textbox", { name: "Tope", exact: true }).fill("100.000");
+    const options = sheet.locator('button[aria-pressed="false"]');
+    while (await options.count()) await options.first().click();
+    await sheet.getByRole("button", { name: "Poner el tope" }).click();
+    await sheet.getByRole("alert").waitFor();
+    await page.waitForTimeout(100);
+    check(
+      "con demasiadas categorías, el foco va a lo que lo impide",
+      await page.evaluate(() => document.activeElement?.textContent),
+      "Un tope cubre hasta 20 categorías. Déjalo sin ninguna para cubrir todo el mes.",
+    );
     check("esa pantalla no registró errores", problems, []);
   } finally {
     await context.close();
@@ -528,8 +585,7 @@ async function main() {
 
     // ----------------------------- the movements behind the bar, from it
     await page
-      .locator("div.group")
-      .filter({ has: page.getByText(NAME, { exact: true }) })
+      .locator(`[data-budget="${NAME}"]`)
       .getByRole("link", { name: "Ver movimientos" })
       .click();
     await page.waitForURL((url) => url.pathname === "/transacciones", {
@@ -557,6 +613,77 @@ async function main() {
       )
       .waitFor({ timeout: 10_000 });
     note(`la lista muestra ${listed.total}, los mismos que la API`);
+
+    // ------------------------ correcting it, and dropping it, on the screen
+    await page.goto(`${WEB}/presupuestos`, { waitUntil: "networkidle" });
+    const row = page.locator(`[data-budget="${NAME}"]`);
+    const sheet = page.getByRole("dialog", { name: "Cambiar el tope" });
+    await page.getByRole("button", { name: `Cambiar ${NAME}`, exact: true }).click();
+    await sheet.waitFor({ timeout: 10_000 });
+    check("cambiarlo abre la hoja y deja la tarjeta en su sitio", await row.count(), 1);
+    await sheet.getByRole("textbox", { name: "Tope", exact: true }).fill("0");
+    await sheet.getByRole("button", { name: "Guardar" }).click();
+    check(
+      "un tope de cero se dice en su campo",
+      await sheet.getByText("Tiene que ser un número mayor que cero.").isVisible(),
+      true,
+    );
+    await sheet.getByRole("textbox", { name: "Tope", exact: true }).fill("340.000,50");
+    await sheet.getByRole("button", { name: "Guardar" }).click();
+    await row.getByText("Tope guardado").waitFor({ timeout: 10_000 });
+    const mended = (
+      await call("/financial/budgets?timezone=America/Bogota")
+    ).budgets.find((budget) => budget.name === NAME);
+    check(
+      "y al guardar, el servidor tiene el tope nuevo en el mismo presupuesto",
+      [mended?.id, mended?.limit, mended?.scope.categories],
+      [spent?.id, "340000.50", [CATEGORY]],
+    );
+
+    const drop = page.getByRole("button", { name: `Quitar ${NAME}`, exact: true });
+    await drop.click();
+    await row.getByRole("button", { name: "Mejor no" }).click();
+    check(
+      "«Mejor no» lo deja, y devuelve el foco al botón",
+      [
+        await row.count(),
+        await drop.evaluate((button) => button === document.activeElement),
+      ],
+      [1, true],
+    );
+    await drop.click();
+    await row.getByRole("button", { name: "Sí, quitar" }).click();
+    await row.waitFor({ state: "detached", timeout: 10_000 });
+    const without = await call("/financial/budgets?timezone=America/Bogota");
+    check(
+      "quitarlo, confirmado, lo quita del servidor y no toca los demás",
+      without.budgets.map((budget) => budget.name).sort(),
+      stored.budgets
+        .map((budget) => budget.name)
+        .filter((name) => name !== NAME)
+        .sort(),
+    );
+    check(
+      "el foco sigue en la lista de topes",
+      await page.evaluate(
+        () => document.activeElement?.closest("[data-budget]") !== null,
+      ),
+      true,
+    );
+    // Put back as it was, for what follows.
+    await call("/financial/budgets", {
+      method: "POST",
+      body: JSON.stringify({
+        name: NAME,
+        limit: LIMIT_RAW,
+        currency: "COP",
+        categories: [CATEGORY],
+        accounts: [],
+        icon: "",
+        month: null,
+        warn_at: 80,
+      }),
+    });
 
     // ----------------------------------------- the month lives in the address
     await page.goto(`${WEB}/presupuestos`, { waitUntil: "networkidle" });

@@ -12,27 +12,17 @@
  * reason: «no has puesto ningún tope» and «todos tus topes están en cero» are
  * different things, and a card showing zeros says the wrong one.
  *
- * It counts caps and never adds their money. Two caps can watch the same
- * spending, so their sum is a figure nobody spent; it used to say 1.680.000 in
- * a month of 900.000. The counts come from the server already tallied, so this
- * card and the screen it links to cannot disagree.
+ * The counts come from the server already tallied, so this card and the screen
+ * it links to cannot disagree.
  */
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Target } from "lucide-react";
-import type { CSSProperties } from "react";
-import { type BudgetState, budgetsQuery } from "@/api/queries";
-import { allCaps, hasCaps, tallyLine } from "@/budgets/progress";
+import { budgetsQuery } from "@/api/queries";
+import { CapsTally } from "@/budgets/CapsTally";
+import { allCaps, hasCaps } from "@/budgets/progress";
 import { Card } from "@/components/ui/Card";
-import { cn } from "@/lib/cn";
-
-/** The same three as the budgets screen, and they have to stay the same. */
-const BARS: Record<BudgetState, string> = {
-  ok: "bg-incoming/70",
-  warning: "bg-warn",
-  over: "bg-outgoing/80",
-};
 
 export function BudgetSummaryCard() {
   // Read rather than suspended, and the route prefetches it, so this is
@@ -60,20 +50,7 @@ export function BudgetSummaryCard() {
         </Link>
       </div>
 
-      <div className="flex flex-col gap-2.5">
-        <p className="text-sm">{tallyLine(caps)}</p>
-        {/* One piece per cap, in the order the words say them. */}
-        <div aria-hidden className="flex gap-1">
-          {caps.map((state, index) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: one piece per cap, told apart by nothing else
-              key={index}
-              className={cn("share-bar h-1.5 flex-1 rounded-full", BARS[state])}
-              style={{ "--share": 1 } as CSSProperties}
-            />
-          ))}
-        </div>
-      </div>
+      <CapsTally caps={caps} />
     </Card>
   );
 }

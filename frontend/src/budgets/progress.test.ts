@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { BudgetProgress, BudgetTotal } from "@/api/queries";
 import {
   allCaps,
+  byUrgency,
   captionOf,
   hasCaps,
   isNarrowed,
@@ -22,6 +23,7 @@ import {
   percentUsed,
   scopeLabel,
   shiftMonth,
+  statusLine,
   tallyLine,
   tallyOf,
   usedShare,
@@ -321,5 +323,62 @@ describe("the movements behind a budget", () => {
 
   it("offers none for a budget whose categories are gone", () => {
     expect(movementsSearch(budget({ retired: true }), "2026-10")).toBeNull();
+  });
+});
+
+/** `Intl` separates the sign with a non-breaking space. */
+const plain = (text: string) => text.replace(/\s/g, " ");
+
+describe("la línea bajo la barra", () => {
+  it("en verde dice solo la plata que queda", () => {
+    expect(plain(statusLine(budget({ remaining: "450000" })))).toBe("Quedan $ 450.000");
+  });
+
+  it("cerca del tope dice por dónde va y cuánto queda", () => {
+    expect(
+      plain(
+        statusLine(budget({ state: "warning", spent: "510000", remaining: "90000" })),
+      ),
+    ).toBe("Vas por el 85% · quedan $ 90.000");
+  });
+
+  it("pasado, dice por cuánto", () => {
+    expect(
+      plain(
+        statusLine(budget({ state: "over", spent: "640000", remaining: "-40000" })),
+      ),
+    ).toBe("Te pasaste del tope por $ 40.000");
+  });
+
+  it("justo en el tope no inventa margen", () => {
+    expect(
+      plain(statusLine(budget({ state: "warning", spent: "600000", remaining: "0" }))),
+    ).toBe("Vas por el 100% · no queda nada del tope");
+  });
+});
+
+describe("el orden de los topes", () => {
+  it("primero lo que necesita una mirada", () => {
+    const rows = [
+      budget({ id: "bien", spent: "100000" }),
+      budget({ id: "retirado", state: "over", retired: true }),
+      budget({ id: "cerca", state: "warning", spent: "500000" }),
+      budget({ id: "casi", spent: "450000" }),
+      budget({ id: "pasado", state: "over", spent: "700000" }),
+    ];
+
+    expect(byUrgency(rows).map((each) => each.id)).toEqual([
+      "pasado",
+      "cerca",
+      "casi",
+      "bien",
+      "retirado",
+    ]);
+  });
+
+  it("no toca la lista que recibe", () => {
+    const rows = [budget({ id: "a" }), budget({ id: "b", state: "over" })];
+    byUrgency(rows);
+    expect(rows.map((each) => each.id)).toEqual(["a", "b"]);
   });
 });

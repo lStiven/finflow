@@ -1556,9 +1556,9 @@ export function useUpdateAlertPreference(): UseMutationResult<
           body,
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.alertChannels });
-    },
+    // Awaited: what the screen shows is this list, so it is done when the
+    // list says so.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.alertChannels }),
   });
 }
 
@@ -1571,9 +1571,9 @@ export function useDeleteAlertChannel(): UseMutationResult<unknown, Error, strin
           params: { path: { channel_id: channelId } },
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.alertChannels });
-    },
+    // Awaited: what the screen shows is this list, so it is done when the
+    // list says so.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.alertChannels }),
   });
 }
 
@@ -2027,12 +2027,11 @@ export function useDeclareBudget(): UseMutationResult<Budget, Error, BudgetBody>
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: BudgetBody) => unwrap(api.POST("/financial/budgets", { body })),
-    onSuccess: () => {
-      // Every month, not just the one on screen: a recurring budget changes
-      // what every month reads, and the key carries the month as its last
-      // segment.
-      void client.invalidateQueries({ queryKey: queryKeys.budgets });
-    },
+    // Every month, not just the one on screen: a recurring budget changes what
+    // every month reads, and the key carries the month as its last segment.
+    // Waited for, here and below, so the form or the question that asked is
+    // still there when the list answers.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.budgets }),
   });
 }
 
@@ -2056,9 +2055,7 @@ export function useAmendBudget(): UseMutationResult<
           body,
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.budgets });
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.budgets }),
   });
 }
 
@@ -2078,8 +2075,6 @@ export function useForgetBudget(): UseMutationResult<unknown, Error, string> {
           params: { path: { budget_id: id } },
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.budgets });
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.budgets }),
   });
 }
