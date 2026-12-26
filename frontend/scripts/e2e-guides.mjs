@@ -353,11 +353,24 @@ async function main() {
     // Where «Siguiente» sits inside the carousel, slide after slide: one
     // value per story, or the button moved under the pointer.
     const steady = [];
-    const offsetOfNext = async () => {
-      const carousel = page.locator("section[aria-roledescription='carrusel']");
-      const next = carousel.getByRole("button", { name: "Siguiente" });
-      const [outer, inner] = [await carousel.boundingBox(), await next.boundingBox()];
-      return Math.round((inner?.y ?? 0) - (outer?.y ?? 0));
+    // Read once the step has arrived, and both boxes in the same instant: two
+    // calls to `boundingBox` let a slow runner lay the page out in between.
+    // With the carousel's height, which moves the page when it changes.
+    const offsetOfNext = async (step, total) => {
+      await page
+        .getByText(`${step} de ${total}`, { exact: true })
+        .filter({ visible: true })
+        .waitFor({ timeout: 5_000 });
+      return page
+        .locator("section[aria-roledescription='carrusel']")
+        .evaluate((carousel) => {
+          const next = [...carousel.querySelectorAll("button")].find(
+            (button) => button.textContent.trim() === "Siguiente",
+          );
+          const outer = carousel.getBoundingClientRect();
+          const inner = next.getBoundingClientRect();
+          return `${Math.round(inner.y - outer.y)}/${Math.round(outer.height)}`;
+        });
     };
     for (const name of tabs) {
       const offsets = new Set();
@@ -368,7 +381,7 @@ async function main() {
       await counter.waitFor({ timeout: 5_000 });
       const total = Number((await counter.innerText()).split(" de ")[1]);
       for (let at = 2; at <= total; at++) {
-        offsets.add(await offsetOfNext());
+        offsets.add(await offsetOfNext(at - 1, total));
         if (at % 2 === 0) {
           await page.getByRole("button", { name: "Siguiente" }).click();
         } else {
@@ -377,7 +390,7 @@ async function main() {
           await page.keyboard.press("ArrowRight");
         }
       }
-      offsets.add(await offsetOfNext());
+      offsets.add(await offsetOfNext(total, total));
       steady.push(offsets.size === 1);
       walked.push(
         (await page

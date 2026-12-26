@@ -345,12 +345,19 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Facturas, rediseñada.** Dos vistas («Este mes» y «Mis facturas»),
+  cada cobro en un solo sitio, flechas de mes y una respuesta animada por cada
+  acción. Solo frontend, sin cambios de API. Revisada a 390 y 1280 px, con teclado
+  y con movimiento reducido. Falta que Stiven la vea en desarrollo.
+- 2026-12-26 — **`e2e-guias` ya no falla según lo lento del runner** (tumbó el
+  despliegue del PR #20): la prueba mide de una sola vez, y «Siguiente» conserva su
+  alto en el último paso. **Sin commit; producción sigue en la versión anterior.**
 - 2026-12-26 — **Hooks de Claude Code** (`guard`, `format`, `verify`) en
   `.claude/hooks/`, solo locales; qué hace cada uno, en `CLAUDE.md`. Falta que
   Stiven los revise y borre `.claude/hooks/stop.py`, ya sin uso.
 - 2026-12-26 — **`just check-changed`: solo se prueba lo que el cambio alcanza.** Lo
   usan el `pre-push` y el CI; reglas en [docs/ci.md](docs/ci.md). El pipeline nuevo
-  **aún no ha corrido en GitHub**, y `just audit` falla por avisos en `pyjwt`,
+  ya corrió en GitHub, y `just audit` falla por avisos en `pyjwt`,
   `urllib3` y `seroval`. De paso, corregido el contador de montos, que desbordaba
   Resumen a 320 px y tumbaba `e2e-resumen`.
 - 2026-12-12 — **Movimiento: base, contador, pestañas, orden y deshacer** (mockup
@@ -360,13 +367,3 @@ AWS (ver Trabas).
   gira. `npm run check` en verde (633), **sin ver en navegador ni correr e2e**
   (aquí no hay `just`/`uv`). Faltan: Resumen/Presupuestos/Reportes con los
   componentes, estados vacíos, Perfil, login. Sin commit.
-- 2026-11-26 — **Transacciones, segunda pasada con Hallmark, a la espera de que
-  Stiven la acepte.** Columnas Día, Movimiento (ícono y categoría bajo el comercio),
-  Cuenta (sin ícono) y Monto; «Mes» y «Tipo» desplegables (Ingresos/Gastos sin
-  traslados), totales del mes desde `/summary`, orden «Más grandes». Nota y «a mano»
-  fuera de la lista. `web-check` y `just e2e` en verde. Sin commit.
-- 2026-11-26 — **Gráficas del Resumen con comportamiento.** Patrimonio: al recorrer
-  la línea sale el cambio contra el mes anterior, y bajo la gráfica el cambio del
-  periodo. Gastos por categoría: segmentos tocables con variación contra el mes
-  anterior a la misma altura. `Donut.tsx` (huérfano) borrado. Sin línea de deuda.
-  `web-check` y `just e2e` (14 suites) en verde. Sin commit.

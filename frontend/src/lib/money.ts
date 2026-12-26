@@ -132,6 +132,23 @@ export function differenceOf(left: string, right: string): string | null {
   return a === null || b === null ? null : fromScaled(a - b);
 }
 
+/**
+ * Decimal strings added up exactly, or null when any of them is not one.
+ *
+ * For amounts of one currency: this app has no rate to add two with.
+ */
+export function sumOf(amounts: readonly string[]): string | null {
+  let total = 0n;
+
+  for (const amount of amounts) {
+    const scaled = toScaled(amount);
+    if (scaled === null) return null;
+    total += scaled;
+  }
+
+  return fromScaled(total);
+}
+
 export type BalanceReading = {
   /** The figure, formatted. */
   text: string;

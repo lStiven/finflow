@@ -17,7 +17,7 @@ import { INBOX_PAGE } from "@/alerts/inbox";
 import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components, paths } from "@/api/schema";
-import { DISPLAY_TIMEZONE } from "@/lib/dates";
+import { DISPLAY_TIMEZONE, monthDayRange } from "@/lib/dates";
 
 export type Account = components["schemas"]["AccountResponse"];
 export type NetWorth = components["schemas"]["NetWorthResponse"];
@@ -1642,23 +1642,39 @@ export function useForgetPlan(): UseMutationResult<unknown, Error, void> {
 
 /* ------------------------------------------------------------------ bills */
 
-/**
- * Declared bills and what the window holds.
- *
- * The window is the server's business: left out, it answers for the calendar
- * month in `DISPLAY_TIMEZONE`, which is the only month a screen ever wants.
- * Sending one computed here would let a clock a few hours off ask for the
- * wrong month.
+/*
+ * Every mutation below hands back the refresh of the bills themselves, so it
+ * stays pending until the month on screen is the new one. «Registrando…» then
+ * lasts exactly as long as the screen is still showing the old answer, and a
+ * charge cannot be pressed twice in between.
  */
-export const billsQuery = queryOptions({
-  queryKey: queryKeys.bills,
-  queryFn: () =>
-    unwrap(
-      api.GET("/financial/bills", {
-        params: { query: { timezone: DISPLAY_TIMEZONE } },
-      }),
-    ),
-});
+
+/**
+ * Declared bills and what one month holds.
+ *
+ * Null is the current month, and then no window is sent: it is the server that
+ * says which month that is in `DISPLAY_TIMEZONE`, so a clock a few hours off
+ * cannot ask for the wrong one. Another month sends its first and last day and
+ * nothing else — which charges fall in it is still the server's answer.
+ */
+export const billsQuery = (month: string | null = null) =>
+  queryOptions({
+    queryKey: [...queryKeys.bills, month ?? "current"],
+    queryFn: () => {
+      const range = month === null ? null : monthDayRange(month);
+
+      return unwrap(
+        api.GET("/financial/bills", {
+          params: {
+            query: {
+              timezone: DISPLAY_TIMEZONE,
+              ...(range ? { since: range.from, until: range.to } : {}),
+            },
+          },
+        }),
+      );
+    },
+  });
 
 export function useDeclareBill(): UseMutationResult<Bill, Error, DeclareBillBody> {
   const client = useQueryClient();
@@ -1666,12 +1682,12 @@ export function useDeclareBill(): UseMutationResult<Bill, Error, DeclareBillBody
     mutationFn: (body: DeclareBillBody) =>
       unwrap(api.POST("/financial/bills", { body })),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       // A suggestion that was just accepted has to come back marked as
       // declared, or the list goes on offering what is already there.
       void client.invalidateQueries({ queryKey: queryKeys.recurring });
       // And what the month still owes changed with it.
       void client.invalidateQueries({ queryKey: queryKeys.allowance });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1689,12 +1705,12 @@ export function useAmendBill(
         }),
       ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       // The name is what the detector matches a declared bill on, so a
       // rename can change which suggestions are marked.
       void client.invalidateQueries({ queryKey: queryKeys.recurring });
       // And what the month still owes changed with it.
       void client.invalidateQueries({ queryKey: queryKeys.allowance });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1723,9 +1739,9 @@ export function usePauseBill(): UseMutationResult<
             }),
       ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       // A paused bill predicts nothing, so what the month owes moves with it.
       void client.invalidateQueries({ queryKey: queryKeys.allowance });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1740,12 +1756,12 @@ export function useForgetBill(): UseMutationResult<unknown, Error, string> {
         }),
       ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       // Forgetting a bill un-declares what the detector had marked, so the
       // suggestion is worth offering again.
       void client.invalidateQueries({ queryKey: queryKeys.recurring });
       // And what the month still owes changed with it.
       void client.invalidateQueries({ queryKey: queryKeys.allowance });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1863,11 +1879,11 @@ export function useSettleCharge(): UseMutationResult<
       );
     },
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       void client.invalidateQueries({ queryKey: queryKeys.transactions });
       void client.invalidateQueries({ queryKey: queryKeys.summary });
       void client.invalidateQueries({ queryKey: queryKeys.trends });
       void client.invalidateQueries({ queryKey: queryKeys.accounts });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1893,7 +1909,7 @@ export function useSetBillAutopay(): UseMutationResult<
         }),
       ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }
@@ -1921,8 +1937,8 @@ export function useLinkCharge(): UseMutationResult<
         }),
       ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.bills });
       void client.invalidateQueries({ queryKey: queryKeys.allowance });
+      return client.invalidateQueries({ queryKey: queryKeys.bills });
     },
   });
 }

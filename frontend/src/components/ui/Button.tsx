@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes } from "react";
+import { Loader2 } from "lucide-react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 type Variant = "primary" | "ghost" | "quiet";
@@ -6,6 +7,12 @@ type Variant = "primary" | "ghost" | "quiet";
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   full?: boolean;
+  /**
+   * What it says while its work is under way. It keeps the focus and stops
+   * answering, where `disabled` would drop somebody on a keyboard out to the
+   * top of the page.
+   */
+  busy?: ReactNode | false;
 };
 
 const variants = {
@@ -24,7 +31,7 @@ const variants = {
 export function buttonClass(variant: Variant = "primary", full = false): string {
   return cn(
     "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3",
-    "text-sm transition-all duration-150",
+    "press text-sm",
     "disabled:cursor-not-allowed disabled:opacity-45",
     variants[variant],
     full && "w-full",
@@ -34,16 +41,36 @@ export function buttonClass(variant: Variant = "primary", full = false): string 
 export function Button({
   variant = "primary",
   full = false,
+  busy = false,
   className,
   disabled,
+  onClick,
+  children,
   ...rest
 }: Props) {
+  const working = busy !== false;
+
   return (
     <button
       type="button"
       disabled={disabled}
-      className={cn(buttonClass(variant, full), className)}
+      aria-disabled={working || undefined}
+      onClick={working ? undefined : onClick}
+      className={cn(
+        buttonClass(variant, full),
+        working && "cursor-progress opacity-80",
+        className,
+      )}
       {...rest}
-    />
+    >
+      {working ? (
+        <span className="swap-in inline-flex items-center gap-2">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          {busy}
+        </span>
+      ) : (
+        children
+      )}
+    </button>
   );
 }

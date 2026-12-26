@@ -33,8 +33,6 @@ import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-ro
 import {
   ArrowRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Layers,
   Loader2,
   Plus,
@@ -70,7 +68,6 @@ import {
   movementsSearch,
   overBy,
   scopeLabel,
-  shiftMonth,
   tallyOf,
   usedShare,
   warningMark,
@@ -78,6 +75,7 @@ import {
 } from "@/budgets/progress";
 import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
+import { MonthBar } from "@/components/MonthBar";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -161,6 +159,8 @@ function BudgetsScreen() {
           help={HELP}
         />
 
+        {/* A budget can govern one month only: without a way to get to December,
+            «este diciembre sí gasto más» would be a ceiling nobody sees again. */}
         <MonthBar
           month={view.month}
           onChange={(next) => {
@@ -262,61 +262,6 @@ function SectionTitle({ children, count }: { children: string; count?: number })
         </span>
       )}
     </h2>
-  );
-}
-
-/**
- * Which month is on screen, and the two arrows that change it.
- *
- * Worth having because a budget can govern one month only: without a way to
- * get to December, «este diciembre sí gasto más» would be a ceiling nobody
- * could ever see again.
- */
-function MonthBar({
-  month,
-  onChange,
-}: {
-  month: string;
-  onChange: (month: string) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-2 py-1.5">
-      <StepButton
-        label="Mes anterior"
-        icon={ChevronLeft}
-        onClick={() => onChange(shiftMonth(month, -1))}
-      />
-      <span className="min-w-0 truncate text-center text-sm first-letter:uppercase">
-        {monthLabel(month)}
-      </span>
-      <StepButton
-        label="Mes siguiente"
-        icon={ChevronRight}
-        onClick={() => onChange(shiftMonth(month, 1))}
-      />
-    </div>
-  );
-}
-
-function StepButton({
-  label,
-  icon: Icon,
-  onClick,
-}: {
-  label: string;
-  icon: typeof ChevronLeft;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
-    >
-      <Icon className="size-4" />
-    </button>
   );
 }
 
