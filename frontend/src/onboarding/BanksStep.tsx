@@ -2,7 +2,6 @@ import {
   ArrowRight,
   Check,
   Filter,
-  Loader2,
   MailWarning,
   Plus,
   SlidersHorizontal,
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
 import { Field } from "@/components/ui/Field";
 import { FoldCard } from "@/components/ui/FoldCard";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
 import { useLast } from "@/lib/useLast";
@@ -404,7 +404,7 @@ function ChoiceCard({
           </span>
           <span aria-hidden className="shrink-0">
             {saving ? (
-              <Loader2 className="size-5 animate-spin text-faint" />
+              <Working className="size-5 text-faint" />
             ) : on ? (
               <span
                 key="on"

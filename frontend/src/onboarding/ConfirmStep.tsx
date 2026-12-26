@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Circle, FileQuestion, Loader2 } from "lucide-react";
+import { ArrowRight, Check, Circle, FileQuestion } from "lucide-react";
 import { useEffect } from "react";
 import { latestAlertMovementQuery, queryKeys, recentMailQuery } from "@/api/queries";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { SuccessMark } from "@/components/ui/SuccessMark";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 import { evidenceOf, outcomeOf } from "@/onboarding/activity";
 import { DiscardedSenders } from "@/onboarding/BanksStep";
@@ -95,7 +96,7 @@ export function ConfirmStep({
       <div>
         <StepHeading title={STAGE_COPY["first-alert"].title} />
         <p className="flex items-center gap-2 text-muted text-sm">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
+          <Working className="size-4" />
           Revisando qué ha llegado…
         </p>
       </div>
@@ -142,7 +143,7 @@ export function ConfirmStep({
           />
           <MovementPlaceholder />
           <p role="status" className="mt-3 flex items-center gap-2 text-muted text-sm">
-            <Loader2 className="size-4 animate-spin text-cyan" aria-hidden />
+            <Working className="size-4 text-cyan" />
             Leyendo tu alerta…
           </p>
         </div>

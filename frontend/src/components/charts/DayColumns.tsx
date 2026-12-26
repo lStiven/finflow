@@ -20,6 +20,7 @@ export function DayColumns({
   currency,
   tone,
   actions,
+  className = "h-36",
 }: {
   label: string;
   columns: readonly Column[];
@@ -29,6 +30,8 @@ export function DayColumns({
   tone: string;
   /** What can be done with the day being read. */
   actions?: (column: Column) => ReactNode;
+  /** How tall the plot is. */
+  className?: string;
 }) {
   const [touched, setTouched] = useState<number | null>(null);
   const at =
@@ -57,7 +60,7 @@ export function DayColumns({
         }}
         describe={describe}
         ceiling={ceiling}
-        className="h-36"
+        className={className}
       >
         <div className="pointer-events-none absolute inset-0 flex gap-0.5 overflow-hidden">
           {columns.map((column, index) => (

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Send } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { useState } from "react";
 import { channelState } from "@/alerts/channels";
 import { alertChannelsQuery, useCreateAlertChannel } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
 import { QrCode } from "@/components/ui/QrCode";
+import { Working } from "@/components/ui/Working";
 import { useLast } from "@/lib/useLast";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useCopy } from "@/onboarding/CopyField";
@@ -104,7 +105,7 @@ function Waiting({ link }: { link: string }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p role="status" className="flex items-center gap-2 text-sm">
-          <Loader2 className="size-4 shrink-0 animate-spin text-violet" aria-hidden />
+          <Working className="size-4 text-violet" />
           Esperando a que pulses Empezar en Telegram…
         </p>
         {touch ? null : (

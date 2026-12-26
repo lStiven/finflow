@@ -21,25 +21,29 @@ import { Money } from "@/components/Money";
 import { Card } from "@/components/ui/Card";
 import { FoldRow } from "@/components/ui/FoldRow";
 import { currentMonthKey, formatIsoDayMonth } from "@/lib/dates";
-import { differenceOf, signOf } from "@/lib/money";
+import { differenceOf, isZero, signOf, toChartValue } from "@/lib/money";
 import { breakdownOf, perDay } from "@/plan/allowance";
 import { ESTIMATE_FROM_DAY, type Estimate } from "@/reports/estimate";
+import { TEXT_LINK } from "@/reports/links";
 import { drilldown, isWhole, monthDrilldown, type View } from "@/reports/shape";
 import { type MonthsStanding, monthName, type RunStanding } from "@/reports/standing";
-
-export const TEXT_LINK =
-  "press inline-flex min-h-11 items-center gap-1.5 rounded-lg text-cyan text-sm hover:underline";
+import type { Extra } from "@/reports/useStanding";
 
 export function HowAmIDoing({
   view,
   standing,
   allowance,
+  planning,
+  bills,
   hidden,
   onHide,
 }: {
   view: View;
   standing: RunStanding | MonthsStanding;
   allowance: Allowance | null;
+  /** Its plan is still on its way. */
+  planning: boolean;
+  bills: Extra;
   hidden: readonly string[];
   onHide: (hidden: string[]) => void;
 }) {
@@ -103,6 +107,9 @@ export function HowAmIDoing({
         estimate={standing.estimate}
         waiting={standing.kind === "run" ? standing.waiting : null}
         allowance={allowance}
+        planning={planning}
+        bills={bills}
+        fixed={standing.fixed}
         spent={standing.spent}
         incoming={standing.incoming}
       />
@@ -173,6 +180,9 @@ function Facts({
   estimate,
   waiting,
   allowance,
+  planning,
+  bills,
+  fixed,
   spent,
   incoming,
 }: {
@@ -180,6 +190,9 @@ function Facts({
   estimate: Estimate | null;
   waiting: RunStanding["waiting"];
   allowance: Allowance | null;
+  planning: boolean;
+  bills: Extra;
+  fixed: string | null;
   spent: string;
   incoming: string;
 }) {
@@ -187,10 +200,23 @@ function Facts({
   const left = differenceOf(incoming, spent) ?? "0";
   // Money in is not in Restaurantes, nor in Carulla.
   const whole = isWhole(view);
-  if (!whole && estimate === null) return null;
+  const split = fixed !== null && !isZero(fixed);
+  // A single month has its own column in «Entró y salió».
+  const came = whole && view.month === null;
+  const coming = bills.state === "waiting" && !view.day && !view.merchantId;
+  if (!(whole || estimate || split || coming || bills.state === "failed")) return null;
 
   return (
     <div className="-mb-3 grid grid-cols-1 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-x-8">
+      {coming ? <FactWaiting /> : null}
+      {bills.state === "failed" ? (
+        <div className="flex min-h-14 flex-wrap items-center gap-x-3 border-line border-t text-muted text-sm">
+          No pude traer tus facturas.
+          <button type="button" onClick={bills.retry} className={TEXT_LINK}>
+            Intentar de nuevo
+          </button>
+        </div>
+      ) : null}
       {estimate ? <Closing estimate={estimate} currency={currency} /> : null}
       {waiting ? (
         <p className="flex min-h-14 items-center border-line border-t py-2 text-faint text-sm">
@@ -199,8 +225,9 @@ function Facts({
             : "El cierre estimado aparece cuando haya un mes completo antes de este."}
         </p>
       ) : null}
-      {allowance ? <PerDay allowance={allowance} /> : null}
-      {whole ? (
+      {allowance ? <PerDay allowance={allowance} /> : planning ? <FactWaiting /> : null}
+      {split ? <Split fixed={fixed} spent={spent} currency={currency} /> : null}
+      {came ? (
         <Fact label="Entró" amount={incoming} currency={currency}>
           <Sum
             currency={currency}
@@ -220,6 +247,50 @@ function Facts({
         </Fact>
       ) : null}
     </div>
+  );
+}
+
+/** The row a fact is about to be, at its own height. */
+function FactWaiting() {
+  return (
+    <div aria-hidden className="flex h-14 items-center border-line border-t">
+      <div className="shimmer h-5 w-full rounded-lg bg-surface-raised" />
+    </div>
+  );
+}
+
+/** What comes whatever one does, and what was decided along the way. */
+function Split({
+  fixed,
+  spent,
+  currency,
+}: {
+  fixed: string;
+  spent: string;
+  currency: string;
+}) {
+  const share = toChartValue(fixed) / (toChartValue(spent) || 1);
+  return (
+    <Fact label="Fijo, en facturas" amount={fixed} currency={currency}>
+      <div aria-hidden className="mb-3 flex h-2 gap-0.5">
+        <span
+          className="rounded-l-full bg-chart-other"
+          style={{ flexGrow: Math.min(1, share) }}
+        />
+        <span
+          className="rounded-r-full bg-accent"
+          style={{ flexGrow: Math.max(0, 1 - share) }}
+        />
+      </div>
+      <Sum
+        currency={currency}
+        rows={[
+          { label: "En facturas", amount: fixed },
+          { label: "Variable", amount: differenceOf(spent, fixed) ?? "0" },
+        ]}
+        total={{ label: "Gastado", amount: spent }}
+      />
+    </Fact>
   );
 }
 

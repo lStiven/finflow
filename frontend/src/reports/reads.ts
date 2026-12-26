@@ -22,6 +22,7 @@ import {
 } from "@/api/queries";
 import { currentMonthKey, dayStringOf, monthKeyMinus, monthRange } from "@/lib/dates";
 import type { Range } from "@/lib/periods";
+import { cashWindow } from "@/reports/cashflow";
 import { focusOf, type View } from "@/reports/shape";
 import {
   type Comparison,
@@ -100,6 +101,11 @@ export function readsFor(view: View) {
   };
 }
 
+/** «Entró y salió»: whole months, both directions, whatever day is picked. */
+export function cashRead(view: View) {
+  return summaryQuery("month", scopeFor(view, cashWindow(view.range)));
+}
+
 /** The two groupings behind «Qué cambió» over several months. */
 export function closedReads(view: View, comparison: Comparison) {
   return {
@@ -123,11 +129,10 @@ export function recapRead(view: View, month: string) {
 }
 
 /**
- * Everything the screen draws, asked for together.
+ * Everything the screen draws, asked for ahead of it and together.
  *
- * The bills and the plan are extras: without them the card says less, and it
- * still says how much was spent. `staleTime: "static"` so coming back paints
- * from cache instead of holding the route on every read again.
+ * Nobody waits for this: each block reads its own and shows it when it lands.
+ * It is what lets a link start the reads while the finger is still on it.
  */
 export async function loadReport(
   client: QueryClient,
@@ -148,6 +153,7 @@ export async function loadReport(
     lived,
     ...reads.earlier.map((read) => client.query({ ...read, ...cached })),
     client.query({ ...reads.merchants, ...cached }),
+    client.query({ ...cashRead(view), ...cached }).catch(() => null),
     client.query(categoriesQuery),
     recap
       ? client.query({ ...recapRead(view, recap), ...cached }).catch(() => null)

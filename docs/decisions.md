@@ -2635,12 +2635,31 @@ to whatever ends up serving the bundle, which the bundle is not told.
   categories that are paid and not bought: clothes every month look like a
   series to the detector, and are not a bill.
 
-- **Many reads, and the accounts one first.** The currency is read off the
-  accounts and is a parameter of every other call, because a report ranked by
-  amount cannot be asked for without one. So the loader awaits that one query
-  and fans out the rest — almost always a cache hit, since every screen loads
-  it. They each scan the user's partition; at this deployment's volume
-  that is the same cost the dashboard already pays six times over.
+- **Every block of Reportes loads, refreshes and fails on its own.** The loader
+  used to await every read, so the slowest one held the whole screen and one
+  that failed replaced it. It now only starts them, and nobody waits for it.
+  Accounts and categories still come first, because the currency is a
+  parameter of every other call. A block keeps its last whole answer until the
+  next one is whole (`useShown`): `keepPreviousData` holds each read apart, and
+  a block of three would mix two filters while they land. When the next answer
+  fails, the old figure goes, because under a new filter it is a wrong one.
+  Suspense was rejected for this: a deferred update waits for its slowest
+  boundary, which is the thing being avoided.
+
+- **One chart per question, and no spinner.** Reducing the screen to one chart
+  was tried and turned down by the owner. What goes out over the month is a
+  line, what it is made of a ring, what came in against what went out pairs of
+  columns, when it happened a calendar, what changed bars to either side of the
+  middle. The calendar's heat is by quarters of the days with spending: against
+  the dearest day, the rent leaves every other one the same colour. Waiting is
+  an outline in the shape of the chart to come; refreshing is a light over
+  figures that stay at full strength.
+
+- **A filter does not move the page.** `resetScroll: false` is not enough: what
+  is above the list changes height with the filter, and Safari does not anchor
+  the scroll, so `holdStill` keeps what was touched where it was until
+  somebody scrolls.
+
 - **Named views live in this device, and so does «ya vi el cierre».** They
   hold the address and never an amount, so nothing about somebody's money is
   written outside the API. Deleting one offers «Deshacer» instead of asking

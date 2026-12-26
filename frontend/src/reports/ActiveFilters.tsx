@@ -2,14 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, X } from "lucide-react";
 import { useRef } from "react";
 import { formatIsoDayMonth } from "@/lib/dates";
-import { TEXT_LINK } from "@/reports/HowAmIDoing";
+import { TEXT_LINK } from "@/reports/links";
 import type { View } from "@/reports/shape";
 import { categorySearch, dropOf, type ReportSearch } from "@/reports/view";
 
 /**
  * What the whole screen is filtered by, each with the way to take it off.
  *
- * It sits under the period because it scopes the same things. Taking one off
+ * It sits under the period because it scopes the same things, and stays at
+ * hand further down: a figure read without its filter is another figure. Taking one off
  * removes its button, so the focus goes to the group and not to the top of
  * the page.
  */
@@ -44,7 +45,7 @@ export function ActiveFilters({
       ref={group}
       tabIndex={-1}
       aria-label="Filtros puestos"
-      className="-mt-3 flex flex-wrap items-center gap-2 focus:outline-none"
+      className="sticky top-0 z-10 -mx-2 -my-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-b-xl bg-ink/85 px-2 py-1.5 backdrop-blur-md focus:outline-none"
     >
       {filters.map(([key, name]) =>
         name ? (

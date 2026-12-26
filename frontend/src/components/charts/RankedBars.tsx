@@ -49,12 +49,18 @@ export function RankedBars({
   currency,
   empty,
   first = Number.POSITIVE_INFINITY,
+  pointed = null,
+  onPoint,
 }: {
   rows: RankedRow[];
   currency: string;
   empty: ReactNode;
   /** How many are shown until the rest is asked for. */
   first?: number;
+  /** The row lit from outside, by the drawing beside the list. */
+  pointed?: string | null;
+  /** A row is being looked at, or none is any more. */
+  onPoint?: (key: string | null) => void;
 }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -72,7 +78,20 @@ export function RankedBars({
     <div>
       <ul ref={list} className="-mx-2 flex flex-col gap-1">
         {shown.map((row) => (
-          <li key={row.key} data-flip={row.key}>
+          <li
+            key={row.key}
+            data-flip={row.key}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") onPoint?.(row.key);
+            }}
+            onPointerLeave={() => onPoint?.(null)}
+            onFocus={() => onPoint?.(row.key)}
+            onBlur={() => onPoint?.(null)}
+            className={cn(
+              "rounded-xl transition-colors duration-150",
+              pointed === row.key && "bg-surface-raised",
+            )}
+          >
             <Row
               row={row}
               currency={currency}

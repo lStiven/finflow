@@ -3,7 +3,7 @@ import { ArrowRight, X } from "lucide-react";
 import { Money } from "@/components/Money";
 import { Card } from "@/components/ui/Card";
 import { differenceOf, signOf } from "@/lib/money";
-import { TEXT_LINK } from "@/reports/HowAmIDoing";
+import { TEXT_LINK } from "@/reports/links";
 import type { Recap } from "@/reports/recap";
 import { monthName } from "@/reports/standing";
 

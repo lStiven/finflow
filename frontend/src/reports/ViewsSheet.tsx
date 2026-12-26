@@ -2,7 +2,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 import { type SubmitEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { TEXT_LINK } from "@/reports/HowAmIDoing";
+import { TEXT_LINK } from "@/reports/links";
 import {
   keepable,
   LONGEST_NAME,

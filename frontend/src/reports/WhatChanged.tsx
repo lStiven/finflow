@@ -9,7 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   budgetsQuery,
   recurringQuery,
@@ -28,11 +28,11 @@ import { FoldRow } from "@/components/ui/FoldRow";
 import { Said } from "@/components/ui/Said";
 import { cn } from "@/lib/cn";
 import { currentMonthKey, formatDayMonth } from "@/lib/dates";
-import { isZero } from "@/lib/money";
+import { isZero, toChartValue } from "@/lib/money";
 import { describeWhen, type Range } from "@/lib/periods";
 import { UNCATEGORIZED } from "@/merchants/categories";
 import { nounFor, type Shift, whatChanged } from "@/reports/changes";
-import { TEXT_LINK } from "@/reports/HowAmIDoing";
+import { TEXT_LINK } from "@/reports/links";
 import { nextStep, unplaced } from "@/reports/nextStep";
 import { spendingFor } from "@/reports/reads";
 import type { View } from "@/reports/shape";
@@ -96,10 +96,16 @@ export function WhatChanged({
     currency,
     nounOf: (key) => nounFor(view.category ?? key),
   });
+  // Every bar on one scale, from the middle: that is what makes them a chart.
+  const widest = Math.max(0, ...shifts.map((shift) => toChartValue(shift.amount)));
   const nameless = view.category ? null : unplaced(unplacedIn, currency, spent);
 
   return (
-    <Card lift={false} className="pb-2">
+    <Card
+      lift={false}
+      // As tall as the card beside it, unless that is mostly emptiness.
+      className={cn("pb-2", shifts.length > 2 && "h-full")}
+    >
       <h2 className="mb-3 font-medium text-base">{title}</h2>
       {capped > 0 ? (
         <div className="mb-3">
@@ -115,6 +121,7 @@ export function WhatChanged({
             key={shift.key ?? "none"}
             shift={shift}
             name={view.category ? shift.label : nameOf(shift.key)}
+            share={toChartValue(shift.amount) / (widest || 1)}
             reference={reference}
             view={view}
             now={now}
@@ -181,9 +188,31 @@ function Classify() {
   );
 }
 
+/** How much more or less, to either side of what it was. */
+function Sway({ share, more }: { share: number; more: boolean }) {
+  const bar = (
+    <span
+      className={cn("sway block h-full", more ? "sway-more" : "sway-less")}
+      style={{ "--share": Math.max(share, 0.02).toFixed(4) } as CSSProperties}
+    />
+  );
+  return (
+    <span aria-hidden className="mt-2 flex h-2 items-stretch">
+      <span className="flex-1 overflow-hidden rounded-l-full bg-surface-raised">
+        {more ? null : bar}
+      </span>
+      <span className="-my-0.5 w-0.5 shrink-0 bg-faint" />
+      <span className="flex-1 overflow-hidden rounded-r-full bg-surface-raised">
+        {more ? bar : null}
+      </span>
+    </span>
+  );
+}
+
 function Sentence({
   shift,
   name,
+  share,
   reference,
   view,
   now,
@@ -194,6 +223,8 @@ function Sentence({
 }: {
   shift: Shift;
   name: string;
+  /** Of the largest change listed, 0 to 1. */
+  share: number;
   reference: string;
   view: View;
   now: Range;
@@ -217,7 +248,7 @@ function Sentence({
               categoryTone(view.category ?? shift.key),
             )}
           />
-          <span className="text-muted text-sm leading-relaxed">
+          <span className="min-w-0 flex-1 text-muted text-sm leading-relaxed">
             <strong className="font-medium text-text">{name}:</strong>{" "}
             <Money
               amount={shift.amount}
@@ -226,6 +257,7 @@ function Sentence({
               className="text-sm"
             />{" "}
             {shift.sign > 0 ? "más" : "menos"} {reference}, {shift.reason}.
+            <Sway share={share} more={shift.sign > 0} />
           </span>
         </span>
       }

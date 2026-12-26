@@ -71,7 +71,11 @@ function slotOf(name: string): number {
 
 /** The same hue for a line, which takes a colour and not a class; null is all spending. */
 export function categoryColor(category: string | null): string {
-  if (category === null) return "var(--color-accent)";
-  const hue = /bg-(chart-[a-z]+)/.exec(categoryTone(category))?.[1];
+  return category === null ? "var(--color-accent)" : toneColor(categoryTone(category));
+}
+
+/** The hue inside a fill, for what is drawn and not filled by a class. */
+export function toneColor(tone: string): string {
+  const hue = /bg-(chart-[a-z]+)/.exec(tone)?.[1];
   return `var(--color-${hue ?? "accent"})`;
 }

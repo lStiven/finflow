@@ -11,8 +11,9 @@
  * 1. **Choosing a month does not leave the screen** — on a phone that tap is
  *    also the one that shows the figures — and offers its movements, which add
  *    up to what the chart says for it.
- * 2. **«Entró» opens both directions** of the period, and nothing else, and
- *    they add up to what went in and out.
+ * 2. **«Entró y salió» opens both directions** of the month, and nothing else,
+ *    and they add up to what went in and out. One block that fails leaves the
+ *    others up, and switching the grouping does not move the page.
  * 3. **Each sentence of «Qué cambió» opens its movements** and offers one
  *    thing to do; the estimated close is the sum it shows.
  * 4. **Tapping a category, a merchant or a day filters the whole screen**, and
@@ -197,6 +198,8 @@ async function main() {
   page.on("console", (message) => {
     if (message.type() !== "error") return;
     if (message.text().includes("404 (Not Found)")) return;
+    // The one block this suite takes down on purpose.
+    if (message.text().includes("503 (Service Unavailable)")) return;
     problems.push(`console: ${message.text()}`);
   });
 
@@ -262,24 +265,64 @@ async function main() {
     await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "networkidle" });
     const running = page.getByRole("slider", { name: "Gasto acumulado, día por día" });
     const [spentToday] = pesosIn(await running.getAttribute("aria-valuetext"));
-    const fact = page.getByRole("button", { name: /^Entró/ });
-    const [cameIn] = pesosIn(await fact.innerText());
-    await fact.click();
+    // The last month of «Entró y salió» is this one, and it says both.
+    const cash = page.getByRole("slider", { name: "Entró y salió, mes a mes" });
+    const [cameIn, wentOut] = pesosIn(await cash.getAttribute("aria-valuetext"));
+    check(
+      "«Entró y salió» y «¿Cómo voy?» dicen el mismo gasto del mes",
+      wentOut,
+      spentToday,
+    );
     const both = filtersOf(
       await page
-        .getByRole("link", { name: "Ver lo que entró y salió" })
+        .getByRole("link", { name: /^Ver lo que entró y salió en / })
         .getAttribute("href"),
     );
     check(
-      "«Entró» abre las dos direcciones del periodo, sin traslados",
+      "y abre las dos direcciones del mes, sin traslados",
       [both.params.has("direction"), both.params.get("transfers")],
       [false, "exclude"],
     );
     const month = await sumsOf(call, both.query);
     check(
-      "y suman lo que entró y el último punto de la gráfica",
+      "que suman lo que entró y el último punto de la gráfica",
       [month.incoming, month.outgoing],
       [cameIn, spentToday],
+    );
+
+    // ----------------------- each block on its own, and the page where it was
+    const monthly = (url) => url.searchParams.get("group_by") === "month";
+    await page.route(monthly, (route) => route.fulfill({ status: 503, json: {} }));
+    await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "domcontentloaded" });
+    await page.getByText("No pude traer lo que entró y salió").waitFor();
+    check(
+      "si un bloque falla, los demás siguen",
+      [
+        await page.getByRole("heading", { name: "¿Cómo voy?" }).count(),
+        await page.getByRole("heading", { name: "En qué se fue" }).count(),
+        await page.getByRole("heading", { name: "Qué cambió" }).count(),
+      ],
+      [1, 1, 1],
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.getByRole("button", { name: "Intentar de nuevo" }).click();
+    await cash.waitFor();
+    check("y ese se recupera sin recargar", await cash.count(), 1);
+
+    const tabs = page.getByRole("tablist", { name: "Agrupar por" });
+    await tabs.evaluate((element) =>
+      window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 200),
+    );
+    const places = [];
+    for (const name of ["Comercio", "Día", "Categoría"]) {
+      await tabs.getByRole("tab", { name }).click();
+      await page.waitForTimeout(250);
+      places.push(Math.round((await tabs.boundingBox()).y));
+    }
+    check(
+      "cambiar entre categoría, comercio y día no mueve la página",
+      places.every((place) => Math.abs(place - 200) <= 1),
+      true,
     );
 
     // ------------------------------ the estimate, and one sentence of changes
@@ -358,7 +401,9 @@ async function main() {
     const search = () => Object.fromEntries(new URL(page.url()).searchParams);
     const settled = async () => {
       await page.waitForLoadState("networkidle");
-      await page.locator('main [aria-busy="true"]').waitFor({ state: "detached" });
+      await page.waitForFunction(
+        () => document.querySelector('main [aria-busy="true"]') === null,
+      );
     };
     const period = page.getByRole("combobox", { name: "Periodo" });
     const choosePeriod = async (name) => {
@@ -423,8 +468,10 @@ async function main() {
     await page.waitForURL((url) => url.searchParams.has("comercio"));
     await matches("tocar un comercio filtra también por él");
 
-    const picked = page.getByRole("slider", { name: "Gasto por día" });
-    const [ofTheDay] = pesosIn(await picked.getAttribute("aria-valuetext"));
+    const picked = page
+      .getByRole("group", { name: "Gasto por día" })
+      .getByRole("button", { pressed: true });
+    const [ofTheDay] = pesosIn(await picked.getAttribute("aria-label"));
     await page.getByRole("button", { name: "Ver solo este día" }).click();
     await page.waitForURL((url) => url.searchParams.has("dia"));
     await settled();
