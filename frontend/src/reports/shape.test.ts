@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Summary, Trend } from "@/api/queries";
-import { bandPalette, REMAINDER_FILL } from "@/components/charts/palette";
+import { categoryTone, REMAINDER_FILL } from "@/components/charts/palette";
 import { labelFrom } from "@/merchants/categories";
 import {
   bandsOf,
@@ -15,7 +15,6 @@ import {
   bucketsOf,
   cashflowSeries,
   categoryMonthOf,
-  describePrevious,
   drilldown,
   perDay,
   rankedRows,
@@ -28,6 +27,7 @@ const SEPTEMBER_START = 1_788_238_800;
 
 const VIEW: View = {
   range: { from: AUGUST_START, to: SEPTEMBER_START },
+  previous: { from: 1_782_882_000, to: AUGUST_START },
   currency: "COP",
   interval: "week",
 };
@@ -110,7 +110,6 @@ describe("bandsOf", () => {
      * Labelling the first "Otros" renames somebody's real spending into a
      * remainder that is already on the chart.
      */
-    const hues = bandPalette(["groceries", null]);
     const bands = bandsOf(
       trend({
         series: [
@@ -120,28 +119,33 @@ describe("bandsOf", () => {
         others: band(null, "Others", ["10", "5"]),
         folded: 3,
       }),
-      hues,
     );
 
     expect(bands.map((entry) => entry.label)).toEqual([
       "groceries",
       "Sin comercio",
-      "Otros (3)",
+      "Otras (3)",
     ]);
-    // The unplaced band is a real bucket and carries a real hue; only the
-    // remainder wears the gray that means "no identity".
+    // The unplaced band is a real bucket and carries its own mark; only the
+    // remainder wears the one that means "no identity".
     expect(bands[1]?.tone).not.toBe(REMAINDER_FILL);
     expect(bands[2]?.tone).toBe(REMAINDER_FILL);
   });
 
-  it("gives a category the same colour the ranked list gave it", () => {
-    const hues = bandPalette(["transport", "groceries"]);
-    const bands = bandsOf(
-      trend({ series: [band("groceries", "groceries", ["1"])] }),
-      hues,
+  it("gives a category its own colour, wherever it ranks", () => {
+    const alone = bandsOf(trend({ series: [band("health", "health", ["1"])] }));
+    const last = bandsOf(
+      trend({
+        series: ["groceries", "transport", "shopping", "fuel", "travel", "health"].map(
+          (key) => band(key, key, ["1"]),
+        ),
+      }),
     );
 
-    expect(bands[0]?.tone).toBe(hues.get("groceries"));
+    // Sixth by rank it used to take the remainder's grey.
+    expect(last[5]?.tone).toBe(alone[0]?.tone);
+    expect(last[5]?.tone).toBe(categoryTone("health"));
+    expect(last[5]?.tone).not.toBe(REMAINDER_FILL);
   });
 
   it("names each band the way the rest of the screen names a category", () => {
@@ -157,7 +161,6 @@ describe("bandsOf", () => {
           band("custom:mascotas", "custom:mascotas", ["1"]),
         ],
       }),
-      bandPalette(["groceries", "custom:mascotas"]),
       (value) => labelFrom({ "custom:mascotas": "Mascotas" }, value),
     );
 
@@ -167,7 +170,6 @@ describe("bandsOf", () => {
   it("holds one point per bucket, including the empty ones", () => {
     const bands = bandsOf(
       trend({ series: [band("groceries", "groceries", ["100", "0"])] }),
-      bandPalette(["groceries"]),
     );
 
     // Dense: the chart zips points against buckets by index and never has to
@@ -211,9 +213,16 @@ describe("cashflowSeries", () => {
 });
 
 describe("rankedRows", () => {
+  const group = (key: string, outgoing: string) => ({
+    key,
+    label: key,
+    movements: 1,
+    totals: totals(outgoing),
+    previous_totals: null,
+  });
   const options = {
     view: VIEW,
-    hues: bandPalette(["groceries", null]),
+    tone: categoryTone,
     label: (group: { key: string | null; label: string }) =>
       group.key === null ? "Sin comercio" : group.label,
     link: (group: { key: string | null }) =>
@@ -245,7 +254,7 @@ describe("rankedRows", () => {
       options,
     );
 
-    expect(rows.map((row) => row.label)).toEqual(["groceries", "Otros (4)"]);
+    expect(rows.map((row) => row.label)).toEqual(["groceries", "Los demás (4)"]);
     // A remainder cannot be reopened as the movements behind it, so it must
     // not look as though it can.
     expect(rows[1]?.to).toBeUndefined();
@@ -281,32 +290,36 @@ describe("rankedRows", () => {
   });
 
   it("tells 'not compared' apart from 'compared and nothing there'", () => {
+    const now = summary({ groups: [group("a", "10"), group("b", "10")] });
+
+    // Without the earlier window a badge would be invented.
+    expect(rankedRows(now, options)[0]?.previous).toBeUndefined();
+    // With it, a category missing there spent nothing: a real zero.
+    const rows = rankedRows(now, {
+      ...options,
+      before: summary({ groups: [group("a", "4")] }),
+    });
+    expect(rows.map((row) => row.previous)).toEqual(["4", "0"]);
+  });
+
+  it("folds past the top exactly, comparing the same categories before", () => {
     const rows = rankedRows(
       summary({
-        groups: [
-          {
-            key: "a",
-            label: "a",
-            movements: 1,
-            totals: totals("10"),
-            previous_totals: null,
-          },
-          {
-            key: "b",
-            label: "b",
-            movements: 1,
-            totals: totals("10"),
-            previous_totals: [],
-          },
-        ],
+        groups: [group("a", "30"), group("b", "20.10"), group("c", "10.20")],
       }),
-      options,
+      {
+        ...options,
+        top: 1,
+        before: summary({ groups: [group("b", "5"), group("z", "99")] }),
+      },
     );
 
-    // Absent means no comparison was asked for — a badge would be invented.
-    expect(rows[0]?.previous).toBeUndefined();
-    // Empty means the window was run and held nothing: a real zero.
-    expect(rows[1]?.previous).toBe("0");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      label: "Los demás (2)",
+      amount: "30.3",
+      previous: "5",
+    });
   });
 
   it("drops a bucket that spent nothing in the chosen currency", () => {
@@ -421,21 +434,6 @@ describe("perDay", () => {
 
   it("never divides by zero on an empty window", () => {
     expect(perDay("50", { from: 0, to: 0 })).toBe("50.00");
-  });
-});
-
-describe("describePrevious", () => {
-  it("falls back to plain words when nothing was compared", () => {
-    expect(describePrevious(summary())).toBe("el periodo anterior");
-  });
-
-  it("names the window when there was one", () => {
-    const text = describePrevious(
-      summary({ previous_starts_at: 1_782_882_000, previous_ends_at: AUGUST_START }),
-    );
-
-    expect(text).toContain("jul");
-    expect(text).not.toContain("ago");
   });
 });
 

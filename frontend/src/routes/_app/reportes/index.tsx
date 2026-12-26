@@ -36,9 +36,10 @@ import {
   transactionsQuery,
   trendQuery,
 } from "@/api/queries";
+import { Change } from "@/components/Change";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Columns } from "@/components/charts/Columns";
-import { bandPalette } from "@/components/charts/palette";
+import { categoryTone, SPENDING_FILL } from "@/components/charts/palette";
 import { RankedBars } from "@/components/charts/RankedBars";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { Money } from "@/components/Money";
@@ -48,8 +49,15 @@ import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
-import { percentChange } from "@/lib/money";
-import { intervalFor, PRESETS, type PresetId, resolveRange } from "@/lib/periods";
+import {
+  describeRange,
+  describeWhen,
+  intervalFor,
+  PRESETS,
+  type PresetId,
+  resolveRange,
+  sameDaysBefore,
+} from "@/lib/periods";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
 import {
   bandsOf,
@@ -57,7 +65,6 @@ import {
   bucketsOf,
   cashflowSeries,
   categoryMonthOf,
-  describePrevious,
   drilldown,
   elapsedDays,
   figures,
@@ -113,24 +120,21 @@ export const Route = createFileRoute("/_app/reportes/")({
       ...accountsQuery("all"),
       staleTime: "static",
     });
-    const [totals, categories, cashflow, overTime, merchants, weekday, biggest] =
-      queriesFor(resolve(deps, accounts));
+    const reads = queriesFor(resolve(deps, accounts));
 
-    /*
-     * Listed one by one rather than mapped: these are seven differently
-     * shaped queries and mapping collapses the tuple into a union the client
-     * cannot be handed. `staleTime: "static"` so coming back paints from
-     * cache instead of blocking the route on seven refetches.
-     */
+    // `staleTime: "static"` so coming back paints from cache instead of
+    // blocking the route on every read again.
     const cached = { staleTime: "static" } as const;
     return Promise.all([
-      context.queryClient.query({ ...totals, ...cached }),
-      context.queryClient.query({ ...categories, ...cached }),
-      context.queryClient.query({ ...cashflow, ...cached }),
-      context.queryClient.query({ ...overTime, ...cached }),
-      context.queryClient.query({ ...merchants, ...cached }),
-      context.queryClient.query({ ...weekday, ...cached }),
-      context.queryClient.query({ ...biggest, ...cached }),
+      context.queryClient.query({ ...reads.totals, ...cached }),
+      context.queryClient.query({ ...reads.totalsBefore, ...cached }),
+      context.queryClient.query({ ...reads.categories, ...cached }),
+      context.queryClient.query({ ...reads.categoriesBefore, ...cached }),
+      context.queryClient.query({ ...reads.cashflow, ...cached }),
+      context.queryClient.query({ ...reads.overTime, ...cached }),
+      context.queryClient.query({ ...reads.merchants, ...cached }),
+      context.queryClient.query({ ...reads.weekday, ...cached }),
+      context.queryClient.query({ ...reads.biggest, ...cached }),
       context.queryClient.query(categoriesQuery),
     ]);
   },
@@ -146,9 +150,10 @@ function resolve(
   search: ReportSearch,
   accounts: { net_worth: { currency: string }[] },
 ): View {
+  const preset = search.periodo ?? "mes";
   // A hand-edited or unusable range falls back rather than charting an
   // invented window: an empty screen with no explanation is the worse answer.
-  const range = resolveRange(search.periodo ?? "mes", {
+  const range = resolveRange(preset, {
     from: search.from,
     to: search.to,
   }) ??
@@ -159,11 +164,17 @@ function resolve(
     search.moneda && held.includes(search.moneda) ? search.moneda : (held[0] ?? "COP")
   ) as Currency;
 
-  return { range, currency, accountId: search.cuenta, interval: intervalFor(range) };
+  return {
+    range,
+    previous: sameDaysBefore(range, { yearly: preset === "ano" }),
+    currency,
+    accountId: search.cuenta,
+    interval: intervalFor(range),
+  };
 }
 
 /**
- * The seven reads behind the screen, in one place so the loader prefetches
+ * The reads behind the screen, in one place so the loader prefetches
  * exactly what the component subscribes to.
  *
  * Every one carries the same window, currency and account, which is what
@@ -171,9 +182,13 @@ function resolve(
  * of them for the same reason: money moved between the owner's own accounts
  * is neither spending nor income, and counting it would report a card payment
  * as the period's largest expense and again as income on the card.
+ *
+ * The earlier window is read on its own instead of with the API's `compare`,
+ * whose window is the days just before and not the same days: see
+ * `sameDaysBefore`.
  */
 function queriesFor(view: View) {
-  const { range, currency, accountId, interval } = view;
+  const { range, previous, currency, accountId, interval } = view;
   const scope = {
     from: range.from,
     to: range.to,
@@ -183,28 +198,35 @@ function queriesFor(view: View) {
   };
   const spending = { ...scope, direction: "outgoing" as const };
 
-  return [
-    // Grouped by month only to reach `totals` and `previous_totals`: it is
-    // the one grouping the API answers without reading the merchant list.
-    summaryQuery("month", { ...scope, compare: true }),
-    summaryQuery("category", {
+  const earlier = { from: previous.from, to: previous.to };
+
+  return {
+    // Grouped by month only to reach `totals`: it is the one grouping the API
+    // answers without reading the merchant list.
+    totals: summaryQuery("month", scope),
+    totalsBefore: summaryQuery("month", { ...scope, ...earlier }),
+    categories: summaryQuery("category", { ...spending, order: "amount" }),
+    categoriesBefore: summaryQuery("category", {
       ...spending,
+      ...earlier,
       order: "amount",
-      top: TOP_ROWS,
-      compare: true,
     }),
-    trendQuery({ ...scope, interval, dimension: "none" }),
-    trendQuery({
+    cashflow: trendQuery({ ...scope, interval, dimension: "none" }),
+    overTime: trendQuery({
       ...spending,
       interval,
       dimension: "category",
       series: TREND_BANDS,
       order: "amount",
     }),
-    summaryQuery("merchant", { ...spending, order: "amount", top: TOP_ROWS }),
-    summaryQuery("weekday", spending),
-    transactionsQuery({ ...spending, sort: "amount", limit: BIGGEST }),
-  ] as const;
+    merchants: summaryQuery("merchant", {
+      ...spending,
+      order: "amount",
+      top: TOP_ROWS,
+    }),
+    weekday: summaryQuery("weekday", spending),
+    biggest: transactionsQuery({ ...spending, sort: "amount", limit: BIGGEST }),
+  };
 }
 
 function ReportsScreen() {
@@ -212,16 +234,17 @@ function ReportsScreen() {
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: accounts } = useSuspenseQuery(accountsQuery("all"));
   const view = resolve(search, accounts);
-  const [totals, categories, cashflow, overTime, merchants, weekday, biggest] =
-    queriesFor(view);
+  const reads = queriesFor(view);
 
-  const { data: period } = useSuspenseQuery(totals);
-  const { data: byCategory } = useSuspenseQuery(categories);
-  const { data: flow } = useSuspenseQuery(cashflow);
-  const { data: trend } = useSuspenseQuery(overTime);
-  const { data: byMerchant } = useSuspenseQuery(merchants);
-  const { data: byWeekday } = useSuspenseQuery(weekday);
-  const { data: largest } = useSuspenseQuery(biggest);
+  const { data: period } = useSuspenseQuery(reads.totals);
+  const { data: periodBefore } = useSuspenseQuery(reads.totalsBefore);
+  const { data: byCategory } = useSuspenseQuery(reads.categories);
+  const { data: byCategoryBefore } = useSuspenseQuery(reads.categoriesBefore);
+  const { data: flow } = useSuspenseQuery(reads.cashflow);
+  const { data: trend } = useSuspenseQuery(reads.overTime);
+  const { data: byMerchant } = useSuspenseQuery(reads.merchants);
+  const { data: byWeekday } = useSuspenseQuery(reads.weekday);
+  const { data: largest } = useSuspenseQuery(reads.biggest);
   /*
    * Every category on this screen arrives as a value and nothing else — a
    * summary bucket's label *is* its key — so one this person wrote would read
@@ -231,19 +254,13 @@ function ReportsScreen() {
   const labels = categoryLabels(vocabulary.categories);
 
   const { currency, range, interval } = view;
+  const than = `que ${describeWhen(view.previous)}`;
   const now = figures(period.totals, currency);
-  const before = figures(period.previous_totals, currency);
+  const before = figures(periodBefore.totals, currency);
 
-  /*
-   * One palette for the whole screen, built from the category ranking. The
-   * stacked run looks its bands up in the same map, so a category is the same
-   * colour in both charts — colour follows the entity, never the row it
-   * happens to occupy in whichever chart is drawing.
-   */
-  const hues = bandPalette(byCategory.groups.map((group) => group.key));
   // Built once and handed to both the legend and the chart: two calls would
   // rank and colour the same bands twice on every render.
-  const bands = bandsOf(trend, hues, (value) => labelFrom(labels, value));
+  const bands = bandsOf(trend, (value) => labelFrom(labels, value));
 
   // Legends are controls: hover holds one series in focus, a press hides it.
   const [hiddenBands, setHiddenBands] = useState<string[]>([]);
@@ -309,10 +326,12 @@ function ReportsScreen() {
               caption={
                 <Compared
                   delta={
-                    <Delta
+                    <Change
                       previous={before?.outgoing}
                       current={now.outgoing}
+                      currency={currency}
                       lowerIsBetter
+                      than={than}
                     />
                   }
                   previous={before?.outgoing}
@@ -339,7 +358,14 @@ function ReportsScreen() {
               }}
               caption={
                 <Compared
-                  delta={<Delta previous={before?.incoming} current={now.incoming} />}
+                  delta={
+                    <Change
+                      previous={before?.incoming}
+                      current={now.incoming}
+                      currency={currency}
+                      than={than}
+                    />
+                  }
                   previous={before?.incoming}
                   currency={currency}
                 />
@@ -443,7 +469,7 @@ function ReportsScreen() {
               hint={
                 before === null
                   ? "En qué se fue la plata este periodo."
-                  : `Comparado con ${describePrevious(byCategory)}.`
+                  : `Comparado con ${describeRange(view.previous)}.`
               }
             >
               <Link
@@ -457,7 +483,9 @@ function ReportsScreen() {
               <RankedBars
                 rows={rankedRows(byCategory, {
                   view,
-                  hues,
+                  before: before === null ? undefined : byCategoryBefore,
+                  top: TOP_ROWS,
+                  tone: categoryTone,
                   label: (group) =>
                     group.key === null ? "Sin comercio" : labelFrom(labels, group.key),
                   link: (group) =>
@@ -510,7 +538,7 @@ function ReportsScreen() {
                   view,
                   // Merchants appear nowhere else on the screen, so length
                   // carries the whole story and one hue is enough.
-                  hues: null,
+                  tone: () => SPENDING_FILL,
                   label: (group) => (group.key === null ? "Sin comercio" : group.label),
                   link: (group) =>
                     group.key === null ? undefined : { merchant: group.key },
@@ -785,31 +813,6 @@ function Filters({
         </div>
       </div>
     </div>
-  );
-}
-
-function Delta({
-  previous,
-  current,
-  lowerIsBetter = false,
-}: {
-  previous?: string;
-  current: string;
-  lowerIsBetter?: boolean;
-}) {
-  if (previous === undefined) return null;
-  const change = percentChange(previous, current);
-  if (change === null) return null;
-
-  const rounded = Math.round(change * 10) / 10;
-  if (rounded === 0) return <span className="text-faint">Igual que antes</span>;
-
-  const good = lowerIsBetter ? rounded < 0 : rounded > 0;
-  return (
-    <span className={good ? "text-incoming" : "text-outgoing"}>
-      {rounded > 0 ? "↑" : "↓"} {Math.abs(rounded)}%{" "}
-      <span className="text-faint">vs periodo anterior</span>
-    </span>
   );
 }
 

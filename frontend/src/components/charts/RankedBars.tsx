@@ -12,9 +12,9 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { Change } from "@/components/Change";
 import { Money } from "@/components/Money";
 import { cn } from "@/lib/cn";
-import { percentChange } from "@/lib/money";
 
 export type RankedRow = {
   key: string;
@@ -82,7 +82,6 @@ function Row({
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 flex-1 truncate text-sm">{row.label}</span>
-        <Delta previous={row.previous} current={row.amount} />
         {share !== null ? (
           <span className="w-9 shrink-0 text-right text-[11px] text-faint tabular">
             {share < 0.01 ? "<1" : Math.round(share * 100)}%
@@ -90,6 +89,15 @@ function Row({
         ) : null}
         <Money amount={row.amount} currency={currency} size="sm" />
       </div>
+      {row.previous ? (
+        // Spending more is never good news, and every row here is money out.
+        <Change
+          previous={row.previous}
+          current={row.amount}
+          currency={currency}
+          lowerIsBetter
+        />
+      ) : null}
       {/*
        * The track is the surface, the fill is the hue. No stroke round
        * either: the gap between rows is what separates them.
@@ -119,38 +127,5 @@ function Row({
     >
       {body}
     </Link>
-  );
-}
-
-/**
- * Change against the same row in the previous window.
- *
- * Silent in the two cases where a badge would be a fabrication: nothing was
- * compared, or the baseline was zero — "up 100%" from nothing is a number
- * people quote back at you.
- *
- * Spending more is never good news, so the colour is fixed rather than taking
- * a `lowerIsBetter`: every row this renders is money going out.
- */
-function Delta({ previous, current }: { previous?: string | null; current: string }) {
-  if (previous === undefined || previous === null) return null;
-  const change = percentChange(previous, current);
-  if (change === null) return null;
-
-  const rounded = Math.round(change);
-  if (rounded === 0) {
-    return <span className="shrink-0 text-[11px] text-faint">igual</span>;
-  }
-
-  return (
-    <span
-      className={cn(
-        "shrink-0 tabular text-[11px]",
-        rounded > 0 ? "text-outgoing" : "text-incoming",
-      )}
-    >
-      {rounded > 0 ? "↑" : "↓"}
-      {Math.abs(rounded)}%
-    </span>
   );
 }

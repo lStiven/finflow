@@ -18,7 +18,7 @@ import type {
   TrendInterval,
 } from "@/api/queries";
 import type { ColumnBucket, ColumnSeries } from "@/components/charts/Columns";
-import { REMAINDER_FILL } from "@/components/charts/palette";
+import { categoryTone, REMAINDER_FILL } from "@/components/charts/palette";
 import {
   currentMonthKey,
   DISPLAY_TIMEZONE,
@@ -27,13 +27,15 @@ import {
   formatMonthKey,
   monthKeyOf,
 } from "@/lib/dates";
-import { toChartValue } from "@/lib/money";
+import { dividedBy, sumOf, toChartValue } from "@/lib/money";
 import type { Range } from "@/lib/periods";
 
 const DAY = 86_400;
 
 export type View = {
   range: Range;
+  /** The same days one period earlier, which every change is measured against. */
+  previous: Range;
   currency: Currency;
   accountId?: string;
   interval: TrendInterval;
@@ -82,25 +84,9 @@ export function categoryMonthOf(
   return month === thisMonth ? undefined : month;
 }
 
-/**
- * Spending per day, as a chart figure rather than a ledger one.
- *
- * Through a float on purpose and only here: an average is derived, not a sum
- * of movements, and every exact figure beside it still comes from the string
- * the API sent.
- */
+/** Spending per day of the window. */
 export function perDay(outgoing: string, range: Range): string {
-  const total = Number(outgoing);
-  if (!Number.isFinite(total)) return "0";
-  return (total / elapsedDays(range)).toFixed(2);
-}
-
-/** What the comparison window was, named so a caption can say it. */
-export function describePrevious(summary: Summary): string {
-  const from = summary.previous_starts_at;
-  const to = summary.previous_ends_at;
-  if (from === null || from === undefined) return "el periodo anterior";
-  return `${formatDate(from)} — ${formatDate((to ?? from) - 1)}`;
+  return dividedBy(outgoing, elapsedDays(range)) ?? "0";
 }
 
 /** The filters that reproduce this window as a list of movements. */
@@ -217,18 +203,17 @@ export function cashflowSeries(trend: Trend): ColumnSeries[] {
 }
 
 /**
- * The stacked run's bands, wearing the colours the ranking already assigned.
+ * The stacked run's bands, each in its category's own colour.
  *
  * Two different things arrive with a null key and they must not be conflated:
  * a band inside `series` is spending the dimension **could not place** — a
- * counterparty no merchant owns yet — which is a real bucket with a real hue,
+ * counterparty no merchant owns yet — which is a real bucket with its own mark,
  * while `others` is the tail that `series` **folded** and is not an identity
  * at all. Calling the first one "Otros" would quietly rename somebody's
  * unattributed spending into a remainder that is already on the chart.
  */
 export function bandsOf(
   trend: Trend,
-  hues: Map<string | null, string>,
   /*
    * The chart is stacked by category, and a category band's label arrives as
    * its own value — `groceries`, or `custom:mascotas` for one this person
@@ -240,18 +225,14 @@ export function bandsOf(
   const bands: ColumnSeries[] = trend.series.map((band, index) => ({
     key: band.key ?? `__unplaced-${index}`,
     label: band.key === null ? "Sin comercio" : label(band.key),
-    // Looked up by key, null included: the ranked list gave that bucket a hue
-    // too, and the two charts have to agree on it.
-    tone: hues.get(band.key) ?? REMAINDER_FILL,
+    tone: categoryTone(band.key),
     points: pointsOf(band.points, (t) => t.outgoing),
   }));
 
   if (trend.others) {
     bands.push({
       key: "__otros__",
-      label: `Otros (${trend.folded})`,
-      // The one band deliberately outside the ramp: a remainder is the
-      // absence of an identity, not one more of them.
+      label: `Otras (${trend.folded})`,
       tone: REMAINDER_FILL,
       points: pointsOf(trend.others.points, (t) => t.outgoing),
     });
@@ -287,8 +268,14 @@ export function weekdaySeries(summary: Summary, currency: string): ColumnSeries[
 
 export type RankedRowInput = {
   view: View;
-  /** Null when the rows carry no identity elsewhere and one hue is enough. */
-  hues: Map<string | null, string> | null;
+  /**
+   * The same grouping over the days it is compared with. Undefined when
+   * nothing was compared, which is not the same as having spent nothing.
+   */
+  before?: Summary;
+  /** Show this many and fold the rest into one last row. */
+  top?: number;
+  tone: (key: string | null) => string;
   label: (group: SummaryGroup) => string;
   /** The filters that open this row as a list, or undefined if it cannot be. */
   link: (group: SummaryGroup) => Record<string, unknown> | undefined;
@@ -307,42 +294,64 @@ export type ShapedRow = {
 /**
  * A summary's buckets as ranked bars, with the folded remainder on the end.
  *
- * `others` arrives as its own field rather than inside `groups`, and keeps no
- * key: unlike a real bucket it cannot be reopened as the list behind it, so
- * it gets no link. `previous_totals` has the same three-way null as
- * everywhere else — absent means *not compared*, empty means *compared and
- * there was nothing*, and only the second is a fall to zero.
+ * The remainder keeps no key: unlike a real bucket it cannot be reopened as
+ * the list behind it, so it gets no link.
  */
 export function rankedRows(summary: Summary, options: RankedRowInput): ShapedRow[] {
-  const { view, hues, label, link } = options;
+  const { view, before, top = Number.POSITIVE_INFINITY, tone, label, link } = options;
 
   const amountOf = (group: SummaryGroup) =>
-    group.totals.find((entry) => entry.currency === view.currency)?.outgoing ?? "0";
-  const previousOf = (group: SummaryGroup) =>
-    group.previous_totals === null || group.previous_totals === undefined
-      ? undefined
-      : (group.previous_totals.find((entry) => entry.currency === view.currency)
-          ?.outgoing ?? "0");
+    figures(group.totals, view.currency)?.outgoing ?? "0";
+  const was = (key: string | null) => {
+    if (before === undefined) return undefined;
+    const group = before.groups.find((candidate) => candidate.key === key);
+    return group ? amountOf(group) : "0";
+  };
 
-  const shown = [...summary.groups, ...(summary.others ? [summary.others] : [])];
-  const peak = Math.max(...shown.map((group) => toChartValue(amountOf(group))), 0) || 1;
+  const spent = summary.groups.filter((group) => toChartValue(amountOf(group)) > 0);
+  const shown = spent.slice(0, top);
+  const tail = spent.slice(top);
+  const folded =
+    tail.length > 0
+      ? { count: tail.length, amount: sumOf(tail.map(amountOf)) ?? "0" }
+      : summary.others && toChartValue(amountOf(summary.others)) > 0
+        ? { count: summary.folded, amount: amountOf(summary.others) }
+        : null;
 
-  return shown
-    .filter((group) => toChartValue(amountOf(group)) > 0)
-    .map((group, index) => {
-      const remainder = group === summary.others;
-      const target = remainder ? undefined : link(group);
+  const peak =
+    Math.max(
+      ...shown.map((group) => toChartValue(amountOf(group))),
+      toChartValue(folded?.amount ?? "0"),
+    ) || 1;
 
-      return {
-        key: group.key ?? `__row-${index}`,
-        label: remainder ? `Otros (${summary.folded})` : label(group),
-        amount: amountOf(group),
-        fill: toChartValue(amountOf(group)) / peak,
-        tone: remainder ? REMAINDER_FILL : (hues?.get(group.key) ?? "bg-chart-2"),
-        previous: previousOf(group),
-        to: target
-          ? { to: "/transacciones" as const, search: drilldown(view, target) }
+  const rows: ShapedRow[] = shown.map((group, index) => {
+    const target = link(group);
+    return {
+      key: group.key ?? `__row-${index}`,
+      label: label(group),
+      amount: amountOf(group),
+      fill: toChartValue(amountOf(group)) / peak,
+      tone: tone(group.key),
+      previous: was(group.key),
+      to: target
+        ? { to: "/transacciones" as const, search: drilldown(view, target) }
+        : undefined,
+    };
+  });
+
+  if (folded) {
+    rows.push({
+      key: "__rest__",
+      label: `Los demás (${folded.count})`,
+      amount: folded.amount,
+      fill: toChartValue(folded.amount) / peak,
+      tone: REMAINDER_FILL,
+      previous:
+        before && tail.length > 0
+          ? (sumOf(tail.map((group) => was(group.key) ?? "0")) ?? undefined)
           : undefined,
-      };
     });
+  }
+
+  return rows;
 }

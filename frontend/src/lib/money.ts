@@ -149,6 +149,30 @@ export function sumOf(amounts: readonly string[]): string | null {
   return fromScaled(total);
 }
 
+/**
+ * The mean of decimal strings of one currency, to the cent, or null when there
+ * are none or one is not a figure.
+ *
+ * Integers all the way and rounded once, half away from zero, so an average
+ * read beside the amounts it is made of can be checked against them.
+ */
+export function averageOf(amounts: readonly string[]): string | null {
+  const total = sumOf(amounts);
+  return total === null ? null : dividedBy(total, amounts.length);
+}
+
+/** A decimal string over a whole number, to the cent; null for less than one. */
+export function dividedBy(amount: string, parts: number): string | null {
+  const scaled = toScaled(amount);
+  if (scaled === null || !Number.isInteger(parts) || parts < 1) return null;
+
+  const cent = 10n ** BigInt(SCALE - 2) * BigInt(parts);
+  const negative = scaled < 0n;
+  const cents = ((negative ? -scaled : scaled) * 2n + cent) / (cent * 2n);
+  const digits = cents.toString().padStart(3, "0");
+  return `${negative && cents > 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
 export type BalanceReading = {
   /** The figure, formatted. */
   text: string;

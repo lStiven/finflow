@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  averageOf,
   describeBalance,
   differenceOf,
+  dividedBy,
   formatMoney,
   formatSignedMoney,
   isZero,
@@ -165,5 +167,33 @@ describe("sumOf", () => {
   it("is zero for nothing, and null for what it cannot read", () => {
     expect(sumOf([])).toBe("0");
     expect(sumOf(["10", "abc"])).toBeNull();
+  });
+});
+
+describe("averageOf", () => {
+  it("is exact where a float is not", () => {
+    // Through floats this one loses its last digits.
+    expect(averageOf(["9007199254740993.10", "9007199254740993.30"])).toBe(
+      "9007199254740993.20",
+    );
+  });
+
+  it("rounds once, to the cent, half away from zero", () => {
+    expect(averageOf(["100", "100", "101"])).toBe("100.33");
+    expect(averageOf(["0.01", "0.02"])).toBe("0.02");
+    expect(averageOf(["-0.01", "-0.02"])).toBe("-0.02");
+  });
+
+  it("has no answer for nothing, or for something that is not a figure", () => {
+    expect(averageOf([])).toBeNull();
+    expect(averageOf(["100", "N/A"])).toBeNull();
+  });
+});
+
+describe("dividedBy", () => {
+  it("splits an amount over days, and refuses to split it over none", () => {
+    expect(dividedBy("1000000", 3)).toBe("333333.33");
+    expect(dividedBy("1000000", 0)).toBeNull();
+    expect(dividedBy("5", 1000)).toBe("0.01");
   });
 });

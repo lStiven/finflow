@@ -20,32 +20,28 @@ import {
   transactionsQuery,
 } from "@/api/queries";
 import { BudgetSummaryCard } from "@/budgets/BudgetSummaryCard";
+import { Change } from "@/components/Change";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { CategoryBar, type Part } from "@/components/charts/CategoryBar";
 import { NetWorthChart, type NetWorthPoint } from "@/components/charts/NetWorthChart";
+import { categoryTone, REMAINDER_FILL } from "@/components/charts/palette";
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Explain } from "@/components/ui/Explain";
+import { changeBetween, magnitude } from "@/lib/change";
 import { cn } from "@/lib/cn";
-import {
-  currentMonthKey,
-  formatDate,
-  formatMonthKey,
-  monthDayRange,
-  monthRange,
-  nowInSeconds,
-  previousMonthKey,
-} from "@/lib/dates";
+import { dayStringOf, formatDate, formatMonthKey } from "@/lib/dates";
 import {
   describeBalance,
   differenceOf,
   formatMoney,
   isZero,
-  percentChange,
   signOf,
+  sumOf,
   toChartValue,
 } from "@/lib/money";
+import { runningMonth } from "@/lib/periods";
 import { transferTitle } from "@/lib/transfers";
 import { categoryGroupLabel, categoryLabels } from "@/merchants/categories";
 import { EmptyDiagnosis } from "@/onboarding/EmptyDiagnosis";
@@ -54,7 +50,6 @@ import { AllowanceCard } from "@/plan/AllowanceCard";
 const RECENT_LIMIT = 6;
 /** Beyond this the bar stops being readable; the rest becomes one part. */
 const MAX_SLICES = 5;
-const HOUR = 3600;
 /** A year: long enough for a shape, short enough that every month is a step. */
 const HISTORY_MONTHS = 12;
 /**
@@ -70,65 +65,32 @@ const FRESH_MS = 2400;
 const QUIET_LINK =
   "press inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-muted text-xs hover:border-accent/40 hover:text-text sm:min-h-9";
 
-/**
- * The window the screen reports on, resolved per render.
- *
- * Not module constants: a tab left open overnight on the 31st would keep
- * naming the old month while `refetchOnWindowFocus` refreshed the figures
- * underneath it, so the header and the numbers would disagree.
- *
- * `previousToDate` covers the same *distance* into the previous month rather
- * than the whole of it. Comparing a month that is three days old against a
- * complete one is what would show spending "down 100%" every 1st: true
- * arithmetic, and a useless thing to tell somebody.
- */
-function currentPeriod() {
-  const month = currentMonthKey();
-  const range = monthRange(month);
-  const previous = monthRange(previousMonthKey(month));
-  /*
-   * Rounded down to the hour. Taken to the second, this lands in the query
-   * key, so the previous-month summary would be a different query on every
-   * render: the loader's prefetch would never be the component's cache hit,
-   * the screen would suspend and refetch, and the cache would grow an entry
-   * per second the tab stayed open.
-   */
-  const elapsed = range ? Math.floor((nowInSeconds() - range.from) / HOUR) * HOUR : 0;
-  return {
-    month,
-    range,
-    previousToDate: previous
-      ? { from: previous.from, to: Math.min(previous.from + elapsed, previous.to) }
-      : null,
-  };
-}
-
 export const Route = createFileRoute("/_app/")({
   loader: ({ context }) => {
-    const { range, previousToDate } = currentPeriod();
+    const { range, previous } = runningMonth();
     // `staleTime: "static"` so coming back to the dashboard paints from cache
     // instead of blocking the route on six refetches; the 30s default makes
     // every navigation back here wait on the network.
     return Promise.all([
       context.queryClient.query({ ...accountsQuery("open"), staleTime: "static" }),
       context.queryClient.query({
-        ...summaryQuery("month", range ?? {}),
+        ...summaryQuery("month", range),
         staleTime: "static",
       }),
       context.queryClient.query({
-        ...summaryQuery("month", previousToDate ?? {}),
+        ...summaryQuery("month", previous),
         staleTime: "static",
       }),
       context.queryClient.query(categoriesQuery),
       context.queryClient.query({
-        ...summaryQuery("category", range ?? {}),
+        ...summaryQuery("category", range),
         staleTime: "static",
       }),
       // Last month's spending per category, to the same day, for the bar's
       // «frente a septiembre». Caught: losing it costs the comparison only.
       context.queryClient
         .query({
-          ...summaryQuery("category", previousToDate ?? {}),
+          ...summaryQuery("category", previous),
           staleTime: "static",
         })
         .catch(() => null),
@@ -159,17 +121,13 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function Dashboard() {
-  const { month, range, previousToDate } = currentPeriod();
+  const { month, previousMonth, range, previous } = runningMonth();
 
   const { data: accounts } = useSuspenseQuery(accountsQuery("open"));
-  const { data: byMonth } = useSuspenseQuery(summaryQuery("month", range ?? {}));
-  const { data: byPrevious } = useSuspenseQuery(
-    summaryQuery("month", previousToDate ?? {}),
-  );
-  const { data: byCategory } = useSuspenseQuery(summaryQuery("category", range ?? {}));
-  const { data: byCategoryPrevious } = useQuery(
-    summaryQuery("category", previousToDate ?? {}),
-  );
+  const { data: byMonth } = useSuspenseQuery(summaryQuery("month", range));
+  const { data: byPrevious } = useSuspenseQuery(summaryQuery("month", previous));
+  const { data: byCategory } = useSuspenseQuery(summaryQuery("category", range));
+  const { data: byCategoryPrevious } = useQuery(summaryQuery("category", previous));
   const { data: recent } = useSuspenseQuery({
     ...transactionsQuery({ limit: RECENT_LIMIT }),
     refetchInterval: LIVE_MS,
@@ -189,17 +147,19 @@ function Dashboard() {
   const otherCurrencies = accounts.net_worth.slice(1);
 
   const thisMonth = totalsFor(byMonth.groups, month, currency);
-  const lastMonth = totalsFor(byPrevious.groups, previousMonthKey(month), currency);
+  const lastMonth = totalsFor(byPrevious.groups, previousMonth, currency);
   /*
    * The figures report month to date, so the list they open has to be bounded
    * the same way. Without this, tapping "Gastos" shows every expense ever
    * recorded under a figure that covers this month: two different numbers,
    * one of them apparently wrong.
    */
-  const days = monthDayRange(month);
-  const monthSearch = days ? { from: days.from, to: days.to } : {};
+  const monthSearch = {
+    from: dayStringOf(range.from),
+    to: dayStringOf(range.to - 1),
+  };
   // «septiembre», for comparisons that have to say what they compare with.
-  const previousName = formatMonthKey(previousMonthKey(month)).split(" ")[0] ?? "";
+  const previousName = formatMonthKey(previousMonth).split(" ")[0] ?? "";
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
@@ -305,11 +265,6 @@ function useStartingPoint(amount: string): string {
     return seen.amount;
   }
   return seen.from;
-}
-
-/** A decimal string without its sign: the arrow beside it already says which way. */
-function magnitude(amount: string): string {
-  return amount.replace(/^[+-]/, "");
 }
 
 /** «nov», from «2026-11». */
@@ -512,28 +467,31 @@ function SinceClose({
   /** What `then` is called; the default names its month's close. */
   against?: string;
 }) {
-  const change = differenceOf(now, then.total);
+  const change = changeBetween(then.total, now, currency);
   const name = formatMonthKey(then.key).split(" ")[0] ?? "";
   const when = against ?? `al cierre de ${name}`;
   if (change === null) return null;
 
-  const sign = signOf(change);
-  if (sign === 0) {
+  if (change.sign === 0) {
     return <span className="text-faint">Igual que {when}</span>;
   }
 
-  const up = sign > 0;
+  const up = change.sign > 0;
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1">
       <span className={up ? "text-incoming" : "text-outgoing"}>{up ? "↑" : "↓"}</span>
       <Money
-        amount={magnitude(change)}
+        amount={change.amount}
         currency={currency}
         size="sm"
         tone={up ? "positive" : "negative"}
         className="text-sm"
       />
-      <Percent previous={then.total} current={now} up={up} />
+      {change.percent ? (
+        <span className={cn("tabular", up ? "text-incoming" : "text-outgoing")}>
+          ({change.percent})
+        </span>
+      ) : null}
       <span className="text-faint">
         {up ? "más" : "menos"} que {when}
       </span>
@@ -688,87 +646,6 @@ function FlowRow({
   );
 }
 
-/**
- * The same change as a share of where it started, beside the amount.
- *
- * Second to the amount, never instead of it: against a quiet month a
- * percentage alone runs to «750%», which alarms more than it informs. From
- * zero there is no percentage at all, so nothing is drawn and the amount
- * stands alone. `percentChange` goes through floats, which is fine for a
- * rounded badge nobody reconciles.
- */
-function Percent({
-  previous,
-  current,
-  up,
-}: {
-  previous: string;
-  current: string;
-  /** Whether the change is the good kind: it takes the amount's colour. */
-  up: boolean;
-}) {
-  const change = percentChange(previous, current);
-  if (change === null) return null;
-
-  const size = Math.abs(change);
-  const text = new Intl.NumberFormat("es-CO", {
-    style: "percent",
-    maximumFractionDigits: size < 10 ? 1 : 0,
-  }).format(size / 100);
-  return (
-    <span className={cn("tabular", up ? "text-incoming" : "text-outgoing")}>
-      ({text})
-    </span>
-  );
-}
-
-/**
- * Change against the same figure at this point last month: the amount first,
- * then its percentage. Silent when there is no previous month to compare
- * against, which is the normal state for a new account.
- */
-function Change({
-  previous,
-  current,
-  currency,
-  lowerIsBetter,
-}: {
-  previous?: string;
-  current: string;
-  currency: string;
-  lowerIsBetter: boolean;
-}) {
-  if (previous === undefined) return null;
-  const change = differenceOf(current, previous);
-  if (change === null) return null;
-
-  const sign = signOf(change);
-  // Nothing both months says nothing; the header already names the month.
-  if (sign === 0) {
-    return signOf(current) === 0 ? null : (
-      <span className="text-faint text-xs">Sin cambio</span>
-    );
-  }
-
-  const good = lowerIsBetter ? sign < 0 : sign > 0;
-  return (
-    <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-xs">
-      <span className={good ? "text-incoming" : "text-outgoing"}>
-        {sign > 0 ? "↑" : "↓"}
-      </span>
-      <Money
-        amount={magnitude(change)}
-        currency={currency}
-        size="sm"
-        tone={good ? "positive" : "negative"}
-        className="text-xs"
-      />
-      <Percent previous={previous} current={current} up={good} />
-      <span className="text-faint">{sign > 0 ? "más" : "menos"}</span>
-    </span>
-  );
-}
-
 /** One category against last month to the same day: spent more is the bad way. */
 function PartChange({
   part,
@@ -786,15 +663,13 @@ function PartChange({
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-1">
-      <Change
-        previous={part.previous}
-        current={part.amount}
-        currency={currency}
-        lowerIsBetter
-      />
-      <span className="text-faint">que en {previousName}</span>
-    </span>
+    <Change
+      previous={part.previous}
+      current={part.amount}
+      currency={currency}
+      lowerIsBetter
+      than={`que en ${previousName}`}
+    />
   );
 }
 
@@ -888,6 +763,7 @@ function toParts(
         ? {
             key: group.key ?? "__none__",
             label: categoryGroupLabel(group, labels),
+            tone: categoryTone(group.key),
             amount: totals.outgoing,
           }
         : null;
@@ -905,6 +781,7 @@ function toParts(
   const parts: Part[] = head.map((row) => ({
     key: row.key,
     label: row.label,
+    tone: row.tone,
     amount: row.amount,
     share: row.value / sum,
     previous: before(row.key),
@@ -914,15 +791,12 @@ function toParts(
     const rest = tail.reduce((running, row) => running + row.value, 0);
     parts.push({
       key: "__rest__",
-      label: `Otros (${tail.length})`,
-      // Summed through floats like the shares, and shown as a chart figure
-      // rather than a ledger one: every exact amount is a category away.
-      amount: rest.toFixed(2),
+      label: `Otras (${tail.length})`,
+      tone: REMAINDER_FILL,
+      amount: sumOf(tail.map((row) => row.amount)) ?? "0",
       share: rest / sum,
       previous: previousGroups
-        ? tail
-            .reduce((running, row) => running + toChartValue(before(row.key) ?? "0"), 0)
-            .toFixed(2)
+        ? (sumOf(tail.map((row) => before(row.key) ?? "0")) ?? undefined)
         : undefined,
     });
   }

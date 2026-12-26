@@ -17,8 +17,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { type CSSProperties, useId, useState } from "react";
 import { Money } from "@/components/Money";
+import { changeBetween } from "@/lib/change";
 import { cn } from "@/lib/cn";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, toChartValue } from "@/lib/money";
 
 export type ColumnPoint = {
   /** Geometry only — a float, never shown. */
@@ -62,6 +63,7 @@ export function Columns({
   caption,
   movementsOf,
   highlight = null,
+  average: given,
 }: {
   buckets: ColumnBucket[];
   series: ColumnSeries[];
@@ -81,6 +83,12 @@ export function Columns({
   movementsOf?: (index: number) => Record<string, unknown> | null;
   /** A series key to hold in focus while the rest recede, e.g. from a legend. */
   highlight?: string | null;
+  /**
+   * The average the screen already states, so the line and the figure are one
+   * number. Without it the chart takes the mean of its own finished columns;
+   * null draws none.
+   */
+  average?: { amount: string; label: string } | null;
 }) {
   const tableId = useId();
   const [active, setActive] = useState<number | null>(null);
@@ -110,8 +118,10 @@ export function Columns({
   const settled = totals.filter(
     (total, index): total is number => total !== null && !buckets[index]?.partial,
   );
-  const average =
+  const own =
     settled.length > 1 ? settled.reduce((sum, v) => sum + v, 0) / settled.length : null;
+  const average =
+    given === undefined ? own : given === null ? null : toChartValue(given.amount);
   const peakIndex = totals.reduce<number | null>(
     (best, total, index) =>
       total !== null && total > 0 && (best === null || total > (totals[best] ?? 0))
@@ -131,7 +141,15 @@ export function Columns({
         <div className="relative min-w-0 flex-1">
           <Gridlines />
           {average !== null && average > 0 ? (
-            <AverageLine value={average} ceiling={ceiling} currency={currency} />
+            <AverageLine
+              value={average}
+              ceiling={ceiling}
+              text={
+                given
+                  ? given.label
+                  : `Promedio ${formatMoney(average.toFixed(0), currency)}`
+              }
+            />
           ) : null}
 
           <div className={cn("relative flex items-end gap-[2px]", PLOT_HEIGHT)}>
@@ -244,7 +262,7 @@ export function Columns({
 
       {anyPartial ? (
         <p className="text-faint text-xs">
-          La última barra cubre un periodo que aún no termina, por eso se ve más corta.
+          La última columna es de un periodo que aún no termina.
         </p>
       ) : null}
 
@@ -425,11 +443,11 @@ function describeSlot(
 function AverageLine({
   value,
   ceiling,
-  currency,
+  text,
 }: {
   value: number;
   ceiling: number;
-  currency: string;
+  text: string;
 }) {
   return (
     <div
@@ -441,7 +459,7 @@ function AverageLine({
         style={{ bottom: `${(value / ceiling) * 100}%` }}
       >
         <span className="absolute right-0 bottom-1 rounded bg-surface/80 px-1 text-[10px] text-cyan tabular">
-          Promedio {formatMoney(value.toFixed(0), currency)}
+          {text}
         </span>
       </div>
     </div>
@@ -563,12 +581,20 @@ function Readout({
             ? `${Math.round((total / periodTotal) * 100)}% del periodo`
             : null}
           {average && !bucket.partial
-            ? `${periodTotal ? ", " : ""}${total >= average ? "+" : "-"}${Math.round((Math.abs(total - average) / average) * 100)}% vs el promedio`
+            ? `${periodTotal ? ", " : ""}${againstAverage(total, average, currency)}`
             : null}
         </p>
       ) : null}
     </div>
   );
+}
+
+/** A column against the average, in the same words every comparison uses. */
+function againstAverage(total: number, average: number, currency: string): string {
+  const change = changeBetween(average.toFixed(2), total.toFixed(2), currency);
+  if (change === null || change.sign === 0) return "igual al promedio";
+  const size = change.percent ?? formatMoney(change.amount, currency);
+  return `${size} ${change.sign > 0 ? "más" : "menos"} que el promedio`;
 }
 
 /** An axis tick: rounded hard, because it labels a gridline and not a figure. */

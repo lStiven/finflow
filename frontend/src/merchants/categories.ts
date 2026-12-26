@@ -47,7 +47,7 @@ export function isUncategorized(category: string | null | undefined): boolean {
   return category === null || category === undefined || category === UNCATEGORIZED;
 }
 
-const CATEGORY_COPY: Record<string, string> = {
+export const CATEGORY_COPY: Record<string, string> = {
   uncategorized: "Sin categoría",
   groceries: "Mercado",
   restaurants: "Restaurantes",
@@ -63,7 +63,8 @@ const CATEGORY_COPY: Record<string, string> = {
   fees: "Comisiones",
   transfers: "Transferencias",
   income: "Ingresos",
-  other: "Otros",
+  // Not «Otros»: beside a folded remainder the two read as one thing twice.
+  other: "Otros gastos",
 };
 
 /**

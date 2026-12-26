@@ -38,7 +38,13 @@ import {
   transactionsQuery,
   trendQuery,
 } from "@/api/queries";
+import { Change } from "@/components/Change";
 import { Columns } from "@/components/charts/Columns";
+import {
+  categoryTone,
+  REMAINDER_FILL,
+  SPENDING_FILL,
+} from "@/components/charts/palette";
 import { RankedBars, type RankedRow } from "@/components/charts/RankedBars";
 import { Money } from "@/components/Money";
 import { PageHeader } from "@/components/PageHeader";
@@ -54,9 +60,9 @@ import {
   monthKeyMinus,
   monthRange,
 } from "@/lib/dates";
-import { toChartValue } from "@/lib/money";
+import { dividedBy, isZero, toChartValue } from "@/lib/money";
 import { categoryLabel, categoryLabels, labelFrom } from "@/merchants/categories";
-import { categoryStats, describeChange, monthlyOutgoing } from "@/reports/category";
+import { categoryStats, monthlyOutgoing } from "@/reports/category";
 import { bucketsOf } from "@/reports/shape";
 
 /** How many months the run shows, the chosen one included. */
@@ -335,13 +341,14 @@ function CategoryDetail({
   const stats = categoryStats(months);
   const totals = merchants.totals.find((entry) => entry.currency === currency);
   const count = totals?.movements ?? 0;
-  const ticket = count > 0 ? (Number(stats.total) / count).toFixed(2) : null;
+  const ticket = dividedBy(stats.total, count);
   const thisMonth = currentMonthKey();
   // The chosen month is still running — not the bucket's own `partial`, which
   // only says the window cut it, and this window always reaches the month's end.
   const partial = month === thisMonth;
   const monthName = monthLabel(month, thisMonth);
   const previousName = monthLabel(monthKeyMinus(month, 1), thisMonth);
+  const averageLabel = `Promedio de ${stats.averagedOver} ${stats.averagedOver === 1 ? "mes" : "meses"}`;
   const cap = budgets.budgets.find(
     (budget) =>
       !budget.retired &&
@@ -367,7 +374,7 @@ function CategoryDetail({
       label: group.key === null ? "Sin comercio" : group.label,
       amount: amountIn(group.totals, currency),
       fill: peak > 0 ? toChartValue(amountIn(group.totals, currency)) / peak : 0,
-      tone: "bg-accent",
+      tone: SPENDING_FILL,
       to:
         group.key === null
           ? undefined
@@ -386,7 +393,7 @@ function CategoryDetail({
               peak > 0
                 ? toChartValue(amountIn(merchants.others.totals, currency)) / peak
                 : 0,
-            tone: "bg-line",
+            tone: REMAINDER_FILL,
           },
         ]
       : []),
@@ -415,7 +422,7 @@ function CategoryDetail({
         <Figure icon={CalendarRange} label={`Frente a ${previousName}`}>
           {stats.previous === null ? (
             <span className="text-faint text-sm">Sin mes anterior</span>
-          ) : Number(stats.previous) === 0 ? (
+          ) : isZero(stats.previous) ? (
             <span className="text-faint text-sm">No hubo gasto en {previousName}.</span>
           ) : (
             <>
@@ -425,19 +432,17 @@ function CategoryDetail({
                 size="md"
                 tone="neutral"
               />
-              <Change change={stats.vsPrevious} partial={partial} />
+              <Against
+                than={stats.previous}
+                total={stats.total}
+                currency={currency}
+                partial={partial}
+              />
             </>
           )}
         </Figure>
 
-        <Figure
-          icon={Hash}
-          label={
-            stats.averagedOver > 0
-              ? `Promedio de ${stats.averagedOver} ${stats.averagedOver === 1 ? "mes" : "meses"}`
-              : "Promedio"
-          }
-        >
+        <Figure icon={Hash} label={stats.averagedOver > 0 ? averageLabel : "Promedio"}>
           {stats.average === null ? (
             <span className="text-faint text-sm">Aún no hay meses para comparar</span>
           ) : (
@@ -448,7 +453,12 @@ function CategoryDetail({
                 size="md"
                 tone="neutral"
               />
-              <Change change={stats.vsAverage} partial={partial} />
+              <Against
+                than={stats.average}
+                total={stats.total}
+                currency={currency}
+                partial={partial}
+              />
             </>
           )}
         </Figure>
@@ -474,7 +484,7 @@ function CategoryDetail({
             {
               key: "outgoing",
               label,
-              tone: "bg-accent",
+              tone: categoryTone(category),
               points: months.map((each) => ({
                 value: toChartValue(each.outgoing),
                 amount: each.outgoing,
@@ -483,6 +493,11 @@ function CategoryDetail({
           ]}
           mode="grouped"
           currency={currency}
+          average={
+            stats.average === null
+              ? null
+              : { amount: stats.average, label: averageLabel }
+          }
           caption={`${label}, mes a mes, durante los últimos ${MONTHS} meses.`}
           movementsOf={(index) => {
             const bucket = trend.buckets[index];
@@ -615,26 +630,26 @@ function Figure({
 }
 
 /**
- * The chosen month against another figure, in words. Spending more reads in
- * the warning colour, less in the good one; a month not over yet says so,
- * because «30% menos» on the 10th is not news.
+ * The chosen month against another figure. A month that is not over says so,
+ * because «$ 90.000 menos» on the 10th is not news.
  */
-function Change({ change, partial }: { change: number | null; partial: boolean }) {
-  const words = describeChange(change);
-  if (words === null) return null;
-
-  const more = change !== null && Math.round(change) > 0;
-  const less = change !== null && Math.round(change) < 0;
-
+function Against({
+  than,
+  total,
+  currency,
+  partial,
+}: {
+  than: string;
+  total: string;
+  currency: string;
+  partial: boolean;
+}) {
   return (
-    <span
-      className={cn(
-        "text-xs",
-        more ? "text-outgoing" : less ? "text-incoming" : "text-faint",
-      )}
-    >
-      Este mes: {words}
-      {partial ? <span className="text-faint"> (el mes no ha terminado)</span> : null}
+    <span className="flex flex-col gap-0.5">
+      <Change previous={than} current={total} currency={currency} lowerIsBetter />
+      {partial ? (
+        <span className="text-faint text-xs">El mes no ha terminado</span>
+      ) : null}
     </span>
   );
 }

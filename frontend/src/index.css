@@ -47,12 +47,20 @@
   --color-outgoing: oklch(0.66 0.25 8);
   --color-warn: oklch(0.82 0.15 85);
 
-  --color-chart-1: oklch(0.64 0.24 349);
-  --color-chart-2: oklch(0.78 0.13 205);
-  --color-chart-3: oklch(0.62 0.21 293);
-  --color-chart-4: oklch(0.78 0.17 158);
-  --color-chart-5: oklch(0.68 0.16 255);
-  --color-chart-6: oklch(0.55 0.02 285);
+  /*
+   * One per category, see `components/charts/palette.ts`. Validated in this
+   * order on `surface`: neighbours stay apart under colour-blind vision and
+   * every one is past 3:1. `other` and `none` are neutrals on purpose.
+   */
+  --color-chart-pink: #e1309c;
+  --color-chart-green: #47aa62;
+  --color-chart-violet: #8359e3;
+  --color-chart-ochre: #b68b16;
+  --color-chart-blue: #3280dd;
+  --color-chart-orange: #e46212;
+  --color-chart-teal: #10a6ad;
+  --color-chart-other: #9a9fb5;
+  --color-chart-none: #5d6378;
 
   --radius-card: 1.15rem;
 
@@ -925,6 +933,19 @@
   }
 
   /* A share of the month, from the left. Only ever scaled. */
+  /* The second category of a hue, and the ones somebody wrote. */
+  .hatched {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 3px,
+      rgb(7 8 13 / 0.5) 3px 5px
+    );
+  }
+  .dotted {
+    background-image: radial-gradient(rgb(7 8 13 / 0.6) 1px, transparent 1.4px);
+    background-size: 5px 5px;
+  }
+
   .share-bar {
     transform: scaleX(var(--share, 0));
     transform-origin: left;
