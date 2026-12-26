@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 
 type Variant = "primary" | "ghost" | "quiet";
@@ -7,6 +7,7 @@ type Variant = "primary" | "ghost" | "quiet";
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   full?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   /**
    * What it says while its work is under way. It keeps the focus and stops
    * answering, where `disabled` would drop somebody on a keyboard out to the

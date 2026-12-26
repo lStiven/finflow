@@ -59,7 +59,8 @@ export function WelcomeDialog() {
       aria-modal
       aria-labelledby="welcome-title"
       aria-describedby="welcome-body"
-      className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-5 backdrop-blur-sm"
+      // Over `Sheet`: hidden behind one, Escape would dismiss it unread.
+      className="fixed inset-0 z-[70] grid place-items-center bg-ink/80 p-5 backdrop-blur-sm"
     >
       <div className="rise surface w-full max-w-md rounded-card border border-accent/30 bg-surface p-7 text-center">
         <FlowAnimation size="sm" className="mx-auto" />

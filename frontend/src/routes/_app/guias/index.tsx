@@ -12,7 +12,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Banknote,
@@ -45,7 +45,6 @@ import {
 } from "react";
 import { channelState } from "@/alerts/channels";
 import { accountsQuery, alertChannelsQuery, budgetsQuery } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, type Glow } from "@/components/ui/Card";
 import {
@@ -58,10 +57,7 @@ import { type StoryId, storyOf } from "@/guides/stories";
 import { cn } from "@/lib/cn";
 import { useOnboarding } from "@/onboarding/useOnboarding";
 
-export const Route = createFileRoute("/guias/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/guias/")({
   component: GuidesScreen,
 });
 
@@ -77,191 +73,189 @@ function GuidesScreen() {
   const toggle = (topic: Topic) => setChosen(open === topic ? null : topic);
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-8">
-        <PageHeader
-          title="Guías"
-          lead="Elige un tema: ahí está lo que puedes hacer y qué revisar si algo no cuadra."
-          actions={
-            <Link
-              to="/guias/flujos"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3.5 text-accent text-sm transition-colors hover:bg-accent/15 sm:min-h-9"
-            >
-              <Play className="size-3.5" aria-hidden />
-              Ver recorridos animados
-            </Link>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Guías"
+        lead="Elige un tema: ahí está lo que puedes hacer y qué revisar si algo no cuadra."
+        actions={
+          <Link
+            to="/guias/flujos"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3.5 text-accent text-sm transition-colors hover:bg-accent/15 sm:min-h-9"
+          >
+            <Play className="size-3.5" aria-hidden />
+            Ver recorridos animados
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 has-data-open:items-start sm:grid-cols-2">
+        <TopicCard
+          id="setup"
+          className="sm:col-span-2"
+          icon={ListChecks}
+          glow="accent"
+          title="Primeros pasos"
+          blurb="Lo que falta para que Finflow trabaje solo."
+          badge={setup ? <SetupBadge setup={setup} /> : undefined}
+          progress={setup?.progress}
+          open={open === "setup"}
+          onToggle={() => toggle("setup")}
+          story="movimiento"
+        >
+          {setup ? (
+            <Checklist tasks={setup.tasks} doneCount={setup.connectStep} />
+          ) : null}
+          <Row
+            to={<Link to="/conectar" />}
+            icon={Mail}
+            title="No me llegan los movimientos"
+            line="El estado de tu conexión dice qué llegó y qué se descartó."
+          />
+        </TopicCard>
+
+        <TopicCard
+          id="accounts"
+          icon={Wallet}
+          glow="cyan"
+          title="Cuentas y movimientos"
+          blurb="Registrar a mano, enlazar tarjetas y qué hacer cuando un saldo no cuadra."
+          open={open === "accounts"}
+          onToggle={() => toggle("accounts")}
+          story="traslado"
+          footer={
+            <FootLink to={<Link to="/guias/cuentas-y-movimientos" />}>
+              <BookOpen className="size-3.5" aria-hidden />
+              Leer la guía
+            </FootLink>
           }
-        />
+        >
+          <Row
+            to={<Link to="/transacciones/nueva" />}
+            icon={Banknote}
+            title="Registrar un gasto en efectivo"
+            line="O cualquier movimiento que tu banco no avise."
+          />
+          <Row
+            to={<Link to="/cuentas" />}
+            icon={Link2}
+            title="Enlazar una tarjeta a su cuenta"
+            line="Para que sus movimientos caigan solos ahí."
+          />
+          <Row
+            to={<Link to="/transacciones" />}
+            icon={Download}
+            title="Exportar tus movimientos"
+            line="A CSV o Excel, con «Exportar» en Transacciones."
+          />
+          <Row
+            to={<Link to="/transacciones" search={{ unassigned: true }} />}
+            icon={Unlink}
+            title="Un movimiento quedó sin asignar"
+            line="Asígnalo, o enlaza su tarjeta para los siguientes."
+          />
+          <Row
+            to={<Link to="/guias/cuentas-y-movimientos" />}
+            icon={Scale}
+            title="Un saldo no cuadra con mi banco"
+            line="De dónde sale cada saldo y cómo corregirlo."
+          />
+        </TopicCard>
 
-        <div className="grid gap-4 has-data-open:items-start sm:grid-cols-2">
-          <TopicCard
-            id="setup"
-            className="sm:col-span-2"
-            icon={ListChecks}
-            glow="accent"
-            title="Primeros pasos"
-            blurb="Lo que falta para que Finflow trabaje solo."
-            badge={setup ? <SetupBadge setup={setup} /> : undefined}
-            progress={setup?.progress}
-            open={open === "setup"}
-            onToggle={() => toggle("setup")}
-            story="movimiento"
-          >
-            {setup ? (
-              <Checklist tasks={setup.tasks} doneCount={setup.connectStep} />
-            ) : null}
-            <Row
-              to={<Link to="/conectar" />}
-              icon={Mail}
-              title="No me llegan los movimientos"
-              line="El estado de tu conexión dice qué llegó y qué se descartó."
-            />
-          </TopicCard>
-
-          <TopicCard
-            id="accounts"
-            icon={Wallet}
-            glow="cyan"
-            title="Cuentas y movimientos"
-            blurb="Registrar a mano, enlazar tarjetas y qué hacer cuando un saldo no cuadra."
-            open={open === "accounts"}
-            onToggle={() => toggle("accounts")}
-            story="traslado"
-            footer={
-              <FootLink to={<Link to="/guias/cuentas-y-movimientos" />}>
-                <BookOpen className="size-3.5" aria-hidden />
-                Leer la guía
-              </FootLink>
-            }
-          >
-            <Row
-              to={<Link to="/transacciones/nueva" />}
-              icon={Banknote}
-              title="Registrar un gasto en efectivo"
-              line="O cualquier movimiento que tu banco no avise."
-            />
-            <Row
-              to={<Link to="/cuentas" />}
-              icon={Link2}
-              title="Enlazar una tarjeta a su cuenta"
-              line="Para que sus movimientos caigan solos ahí."
-            />
-            <Row
-              to={<Link to="/transacciones" />}
-              icon={Download}
-              title="Exportar tus movimientos"
-              line="A CSV o Excel, con «Exportar» en Transacciones."
-            />
-            <Row
-              to={<Link to="/transacciones" search={{ unassigned: true }} />}
-              icon={Unlink}
-              title="Un movimiento quedó sin asignar"
-              line="Asígnalo, o enlaza su tarjeta para los siguientes."
-            />
-            <Row
-              to={<Link to="/guias/cuentas-y-movimientos" />}
-              icon={Scale}
-              title="Un saldo no cuadra con mi banco"
-              line="De dónde sale cada saldo y cómo corregirlo."
-            />
-          </TopicCard>
-
-          <TopicCard
-            id="spending"
+        <TopicCard
+          id="spending"
+          icon={Receipt}
+          glow="violet"
+          title="Facturas y presupuestos"
+          blurb="Lo que se cobra solo, cuánto quieres gastar y en qué categoría cae cada cosa."
+          open={open === "spending"}
+          onToggle={() => toggle("spending")}
+          story="factura"
+        >
+          <Row
+            to={<Link to="/facturas" />}
             icon={Receipt}
-            glow="violet"
-            title="Facturas y presupuestos"
-            blurb="Lo que se cobra solo, cuánto quieres gastar y en qué categoría cae cada cosa."
-            open={open === "spending"}
-            onToggle={() => toggle("spending")}
-            story="factura"
-          >
-            <Row
-              to={<Link to="/facturas" />}
-              icon={Receipt}
-              title="Declarar algo que se cobra solo"
-              line="El arriendo, el gimnasio, el streaming."
-            />
-            <Row
-              to={<Link to="/presupuestos" />}
-              icon={Target}
-              title="Ponerle tope a lo que gastas"
-              line="Todo el mes, o una categoría."
-            />
-            <Row
-              to={<Link to="/comercios" search={{ review: true }} />}
-              icon={Tag}
-              title="Corregir la categoría de un comercio"
-              line="Empieza por los que Finflow dedujo solo."
-            />
-          </TopicCard>
+            title="Declarar algo que se cobra solo"
+            line="El arriendo, el gimnasio, el streaming."
+          />
+          <Row
+            to={<Link to="/presupuestos" />}
+            icon={Target}
+            title="Ponerle tope a lo que gastas"
+            line="Todo el mes, o una categoría."
+          />
+          <Row
+            to={<Link to="/comercios" search={{ review: true }} />}
+            icon={Tag}
+            title="Corregir la categoría de un comercio"
+            line="Empieza por los que Finflow dedujo solo."
+          />
+        </TopicCard>
 
-          <TopicCard
-            id="credit"
+        <TopicCard
+          id="credit"
+          icon={Percent}
+          glow="cyan"
+          title="Créditos e inversiones"
+          blurb="Por qué pagar 2 millones no baja la deuda 2 millones, y qué datos lo calculan bien."
+          open={open === "credit"}
+          onToggle={() => toggle("credit")}
+          story="cuota"
+          footer={
+            <FootLink to={<Link to="/guias/prestamos-e-inversiones" />}>
+              <BookOpen className="size-3.5" aria-hidden />
+              Leer la guía
+            </FootLink>
+          }
+        >
+          <Row
+            to={<Link to="/cuentas" />}
+            icon={Landmark}
+            title="Registrar las condiciones de un crédito"
+            line="La tasa, el día de corte y los seguros, desde su cuenta."
+          />
+          <Row
+            to={<Link to="/guias/prestamos-e-inversiones" />}
             icon={Percent}
-            glow="cyan"
-            title="Créditos e inversiones"
-            blurb="Por qué pagar 2 millones no baja la deuda 2 millones, y qué datos lo calculan bien."
-            open={open === "credit"}
-            onToggle={() => toggle("credit")}
-            story="cuota"
-            footer={
-              <FootLink to={<Link to="/guias/prestamos-e-inversiones" />}>
-                <BookOpen className="size-3.5" aria-hidden />
-                Leer la guía
-              </FootLink>
-            }
-          >
-            <Row
-              to={<Link to="/cuentas" />}
-              icon={Landmark}
-              title="Registrar las condiciones de un crédito"
-              line="La tasa, el día de corte y los seguros, desde su cuenta."
-            />
-            <Row
-              to={<Link to="/guias/prestamos-e-inversiones" />}
-              icon={Percent}
-              title="Mi crédito baja menos de lo que pago"
-              line="Por qué, y qué datos lo calculan bien."
-            />
-          </TopicCard>
+            title="Mi crédito baja menos de lo que pago"
+            line="Por qué, y qué datos lo calculan bien."
+          />
+        </TopicCard>
 
-          <TopicCard
-            id="alerts"
+        <TopicCard
+          id="alerts"
+          icon={Bell}
+          glow="violet"
+          title="Avisos en tu teléfono"
+          blurb="Conectar Telegram con un toque, qué te va a llegar y qué nunca."
+          open={open === "alerts"}
+          onToggle={() => toggle("alerts")}
+          footer={
+            <FootLink to={<Link to="/guias/avisos" />}>
+              <BookOpen className="size-3.5" aria-hidden />
+              Leer la guía
+            </FootLink>
+          }
+        >
+          <Row
+            to={<Link to="/perfil" />}
+            icon={Send}
+            title="Conectar o ajustar Telegram"
+            line="Desde Perfil, con un toque."
+          />
+          <Row
+            to={<Link to="/guias/avisos" />}
             icon={Bell}
-            glow="violet"
-            title="Avisos en tu teléfono"
-            blurb="Conectar Telegram con un toque, qué te va a llegar y qué nunca."
-            open={open === "alerts"}
-            onToggle={() => toggle("alerts")}
-            footer={
-              <FootLink to={<Link to="/guias/avisos" />}>
-                <BookOpen className="size-3.5" aria-hidden />
-                Leer la guía
-              </FootLink>
-            }
-          >
-            <Row
-              to={<Link to="/perfil" />}
-              icon={Send}
-              title="Conectar o ajustar Telegram"
-              line="Desde Perfil, con un toque."
-            />
-            <Row
-              to={<Link to="/guias/avisos" />}
-              icon={Bell}
-              title="No me llegan avisos al teléfono"
-              line="Qué revisar, y cómo bajarle el volumen sin apagarlo."
-            />
-          </TopicCard>
-        </div>
-
-        <p className="flex items-start gap-2.5 text-faint text-xs">
-          <BookOpen className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          Todo lo que declares se puede corregir después.
-        </p>
+            title="No me llegan avisos al teléfono"
+            line="Qué revisar, y cómo bajarle el volumen sin apagarlo."
+          />
+        </TopicCard>
       </div>
-    </AppShell>
+
+      <p className="flex items-start gap-2.5 text-faint text-xs">
+        <BookOpen className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        Todo lo que declares se puede corregir después.
+      </p>
+    </div>
   );
 }
 

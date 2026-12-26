@@ -19,7 +19,12 @@
  * - the page scrolling sideways;
  * - not exactly one `h1`;
  * - being sent somewhere else — a redirect to /login is a screen that
- *   stopped working, not a screen.
+ *   stopped working, not a screen;
+ * - anything open that nobody opened: a help waits to be asked for.
+ *
+ * Signed in, it also walks the sections by tapping them, on a page where the
+ * panel is marked: it has to be that same panel at every stop, with exactly one
+ * entry lit. A panel drawn again looks the same and cannot travel.
  *
  * And, signed in, that what cannot be drawn is drawn as the app's own error
  * screen — never the router's bare «Something went wrong!»: an address that
@@ -42,6 +47,17 @@ const ROUTES_DIR = fileURLToPath(new URL("../src/routes", import.meta.url));
 const SIGNED_OUT = new Set(["/login", "/recuperar", "/restablecer"]);
 /** The 404s the app asks for on purpose, by API path. */
 const EXPECTED_404 = new Set(["/financial/plan", "/financial/allowance"]);
+/** The panel's sections, ending where they start: the way back counts too. */
+const SECTIONS = [
+  "Transacciones",
+  "Cuentas",
+  "Facturas",
+  "Presupuestos",
+  "Reportes",
+  "Comercios",
+  "Guías",
+  "Resumen",
+];
 const VIEWPORTS = [
   ["teléfono", { width: 390, height: 844 }],
   ["escritorio", { width: 1280, height: 800 }],
@@ -60,16 +76,17 @@ function routeFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return routeFiles(path);
-    return name.endsWith(".tsx") && !name.startsWith("__") ? [path] : [];
+    // `__root` and `_app` frame the screens; neither is one.
+    return name.endsWith(".tsx") && !name.startsWith("_") ? [path] : [];
   });
 }
 
-/** `cuentas/$accountId.financiacion.tsx` → `/cuentas/$accountId/financiacion`. */
+/** `_app/cuentas/$accountId.financiacion.tsx` → `/cuentas/$accountId/financiacion`. */
 function toPattern(file) {
   const parts = relative(ROUTES_DIR, file)
     .replace(/\.tsx$/, "")
     .split(/[/.]/)
-    .filter((part) => part !== "index");
+    .filter((part) => part !== "index" && !part.startsWith("_"));
 
   return `/${parts.join("/")}`;
 }
@@ -153,6 +170,12 @@ async function errorScreens(page, label) {
   const cases = [
     ["una dirección que no existe", "/esto-no-existe", ERROR_TITLES.missing, null],
     [
+      "una que no existe dentro de una sección",
+      "/facturas/x",
+      ERROR_TITLES.missing,
+      null,
+    ],
+    [
       "un movimiento que ya no existe",
       `/transacciones/${crypto.randomUUID()}`,
       ERROR_TITLES.missing,
@@ -178,7 +201,10 @@ async function errorScreens(page, label) {
         headings: document.querySelectorAll("h1").length,
         generic: document.body.innerText.includes("Something went wrong"),
       }));
-      const wayOut = await page.getByRole("link", { name: "Ir al resumen" }).count();
+      // Exact: the panel is still there, and its mark leads home as well.
+      const wayOut = await page
+        .getByRole("link", { name: "Ir al resumen", exact: true })
+        .count();
       const wrong = [
         seen.generic ? "salió «Something went wrong»" : null,
         seen.overflow ? "se va de lado" : null,
@@ -196,6 +222,69 @@ async function errorScreens(page, label) {
     } finally {
       if (blocked) await page.unroute(blocked);
     }
+  }
+
+  return lines;
+}
+
+/**
+ * Walk every section from the navigation itself and back to the first.
+ *
+ * On a phone, the ones the bar cannot fit are reached through «Más».
+ */
+async function frame(page, label) {
+  const lines = [];
+  const say = (what, wrong) =>
+    lines.push(
+      wrong
+        ? ` FALLA ${label.padEnd(10)} panel: ${what}: ${wrong}`
+        : `  ok   ${label.padEnd(10)} panel: ${what}`,
+    );
+  const nav = page.getByRole("navigation", { name: "Secciones" });
+  const shown = nav.filter({ visible: true });
+
+  try {
+    await page.goto(`${WEB}/`, { waitUntil: "networkidle" });
+    await shown.evaluate((element) => {
+      element.dataset.first = "yes";
+    });
+
+    for (const name of SECTIONS) {
+      const link = shown.getByRole("link", { name, exact: true });
+      if ((await link.count()) === 0) {
+        await shown.getByRole("button", { name: /^Más/ }).click();
+        await page
+          .getByRole("dialog", { name: "Más secciones" })
+          .getByRole("link", { name, exact: true })
+          .click();
+      } else {
+        await link.click();
+      }
+      await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+      await page
+        .getByRole("dialog")
+        .waitFor({ state: "detached", timeout: 2_000 })
+        .catch(() => {});
+
+      const lit = await shown.evaluate((element) => ({
+        same: element.dataset.first === "yes",
+        current: [...element.querySelectorAll("[aria-current]")].map((each) =>
+          each.textContent.trim(),
+        ),
+      }));
+      const expected = (await link.count()) === 0 ? "Más" : name;
+      say(
+        name,
+        [
+          lit.same ? null : "se montó de nuevo",
+          lit.current.join() === expected ? null : `marca «${lit.current.join()}»`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    }
+  } catch (error) {
+    say("recorrerlo", error.message);
   }
 
   return lines;
@@ -270,12 +359,14 @@ async function main() {
             overflow: document.documentElement.scrollWidth > window.innerWidth,
             headings: document.querySelectorAll("h1").length,
             path: window.location.pathname,
+            opened: document.querySelector('[role="dialog"] h2')?.textContent ?? null,
           }));
 
           const wrong = [
             ...problems,
             seen.overflow ? "se va de lado" : null,
             seen.headings === 1 ? null : `${seen.headings} h1`,
+            seen.opened === null ? null : `se abrió solo «${seen.opened}»`,
             seen.path === screen.path ? null : `terminó en ${seen.path}`,
           ].filter(Boolean);
 
@@ -290,7 +381,10 @@ async function main() {
         }
 
         if (signedIn) {
-          for (const line of await errorScreens(page, label)) {
+          for (const line of [
+            ...(await frame(page, label)),
+            ...(await errorScreens(page, label)),
+          ]) {
             if (line.startsWith(" FALLA")) failures += 1;
             steps.push(line);
           }

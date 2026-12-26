@@ -1,5 +1,7 @@
 /**
- * The frame every signed-in screen sits in.
+ * The frame every signed-in screen sits in. `routes/_app.tsx` draws it once and
+ * swaps the screens inside it, which is what lets one mark travel from section
+ * to section instead of being redrawn in each.
  *
  * One route tree, two presentations of the same navigation: a rail on the
  * left from `lg` up, a bar along the bottom below it. They are not two
@@ -15,11 +17,10 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, ChevronRight, LogOut, Menu, Plug, Plus, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { useState } from "react";
-import { profileQuery } from "@/api/queries";
+import { Link } from "@tanstack/react-router";
+import { BookOpen, ChevronRight, LogOut, Menu, Plug, Plus } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { type Profile, profileQuery } from "@/api/queries";
 import { useAuth } from "@/auth/AuthContext";
 import { AlertsBell } from "@/components/AlertsCenter";
 import { BetaMark } from "@/components/BetaMark";
@@ -28,12 +29,21 @@ import { ModelPauseBanner } from "@/components/ModelPauseBanner";
 import { NeonBackdrop } from "@/components/NeonBackdrop";
 import { OnboardingNudge } from "@/components/OnboardingNudge";
 import { ReadyDialog } from "@/components/ReadyDialog";
+import { Screen } from "@/components/Screen";
+import { Sheet } from "@/components/ui/Sheet";
 import { WelcomeDialog } from "@/components/WelcomeDialog";
 import { cn } from "@/lib/cn";
-import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
-import { useScrollLock } from "@/lib/useScrollLock";
 import type { Destination } from "@/navigation/destinations";
-import { BAR, DESTINATIONS, inSheet, OVERFLOW } from "@/navigation/destinations";
+import {
+  BAR,
+  BAR_SIZE,
+  barCell,
+  DESTINATIONS,
+  OVERFLOW,
+  railRow,
+} from "@/navigation/destinations";
+import { useAddress } from "@/navigation/useAddress";
+import { useOpenHere } from "@/navigation/useOpenHere";
 import { useOnboarding } from "@/onboarding/useOnboarding";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -41,19 +51,40 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh lg:flex">
       <NeonBackdrop variant="ambient" />
       <Rail />
-      <div className="min-w-0 flex-1">
-        <main className="rise mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
+      {/* Clipped: a screen that comes in sideways must not widen the page. */}
+      <div className="min-w-0 flex-1 overflow-x-clip">
+        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
           <ModelPauseBanner />
           <OnboardingNudge />
-          {children}
+          <div className="relative">
+            <AlertsBell placement="title" />
+            <Screen>{children}</Screen>
+          </div>
         </main>
       </div>
       <Bar />
-      <AlertsBell placement="floating" />
       <WelcomeDialog />
       <ReadyDialog />
     </div>
   );
+}
+
+/** One row of the rail or of the sheet: the same height, so one mark fits all. */
+const ROW =
+  "press press-wide relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm hover:text-text";
+const ROW_ON = "font-medium text-text";
+const ROW_OFF = "text-muted";
+
+/** What says «this one», wherever it is drawn. */
+const MARK = "border border-accent/25 from-accent/20 via-violet/12";
+
+/** Whether the guide's entry is still the setup, which decides what it is called. */
+function useConnecting(): { done: number; total: number } | null {
+  const { state } = useOnboarding();
+
+  return state && !state.complete
+    ? { done: state.doneCount, total: state.total }
+    : null;
 }
 
 /**
@@ -65,30 +96,30 @@ export function AppShell({ children }: { children: ReactNode }) {
  * connection walkthrough among them, one click further in. Two entries would
  * be one asking for something nobody has left to do.
  */
-function ConnectLink({ onNavigate }: { onNavigate?: () => void }) {
-  const { state } = useOnboarding();
-  const pending = state !== null && !state.complete;
-  const label = pending ? "Conectar" : "Guías";
-  const Icon = pending ? Plug : BookOpen;
-  const to = pending ? "/conectar" : "/guias";
+function ConnectLink({
+  className,
+  active,
+  onNavigate,
+}: {
+  className: string;
+  active: boolean;
+  onNavigate?: () => void;
+}) {
+  const connecting = useConnecting();
+  const Icon = connecting ? Plug : BookOpen;
 
   return (
     <Link
-      to={to}
+      to={connecting ? "/conectar" : "/guias"}
       onClick={onNavigate}
-      className="relative flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm transition-all duration-200 hover:bg-surface-raised hover:text-text"
-      inactiveProps={{ className: "text-muted" }}
-      activeProps={{
-        className:
-          "border-accent/25 bg-gradient-to-r from-accent/18 via-violet/12 to-transparent font-medium text-text",
-        "aria-current": "page",
-      }}
+      aria-current={active ? "page" : undefined}
+      className={className}
     >
       <Icon className="size-4 shrink-0" />
-      {label}
-      {pending ? (
-        <span className="ml-auto flex items-center gap-2 text-[0.5625rem] text-accent uppercase tracking-wider">
-          {state.doneCount}/{state.total}
+      {connecting ? "Conectar" : "Guías"}
+      {connecting ? (
+        <span className="tabular ml-auto flex items-center gap-2 text-accent text-xs">
+          {connecting.done}/{connecting.total}
           <Dot className="static" />
         </span>
       ) : null}
@@ -113,7 +144,7 @@ function Wordmark({ className }: { className?: string }) {
       to="/"
       aria-label="Finflow, ir al resumen"
       className={cn(
-        "flex items-center gap-2 rounded-xl transition-opacity hover:opacity-85",
+        "press flex min-h-11 items-center gap-2 rounded-xl hover:opacity-85",
         className,
       )}
     >
@@ -124,32 +155,44 @@ function Wordmark({ className }: { className?: string }) {
 }
 
 function Rail() {
+  const row = railRow(useAddress(), useConnecting() !== null);
+
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-8 border-line border-r bg-surface px-4 py-6 lg:flex">
-      <div className="flex items-center justify-between gap-2 pr-1">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-line border-r bg-surface px-4 py-6 lg:flex">
+      <div className="flex items-center justify-between gap-2">
         <Wordmark className="px-2" />
         <AlertsBell placement="rail" />
       </div>
 
-      <nav aria-label="Secciones" className="flex flex-col gap-1">
-        {DESTINATIONS.map(({ label, icon: Icon, to }) => (
+      <nav aria-label="Secciones" className="relative flex flex-col gap-1">
+        {/* One mark for the whole list, moved to the row that is current. It
+            follows the address and not the screen, so it answers the tap even
+            while the screen is still on its way. */}
+        <span
+          aria-hidden
+          data-nav-mark
+          data-on={row !== -1}
+          style={{ "--row": Math.max(row, 0) } as CSSProperties}
+          className={cn(
+            MARK,
+            "nav-mark absolute inset-x-0 top-0 h-11 translate-y-[calc(var(--row)*3rem)] rounded-xl bg-gradient-to-r to-transparent",
+          )}
+        />
+        {DESTINATIONS.map(({ label, icon: Icon, to }, index) => (
           <Link
             key={label}
             to={to}
             activeOptions={{ exact: to === "/" }}
-            className="flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm transition-all duration-200 hover:bg-surface-raised hover:text-text"
-            inactiveProps={{ className: "text-muted" }}
-            activeProps={{
-              className:
-                "border-accent/25 bg-gradient-to-r from-accent/18 via-violet/12 to-transparent font-medium text-text",
-              "aria-current": "page",
-            }}
+            className={cn(ROW, index === row ? ROW_ON : ROW_OFF)}
           >
             <Icon className="size-4 shrink-0" />
             {label}
           </Link>
         ))}
-        <ConnectLink />
+        <ConnectLink
+          active={row === DESTINATIONS.length}
+          className={cn(ROW, row === DESTINATIONS.length ? ROW_ON : ROW_OFF)}
+        />
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 border-line border-t pt-4">
@@ -176,15 +219,10 @@ function AccountLink() {
   return (
     <Link
       to="/perfil"
-      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-left transition-all duration-200 hover:bg-surface-raised"
+      className="press press-wide flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-left hover:bg-surface-raised"
       activeProps={{ className: "border-accent/25 bg-surface-raised" }}
     >
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent/15 font-semibold text-accent text-sm ring-1 ring-accent/25"
-      >
-        {profile ? initialOf(profile.name, profile.email) : "·"}
-      </span>
+      <Initial profile={profile} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-sm">
           {profile?.name ?? "Tu cuenta"}
@@ -207,7 +245,7 @@ function SignOutButton() {
       type="button"
       onClick={logout}
       title="Cerrar sesión"
-      className="grid size-9 shrink-0 place-items-center rounded-xl text-faint transition-colors hover:bg-surface-raised hover:text-text"
+      className="press grid size-11 shrink-0 place-items-center rounded-xl text-faint hover:bg-surface-raised hover:text-text"
     >
       <LogOut className="size-4" />
       <span className="sr-only">Cerrar sesión</span>
@@ -215,42 +253,72 @@ function SignOutButton() {
   );
 }
 
-function initialOf(name: string | null | undefined, email: string): string {
-  const source = name?.trim() || email;
-  return source.slice(0, 1).toUpperCase();
+/** The account's own mark, until it has a picture: the first letter of its name. */
+function Initial({ profile }: { profile: Profile | undefined }) {
+  const source = profile ? profile.name?.trim() || profile.email : "·";
+
+  return (
+    <span
+      aria-hidden
+      className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent/15 font-semibold text-accent text-sm ring-1 ring-accent/25"
+    >
+      {source.slice(0, 1).toUpperCase()}
+    </span>
+  );
 }
 
 function Bar() {
-  const [open, setOpen] = useState(false);
+  const more = useOpenHere();
+  const cell = barCell(useAddress());
 
   return (
     <>
       <nav
         aria-label="Secciones"
-        className="fixed inset-x-0 bottom-0 z-20 flex items-stretch border-line border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-[1fr_1fr_4rem_1fr_1fr] border-line border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {BAR.slice(0, 2).map((item) => (
-          <BarItem key={item.label} item={item} />
+        {/* The rail's mark in the shape the bar has room for: a pill behind the
+            icon. The span is one cell wide, so moving by its own width is
+            moving by cells, plus the gap «+» sits in. */}
+        <span
+          aria-hidden
+          data-nav-mark
+          data-on={cell !== -1}
+          style={
+            {
+              "--cell": Math.max(cell, 0),
+              "--gap": cell >= 2 ? "4rem" : "0rem",
+            } as CSSProperties
+          }
+          className="nav-mark pointer-events-none absolute top-1.5 left-0 grid w-[calc((100%-4rem)/4)] translate-x-[calc(var(--cell)*100%+var(--gap))] place-items-center"
+        >
+          <span
+            className={cn(MARK, "h-7 w-12 rounded-lg bg-gradient-to-b to-violet/12")}
+          />
+        </span>
+
+        {BAR.slice(0, 2).map((item, index) => (
+          <BarItem key={item.label} item={item} active={index === cell} />
         ))}
 
         {/* The action the design anchors the bar on. */}
-        <div className="relative w-16 shrink-0">
+        <div className="relative">
           <Link
             to="/transacciones/nueva"
-            className="-translate-x-1/2 -top-5 absolute left-1/2 grid size-14 place-items-center rounded-full border-4 border-ink bg-accent-solid text-accent-ink"
+            className="press -translate-x-1/2 -top-5 absolute left-1/2 grid size-14 place-items-center rounded-full border-4 border-ink bg-accent-solid text-accent-ink"
           >
             <Plus className="size-6" />
             <span className="sr-only">Registrar un movimiento</span>
           </Link>
         </div>
 
-        {BAR.slice(2).map((item) => (
-          <BarItem key={item.label} item={item} />
+        {BAR.slice(2).map((item, index) => (
+          <BarItem key={item.label} item={item} active={index + 2 === cell} />
         ))}
-        <MoreButton open={open} onOpen={() => setOpen(true)} />
+        <MoreButton open={more.open} active={cell === BAR_SIZE} onOpen={more.show} />
       </nav>
 
-      {open ? <MoreSheet onClose={() => setOpen(false)} /> : null}
+      <MoreSheet open={more.open} onClose={more.close} onNavigate={more.leave} />
     </>
   );
 }
@@ -258,69 +326,26 @@ function Bar() {
 /**
  * The one shape every bar entry takes, link or button.
  *
- * The label steps down a size below 360px because that is where
- * "Transacciones" stops fitting in its fifth of the bar — measured, not
- * guessed. Above it, nothing changes.
+ * The label steps down below 380px, and again below 360px, because that is
+ * where "Transacciones" stops fitting in its cell — measured, not guessed.
  */
 const BAR_ITEM =
-  "flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[0.5625rem] transition-colors min-[360px]:px-0.5 min-[360px]:text-[0.625rem]";
+  "press relative flex min-w-0 flex-col items-center gap-1.5 pt-2.5 pb-2 text-[0.5625rem] min-[360px]:text-[0.625rem] min-[380px]:text-[0.6875rem]";
 
-/** Lit and unlit, as a pair — see `BarItem` for why they are not one class. */
 const BAR_ON = "font-medium text-accent";
 const BAR_OFF = "text-muted";
 
-/**
- * The tint that says "this one".
- *
- * The rail marks the entry you are on by filling its whole row; the bar has
- * no row to fill, so the same border and gradient go behind the icon as a
- * pill. Same vocabulary, the shape the bar has room for. The transparent
- * border is carried when unlit as well, so nothing shifts by a pixel on the
- * way in or out.
- */
-function BarPill({ active, children }: { active: boolean; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "grid place-items-center rounded-lg border border-transparent px-3 py-0.5 transition-colors",
-        active && "border-accent/25 bg-gradient-to-b from-accent/20 to-violet/12",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-/**
- * One bar entry, lit when it is the screen you are on.
- *
- * The lit and unlit colours are `activeProps`/`inactiveProps` rather than a
- * base class with an override, because the router **concatenates**
- * `activeProps.className` onto `className` instead of merging it: written the
- * other way, `text-muted` and `text-accent` both land on the element and the
- * winner is whichever Tailwind happened to emit last. That is not a style
- * question, it is why the bar marked nothing at all until now — the rail got
- * away with the same mistake only because its border and fill said it too.
- */
-function BarItem({ item }: { item: Destination }) {
+function BarItem({ item, active }: { item: Destination; active: boolean }) {
   const { label, icon: Icon, to } = item;
 
   return (
     <Link
       to={to}
       activeOptions={{ exact: to === "/" }}
-      className={BAR_ITEM}
-      activeProps={{ className: BAR_ON, "aria-current": "page" }}
-      inactiveProps={{ className: BAR_OFF }}
+      className={cn(BAR_ITEM, active ? BAR_ON : BAR_OFF)}
     >
-      {({ isActive }) => (
-        <>
-          <BarPill active={isActive}>
-            <Icon className="size-5 shrink-0" />
-          </BarPill>
-          <span className="max-w-full truncate">{label}</span>
-        </>
-      )}
+      <Icon className="size-5 shrink-0" />
+      <span className="max-w-full truncate">{label}</span>
     </Link>
   );
 }
@@ -332,29 +357,30 @@ function BarItem({ item }: { item: Destination }) {
  * mark exists so nobody loses the thread of connecting their bank, and a mark
  * hidden behind a sheet marks nothing.
  */
-function MoreButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
-  const { state } = useOnboarding();
-  const pending = state !== null && !state.complete;
-  // Lit on behalf of whatever is behind it. Four of the app's seven sections
-  // are in there, so a bar that only marks its own three tells somebody on
-  // Reportes that they are nowhere. `aria-current="true"`, not `"page"`: this
-  // is the current *item*, and the page is one tap further in.
-  const here = useRouterState({ select: (s) => inSheet(s.location.pathname) });
-
+function MoreButton({
+  open,
+  active,
+  onOpen,
+}: {
+  open: boolean;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const connecting = useConnecting();
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-expanded={open}
       aria-haspopup="dialog"
-      aria-current={here ? "true" : undefined}
-      className={cn(BAR_ITEM, "relative", here ? BAR_ON : BAR_OFF)}
+      // Lit on behalf of whatever is behind it, or somebody on Reportes is
+      // told they are nowhere. Not `"page"`: that is one tap further in.
+      aria-current={active ? "true" : undefined}
+      className={cn(BAR_ITEM, active ? BAR_ON : BAR_OFF)}
     >
-      <BarPill active={here}>
-        <Menu className="size-5 shrink-0" />
-      </BarPill>
+      <Menu className="size-5 shrink-0" />
       <span className="max-w-full truncate">Más</span>
-      {pending ? <Dot className="top-1.5 right-1/2 mr-2" /> : null}
+      {connecting ? <Dot className="top-1.5 right-1/2 -mr-4" /> : null}
     </button>
   );
 }
@@ -365,66 +391,37 @@ function MoreButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
  *
  * A sheet rather than a second row of icons — a row that grows with each
  * release is how a phone ends up with eight five-pixel labels — and it closes
- * on the backdrop, on Escape and on going anywhere, because a navigation menu
- * that stays open over the screen it just opened is a bug people report as
- * "the app froze".
+ * on going anywhere, because a menu that stays open over the screen it just
+ * opened reads as the app having frozen.
  */
-function MoreSheet({ onClose }: { onClose: () => void }) {
+function MoreSheet({
+  open,
+  onClose,
+  onNavigate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onNavigate: () => void;
+}) {
   const { data: profile } = useQuery(profileQuery);
   const { logout } = useAuth();
-
-  useScrollLock();
-  useDismissOnEscape(onClose);
+  const row = railRow(useAddress(), useConnecting() !== null);
+  const entry = (active: boolean) =>
+    cn(
+      ROW,
+      "min-h-12 hover:bg-surface-raised",
+      active ? cn(ROW_ON, "bg-surface-raised") : ROW_OFF,
+    );
 
   return (
-    <div
-      role="dialog"
-      aria-modal
-      aria-label="Más secciones"
-      className="fixed inset-0 z-30 flex flex-col justify-end bg-ink/70 backdrop-blur-sm lg:hidden"
-    >
-      {/* The backdrop closes it. A button rather than a click handler on the
-          overlay so it is reachable without a pointer. */}
-      <button
-        type="button"
-        aria-label="Cerrar"
-        onClick={onClose}
-        className="flex-1 cursor-default"
-      />
-
-      {/* `max-h`/`overflow-y` for the phone held sideways, where the whole
-          sheet is taller than the screen it opens on. `overscroll-contain`
-          so reaching the end of it stops there instead of handing the swipe
-          on to the page behind. */}
-      <div className="rise relative flex max-h-[85dvh] flex-col gap-1 overflow-y-auto overscroll-contain rounded-t-card border-line border-t bg-surface px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
-        {/* The sheet covers the bar it opened from, so the way back has to be
-            on the sheet itself — the backdrop and Escape are not affordances
-            anybody can see. */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-2.5 right-2.5 grid size-9 place-items-center rounded-xl text-faint transition-colors hover:bg-surface-raised hover:text-text"
-        >
-          <X className="size-4" />
-          <span className="sr-only">Cerrar</span>
-        </button>
-
-        <span
-          aria-hidden
-          className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-line"
-        />
-
+    <Sheet open={open} onClose={onClose} title="Más secciones">
+      <div className="-mx-3 flex flex-col gap-1">
         <Link
           to="/perfil"
-          onClick={onClose}
-          className="flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-raised"
+          onClick={onNavigate}
+          className="press press-wide flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-3 text-left hover:bg-surface-raised"
         >
-          <span
-            aria-hidden
-            className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent/15 font-semibold text-accent text-sm ring-1 ring-accent/25"
-          >
-            {profile ? initialOf(profile.name, profile.email) : "·"}
-          </span>
+          <Initial profile={profile} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-sm">
               {profile?.name ?? "Tu cuenta"}
@@ -438,35 +435,34 @@ function MoreSheet({ onClose }: { onClose: () => void }) {
 
         <span aria-hidden className="my-1 h-px bg-line" />
 
-        {OVERFLOW.map(({ label, icon: Icon, to }) => (
+        {OVERFLOW.map(({ label, icon: Icon, to }, index) => (
           <Link
             key={label}
             to={to}
-            onClick={onClose}
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors hover:bg-surface-raised hover:text-text"
-            inactiveProps={{ className: "text-muted" }}
-            activeProps={{
-              className: "bg-surface-raised font-medium text-text",
-              "aria-current": "page",
-            }}
+            onClick={onNavigate}
+            className={entry(index + BAR_SIZE === row)}
           >
             <Icon className="size-4 shrink-0" />
             {label}
           </Link>
         ))}
-        <ConnectLink onNavigate={onClose} />
+        <ConnectLink
+          active={row === DESTINATIONS.length}
+          className={entry(row === DESTINATIONS.length)}
+          onNavigate={onNavigate}
+        />
 
         <span aria-hidden className="my-1 h-px bg-line" />
 
         <button
           type="button"
           onClick={logout}
-          className="flex items-center gap-3 rounded-xl px-3 py-3 text-left text-muted text-sm transition-colors hover:bg-surface-raised hover:text-text"
+          className={cn(entry(false), "text-left")}
         >
           <LogOut className="size-4 shrink-0" />
           Cerrar sesión
         </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

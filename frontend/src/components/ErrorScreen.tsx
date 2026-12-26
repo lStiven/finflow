@@ -8,6 +8,8 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Home, RotateCw } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { useFramed } from "@/components/Screen";
+import { cn } from "@/lib/cn";
 import { COPY, type ErrorKind, errorKind } from "@/lib/failures";
 
 /** The router's error screen, for any route that throws while loading. */
@@ -45,11 +47,20 @@ export function ErrorScreen({
   onRetry?: () => void;
 }) {
   const copy = COPY[kind];
+  // Inside the frame the panel is still there: this is the screen's part only,
+  // and the page already has its `main` and its logo.
+  const framed = useFramed();
+  const Tag = framed ? "div" : "main";
 
   return (
-    <main className="grid min-h-dvh place-items-center px-5 py-10">
+    <Tag
+      className={cn(
+        "grid place-items-center px-5 py-10",
+        framed ? "min-h-[70dvh]" : "min-h-dvh",
+      )}
+    >
       <div className="rise flex w-full max-w-md flex-col items-center text-center">
-        <Logo className="mb-8 size-12" label="Finflow" />
+        {framed ? null : <Logo className="mb-8 size-12" label="Finflow" />}
         <Illustration kind={kind} />
         <h1 className="mt-8 font-semibold text-2xl tracking-tight">{copy.title}</h1>
         <p className="mt-3 text-muted text-sm leading-relaxed">{copy.body}</p>
@@ -83,7 +94,7 @@ export function ErrorScreen({
           </Link>
         </div>
       </div>
-    </main>
+    </Tag>
   );
 }
 

@@ -8,8 +8,9 @@
  * What UX-07 changed is what a movement with no account and a movement in the
  * wrong category let somebody do from where they noticed it:
  *
- * 1. **«Cómo funciona» teaches once.** Open on the first visit, closed by
- *    «Entendido», still closed after a reload, back with one tap.
+ * 1. **«Cómo funciona» waits to be asked.** Closed on the first visit too; a
+ *    dot and one ring say it is there, the ring never twice, and opening it
+ *    moves nothing underneath and ends the hint for good.
  * 2. **«Sin asignar» says the remedy.** The list explains it when filtered on
  *    it; the detail offers exactly the accounts the API would accept — open,
  *    same currency — and nothing else.
@@ -228,19 +229,50 @@ async function main() {
     await dismissOnboarding(page);
     await sweep(call);
 
-    // ------------------------------------------------ «Cómo funciona», once
-    await page.goto(`${WEB}/transacciones`, { waitUntil: "networkidle" });
-    const help = page.getByRole("heading", { name: "Cómo funciona" });
-    check("la primera visita abre «Cómo funciona»", await help.isVisible(), true);
+    // ---------------------------------------------- «Cómo funciona», on request
+    // With motion on, which is what the ring needs; the rest runs without.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      window.rings = 0;
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName === "hint-ring") window.rings += 1;
+      });
+    });
+    const rings = () => page.evaluate(() => window.rings);
+    const help = page.getByRole("dialog", { name: "Cómo funciona" });
+    const ask = page.getByRole("button", { name: /^Cómo funciona/ });
+    const unread = page.locator("[data-help-dot]");
+    const titleAt = () =>
+      page
+        .getByRole("heading", { level: 1 })
+        .evaluate((element) => element.getBoundingClientRect().y);
 
-    await page.getByRole("button", { name: "Entendido" }).click();
-    check("«Entendido» lo cierra", await help.isVisible(), false);
+    await page.goto(`${WEB}/transacciones`, { waitUntil: "networkidle" });
+    check("la primera visita no abre «Cómo funciona»", await help.count(), 0);
+    check("un punto dice que está sin leer", await unread.count(), 1);
+    check("con palabras también", await ask.textContent(), "Cómo funciona, sin leer");
+    check("y un anillo lo señala", await settlesOn(rings, 1), 1);
 
     await page.reload({ waitUntil: "networkidle" });
-    check("y no vuelve a abrirse solo", await help.isVisible(), false);
+    await page.waitForTimeout(2_500);
+    check("el anillo no se repite al recargar", await rings(), 0);
 
-    await page.getByRole("button", { name: "Cómo funciona" }).click();
-    check("el botón de la cabecera lo vuelve a abrir", await help.isVisible(), true);
+    const restingAt = await titleAt();
+    await ask.click();
+    await help.waitFor();
+    check("el botón la abre", await help.getByRole("listitem").count(), 3);
+    check("sin mover el contenido", await titleAt(), restingAt);
+
+    await page.keyboard.press("Escape");
+    await help.waitFor({ state: "detached" });
+    check(
+      "al cerrarla, el foco vuelve al botón",
+      await ask.evaluate((element) => element === document.activeElement),
+      true,
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    check("y leída una vez, el punto no vuelve", await unread.count(), 0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
 
     // ---------------------------------------------- a movement with no account
     const created = await call("/financial/transactions", {

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -8,7 +8,6 @@ import {
   recentMailQuery,
   setupQuery,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { cn } from "@/lib/cn";
 import { nowInSeconds } from "@/lib/dates";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -36,10 +35,7 @@ import { type Onboarding, useOnboarding } from "@/onboarding/useOnboarding";
  */
 type ConnectSearch = { paso?: number };
 
-export const Route = createFileRoute("/conectar")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/conectar")({
   validateSearch: (raw: Record<string, unknown>): ConnectSearch => {
     const paso = Number(raw.paso);
     return Number.isInteger(paso) && stageAt(paso) ? { paso } : {};
@@ -132,7 +128,7 @@ function ConnectScreen() {
   };
 
   return (
-    <AppShell>
+    <>
       {view.kind === "intro" ? (
         <ConnectIntro
           onStart={() => {
@@ -160,7 +156,7 @@ function ConnectScreen() {
           record={record}
         />
       )}
-    </AppShell>
+    </>
   );
 }
 
@@ -223,7 +219,7 @@ function Wizard({
 
   return (
     <div ref={top} className="mx-auto w-full max-w-3xl scroll-mt-6">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3 pr-14 lg:pr-0">
         <div>
           <p className="text-faint text-xs uppercase tracking-wider">
             {review

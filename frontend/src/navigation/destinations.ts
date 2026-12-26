@@ -88,5 +88,35 @@ const SHEET_ONLY = ["/perfil", "/conectar", "/guias"] as const;
 export function inSheet(pathname: string): boolean {
   const paths = [...OVERFLOW.map((destination) => destination.to), ...SHEET_ONLY];
 
-  return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return paths.some((path) => within(pathname, path));
+}
+
+/** Whether an address is a section or something inside it. */
+function within(pathname: string, to: string): boolean {
+  // Everything starts with "/", so the summary only answers for itself.
+  if (to === "/") return pathname === "/";
+  return pathname === to || pathname.startsWith(`${to}/`);
+}
+
+/**
+ * The rail's row for an address, or -1 when none of them is where you are.
+ *
+ * The rows are the sections and, after them, the guide's entry. That one says
+ * «Conectar» while the setup is open, so it only claims the guides once it is
+ * called «Guías».
+ */
+export function railRow(pathname: string, connecting: boolean): number {
+  const row = DESTINATIONS.findIndex(({ to }) => within(pathname, to));
+  if (row !== -1) return row;
+
+  const guide = connecting ? ["/conectar"] : ["/guias", "/conectar"];
+  return guide.some((to) => within(pathname, to)) ? DESTINATIONS.length : -1;
+}
+
+/** The bar's cell for an address: its own sections, then «Más», or -1. */
+export function barCell(pathname: string): number {
+  const cell = BAR.findIndex(({ to }) => within(pathname, to));
+  if (cell !== -1) return cell;
+
+  return inSheet(pathname) ? BAR_SIZE : -1;
 }

@@ -398,6 +398,17 @@
   }
 
   /* A row that just came in from the bank: lit, then settled. */
+  @keyframes hint-ring {
+    from {
+      opacity: 0.9;
+      transform: scale(0.8);
+    }
+    to {
+      opacity: 0;
+      transform: scale(2.6);
+    }
+  }
+
   @keyframes arrive {
     from {
       opacity: 1;
@@ -863,6 +874,15 @@
  * is and a keyframe starts over.
  */
 @layer components {
+  .nav-mark[data-on="false"] {
+    opacity: 0;
+  }
+
+  /* Without motion there is no ring at all: standing still it means nothing. */
+  .hint-ring {
+    opacity: 0;
+  }
+
   /* A panel that opens in place: the row's own height, never a measured one. */
   .collapse-panel {
     display: grid;
@@ -1035,6 +1055,17 @@
 
     .chevron-turn {
       transition: transform var(--time-control) var(--ease-settle);
+    }
+
+    .nav-mark {
+      transition:
+        translate var(--time-panel) var(--ease-settle),
+        opacity var(--time-control) linear;
+    }
+
+    /* Once, to say the help is there. The dot beside it is what stays. */
+    .hint-ring {
+      animation: hint-ring 900ms var(--ease-settle) both;
     }
 
     /* Something that was not on the list a moment ago. */

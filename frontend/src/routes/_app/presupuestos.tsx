@@ -29,11 +29,10 @@
  */
 
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Check,
-  Layers,
   Loader2,
   Plus,
   Target,
@@ -73,7 +72,6 @@ import {
   warningMark,
   worstOf,
 } from "@/budgets/progress";
-import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
 import { MonthBar } from "@/components/MonthBar";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
@@ -113,10 +111,7 @@ type BudgetsSearch = { mes?: string };
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export const Route = createFileRoute("/presupuestos")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/presupuestos")({
   validateSearch: (raw: Record<string, unknown>): BudgetsSearch =>
     typeof raw.mes === "string" && MONTH_KEY.test(raw.mes) ? { mes: raw.mes } : {},
   loaderDeps: ({ search }) => search,
@@ -151,77 +146,75 @@ function BudgetsScreen() {
   );
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-7">
-        <PageHeader
-          title="Presupuestos"
-          lead="Un tope para lo que quieras, y cómo vas contra él."
-          help={HELP}
-        />
+    <div className="flex flex-col gap-7">
+      <PageHeader
+        title="Presupuestos"
+        lead="Un tope para lo que quieras, y cómo vas contra él."
+        help={HELP}
+      />
 
-        {/* A budget can govern one month only: without a way to get to December,
+      {/* A budget can govern one month only: without a way to get to December,
             «este diciembre sí gasto más» would be a ceiling nobody sees again. */}
-        <MonthBar
-          month={view.month}
-          onChange={(next) => {
-            setDeclaring(false);
-            void navigate({ search: { mes: next } });
-          }}
+      <MonthBar
+        month={view.month}
+        onChange={(next) => {
+          setDeclaring(false);
+          void navigate({ search: { mes: next } });
+        }}
+      />
+
+      <Overview totals={view.totals} />
+
+      {declaring ? (
+        <BudgetForm month={view.month} onClose={() => setDeclaring(false)} />
+      ) : empty ? (
+        <FirstBudget
+          onDeclared={() => setFirstDoneIn(month)}
+          onChooseCategories={() => setDeclaring(true)}
         />
+      ) : (
+        <Button onClick={() => setDeclaring(true)} full>
+          <Plus className="size-4" />
+          Poner un tope
+        </Button>
+      )}
 
-        <Overview totals={view.totals} />
+      {firstDone && !empty ? (
+        <Notice
+          tone="success"
+          icon={Check}
+          title="Listo, tu primer tope está puesto"
+          className="rise"
+        >
+          La barra se mueve sola con cada gasto. Cuando quieras, agrega otro para una
+          categoría.
+        </Notice>
+      ) : null}
 
-        {declaring ? (
-          <BudgetForm month={view.month} onClose={() => setDeclaring(false)} />
-        ) : empty ? (
-          <FirstBudget
-            onDeclared={() => setFirstDoneIn(month)}
-            onChooseCategories={() => setDeclaring(true)}
-          />
-        ) : (
-          <Button onClick={() => setDeclaring(true)} full>
-            <Plus className="size-4" />
-            Poner un tope
-          </Button>
-        )}
+      {empty ? null : (
+        <section className="flex flex-col gap-3">
+          <SectionTitle count={view.budgets.length}>Tus topes</SectionTitle>
+          <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 lg:grid-cols-3">
+            {view.budgets.map((budget) => (
+              <BudgetCard
+                key={budget.id}
+                budget={budget}
+                labels={labels}
+                month={view.month}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
-        {firstDone && !empty ? (
-          <Notice
-            tone="success"
-            icon={Check}
-            title="Listo, tu primer tope está puesto"
-            className="rise"
-          >
-            La barra se mueve sola con cada gasto. Cuando quieras, agrega otro para una
-            categoría.
-          </Notice>
-        ) : null}
-
-        {empty ? null : (
-          <section className="flex flex-col gap-3">
-            <SectionTitle count={view.budgets.length}>Tus topes</SectionTitle>
-            <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 lg:grid-cols-3">
-              {view.budgets.map((budget) => (
-                <BudgetCard
-                  key={budget.id}
-                  budget={budget}
-                  labels={labels}
-                  month={view.month}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {view.suggestions.length > 0 ? (
-          <Suggestions
-            suggestions={view.suggestions}
-            labels={labels}
-            month={view.month}
-          />
-        ) : null}
-      </div>
-    </AppShell>
+      {view.suggestions.length > 0 ? (
+        <Suggestions
+          suggestions={view.suggestions}
+          labels={labels}
+          month={view.month}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -229,26 +222,9 @@ function BudgetsScreen() {
 const HELP: PageHelp = {
   id: "presupuestos",
   points: [
-    {
-      icon: Wallet,
-      title: "Solo informa",
-      body: "Un tope no mueve saldos ni bloquea compras: te avisa aquí y decides tú.",
-    },
-    {
-      icon: Target,
-      title: "Qué vigila",
-      body: "Sin categorías, cuenta todo lo que gastes en el mes. También puedes elegir una o varias.",
-    },
-    {
-      icon: TriangleAlert,
-      title: "Ámbar y rojo",
-      body: "Ámbar al llegar al punto de aviso que elijas, rojo al pasarte.",
-    },
-    {
-      icon: Layers,
-      title: "Pueden solaparse",
-      body: "Dos topes pueden contar el mismo gasto, así que su suma no tiene que cuadrar con Resumen.",
-    },
+    "Un tope solo avisa: no mueve saldos ni bloquea compras.",
+    "Sin categorías, un tope cuenta todo lo que gastes en el mes.",
+    "Dos topes pueden contar el mismo gasto, así que su suma no tiene que cuadrar con Resumen.",
   ],
 };
 

@@ -18,8 +18,8 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { Check, Plus, Receipt, Sparkles, Zap } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Check, Plus, Receipt } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   accountsQuery,
@@ -36,7 +36,6 @@ import { ListSkeleton } from "@/bills/BillsSkeleton";
 import { MonthView, useDirection } from "@/bills/MonthView";
 import { monthName, unansweredIn } from "@/bills/month";
 import { Suggestions } from "@/bills/Suggestions";
-import { AppShell } from "@/components/AppShell";
 import { MonthBar } from "@/components/MonthBar";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -60,10 +59,7 @@ type BillsSearch = { vista?: "facturas"; mes?: string };
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export const Route = createFileRoute("/facturas")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/facturas")({
   validateSearch: (raw: Record<string, unknown>): BillsSearch => ({
     ...(raw.vista === "facturas" && { vista: "facturas" as const }),
     ...(typeof raw.mes === "string" && MONTH_KEY.test(raw.mes) && { mes: raw.mes }),
@@ -156,7 +152,7 @@ function BillsScreen() {
   const empty = view !== undefined && view.bills.length === 0;
 
   return (
-    <AppShell>
+    <>
       <div className="flex flex-col gap-6">
         <PageHeader
           title="Facturas"
@@ -260,7 +256,7 @@ function BillsScreen() {
           setDeclared(isNew ? bill : null);
         }}
       />
-    </AppShell>
+    </>
   );
 }
 
@@ -268,26 +264,9 @@ const HELP: PageHelp = {
   id: "facturas",
   story: storyOf("factura"),
   points: [
-    {
-      icon: Receipt,
-      title: "Declarar no mueve plata",
-      body: "Una factura avisa lo que viene. Ningún saldo cambia al declararla.",
-    },
-    {
-      icon: Check,
-      title: "Pagada es cuando cuenta",
-      body: "Toca el círculo de un cobro para marcarlo como pagado: se registra el gasto y baja el saldo. Se puede deshacer.",
-    },
-    {
-      icon: Zap,
-      title: "El círculo dice quién la marca",
-      body: "Punteado, tu banco cuando avise. Entero, tú. De color, se cobra sola: espera unos días por si tu banco avisa, y si encuentra el movimiento no agrega nada.",
-    },
-    {
-      icon: Sparkles,
-      title: "Propuestas",
-      body: "Lo que se repite en tu historial aparece en «Mis facturas» para declararlo con un toque. Nada se declara sin ti.",
-    },
+    "Declarar una factura no mueve plata; marcarla pagada sí, y se puede deshacer.",
+    "El círculo dice quién la marca: punteado, tu banco; entero, tú; de color, se cobra sola.",
+    "La que se cobra sola espera unos días por si tu banco avisa, para no contarla dos veces.",
   ],
 };
 

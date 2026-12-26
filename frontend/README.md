@@ -191,7 +191,8 @@ src/
 ├── navigation/   los destinos, y cuáles caben en la barra del teléfono — lo que no
 │                 cabe tiene que caer en la hoja, y una prueba lo exige
 ├── components/   primitivas en ui/, gráficas en charts/, el marco (AppShell) y Money
-└── routes/       por archivos; routeTree.gen.ts lo genera el plugin de Vite
+└── routes/       por archivos; lo que está en _app/ exige sesión y lleva el panel.
+                  routeTree.gen.ts lo genera el plugin de Vite
 ```
 
 Dos archivos cargan con casi todo el riesgo. `lib/money.ts` nunca convierte un

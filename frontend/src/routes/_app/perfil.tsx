@@ -1,5 +1,5 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AtSign,
   Bell,
@@ -36,16 +36,12 @@ import {
 import { useAuth } from "@/auth/AuthContext";
 import { identityErrorMessage } from "@/auth/errors";
 import { LENGTH_MESSAGE, passwordChangeIssue } from "@/auth/password";
-import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/dates";
 
-export const Route = createFileRoute("/perfil")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/perfil")({
   loader: ({ context }) => context.queryClient.ensureQueryData(profileQuery),
   component: ProfileScreen,
 });
@@ -78,8 +74,8 @@ function ProfileScreen() {
   }
 
   return (
-    <AppShell>
-      <header className="mb-8">
+    <>
+      <header className="mb-8 pr-14 lg:pr-0">
         <h1 className="font-semibold text-2xl tracking-tight">Tu cuenta</h1>
         <p className="mt-1.5 text-muted text-sm">
           Cómo te llamamos, con qué correo entras y con qué contraseña.
@@ -198,7 +194,7 @@ function ProfileScreen() {
         <TelegramCard />
         <PasswordCard />
       </div>
-    </AppShell>
+    </>
   );
 }
 

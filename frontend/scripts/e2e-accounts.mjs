@@ -216,8 +216,11 @@ async function main() {
 
     await signIn(page, email, password);
     await page.goto(`${WEB}/cuentas`, { waitUntil: "networkidle" });
-    // «Cómo funciona» opens on a first visit; it is not what this suite reads.
-    await page.getByRole("button", { name: "Entendido" }).click();
+    check(
+      "«Cómo funciona» no se abre sola en la primera visita",
+      await page.getByRole("dialog").count(),
+      0,
+    );
 
     // ------------------------------------------------- the three figures
     const worth = (await call("/financial/accounts")).net_worth[0];
@@ -297,11 +300,10 @@ async function main() {
 
     const linked = await call(`/financial/accounts/${savings.id}`);
     check("la API guardó la cuenta enlazada", linked.instruments.length, 1);
-    check(
-      "y el aviso se fue",
-      await ahorro.getByText("Ninguna alerta cae aquí todavía").count(),
-      0,
-    );
+    // «Enlazada» is the answer to the link; the notice goes with the refetch after it.
+    const notice = ahorro.getByText("Ninguna alerta cae aquí todavía");
+    await notice.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
+    check("y el aviso se fue", await notice.count(), 0);
 
     const unlink = section.getByRole("button", { name: /^Desenlazar/ });
     const box = await unlink.boundingBox();
