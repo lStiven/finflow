@@ -244,6 +244,10 @@ export function AccessForm({
   );
 }
 
+function statusOf(cause: unknown): number | null {
+  return cause instanceof ApiError ? cause.status : null;
+}
+
 /** The second half of signing up: proving the address answers. */
 function CodeStep({
   name,
@@ -256,7 +260,7 @@ function CodeStep({
   password: string;
   onBack: () => void;
 }) {
-  const { confirmVerification, register, requestVerification } = useAuth();
+  const { confirmVerification, login, register, requestVerification } = useAuth();
   const [code, setCode] = useState("");
   const [wrong, setWrong] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
@@ -305,10 +309,23 @@ function CodeStep({
     try {
       await register(email, password, proof, name);
       // `busy` stays: the new session takes this screen away.
-    } catch (cause) {
+    } catch (refused) {
+      let cause = refused;
+      if (ticket !== null && statusOf(refused) === 403) {
+        // Spent by the attempt before this one, whose answer never came. It
+        // may well have made the account, and then no code will ever arrive:
+        // an address that has one is not sent any.
+        try {
+          await login(email, password);
+          return;
+        } catch (denied) {
+          if (statusOf(denied) !== 401) cause = denied;
+        }
+      }
       setFailure(new Error(identityErrorMessage(cause)));
       setBusy(null);
-      if (cause instanceof ApiError && !ticketSurvives(cause.status)) {
+      const status = statusOf(cause);
+      if (status !== null && !ticketSurvives(status)) {
         setTicket(null);
         setCode("");
         setSpent((times) => times + 1);

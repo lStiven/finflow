@@ -157,7 +157,7 @@ async function theDoor(page, forcing) {
   // is sent again without asking for another.
   let confirmed = 0;
   const tickets = [];
-  const answers = [500, 403];
+  const answers = [500, 403, 500, 403];
   await page.route(`${API}/identity/verification/confirm`, (route) => {
     confirmed += 1;
     return route.fulfill(json(200, { verification_token: "prueba", expires_at: 1 }));
@@ -166,6 +166,8 @@ async function theDoor(page, forcing) {
     tickets.push(route.request().postDataJSON().verification_token);
     return route.fulfill(json(answers[tickets.length - 1] ?? 500, {}));
   });
+  // Whoever typed this has no account yet, so signing in is refused too.
+  await page.route(`${API}/identity/login`, (route) => route.fulfill(json(401, {})));
   forcing.on = true;
   await code.fill("123456");
   await submit.click();
@@ -190,8 +192,28 @@ async function theDoor(page, forcing) {
     ],
     ["", "Reenviar código"],
   );
+  await page.unroute(`${API}/identity/login`);
+
+  // The account was made and only the answer was lost: it is theirs already.
+  await code.fill("123456");
+  await submit.click();
+  await page.getByText("El servidor falló. Intenta de nuevo.").waitFor();
+  await submit.click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  check(
+    "si la cuenta sí se había creado, reintentar entra en ella",
+    await page.evaluate(() => window.localStorage.getItem("finflow.session") !== null),
+    true,
+  );
+  await page.evaluate(() => window.localStorage.removeItem("finflow.session"));
   forcing.on = false;
 
+  await page.goto(`${WEB}/login`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "Crear cuenta" }).click();
+  await email.fill(EMAIL);
+  await password.fill(PASSWORD);
+  await submit.click();
+  await code.waitFor();
   await page.getByRole("button", { name: "Usar otro correo" }).click();
   await email.waitFor();
   check("volver no pierde el correo", await email.inputValue(), EMAIL);

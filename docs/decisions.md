@@ -3113,7 +3113,10 @@ to whatever ends up serving the bundle, which the bundle is not told.
   only be refused. The ticket stays in memory, never in storage. It cannot cover
   everything: the backend spends the ticket before writing the account, on
   purpose, so a failure after that still needs another code, and the screen says
-  so.
+  so. When a retry is refused it signs in with what was just typed first: the
+  lost answer may have made the account, and an address that has one is never
+  sent a code. Passwords over 72 bytes are stopped in the form, because bcrypt
+  refuses them after the ticket or the reset link is already spent.
 
 ### Billing (2026-08-25)
 

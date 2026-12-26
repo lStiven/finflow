@@ -15,6 +15,12 @@
 /** The backend's only rule, and deliberately its only one. */
 export const MIN_PASSWORD_LENGTH = 8;
 
+/**
+ * Not a policy but where the hash stops: bcrypt refuses anything longer, and
+ * by then the server has spent the code or the link the password came with.
+ */
+const MAX_PASSWORD_BYTES = 72;
+
 export const LENGTH_MESSAGE = `Mínimo ${MIN_PASSWORD_LENGTH} caracteres. Una frase larga sirve.`;
 
 /** What is wrong with a new password, or nothing. */
@@ -22,6 +28,9 @@ export function newPasswordIssue(value: string): string | undefined {
   // Not trimmed: leading and trailing spaces are part of a password, and the
   // backend counts them too. Trimming here would accept something it refuses.
   if (value.length < MIN_PASSWORD_LENGTH) return LENGTH_MESSAGE;
+  if (new TextEncoder().encode(value).length > MAX_PASSWORD_BYTES) {
+    return "Es demasiado larga. Prueba con una frase más corta.";
+  }
   return undefined;
 }
 

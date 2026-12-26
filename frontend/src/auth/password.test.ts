@@ -15,6 +15,13 @@ describe("newPasswordIssue", () => {
     expect(newPasswordIssue("corta")).toBeDefined();
   });
 
+  it("refuses one the hash cannot take, counted in bytes", () => {
+    expect(newPasswordIssue("a".repeat(72))).toBeUndefined();
+    expect(newPasswordIssue("a".repeat(73))).toMatch(/demasiado larga/);
+    // Two bytes each: 37 characters are already 74.
+    expect(newPasswordIssue("ñ".repeat(37))).toMatch(/demasiado larga/);
+  });
+
   it("counts spaces, because the backend does", () => {
     // Trimming here would accept exactly what the API then refuses, and the
     // person would be told their own passphrase is too short after sending it.

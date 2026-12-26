@@ -160,7 +160,7 @@ Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
 **Estado técnico:** 88 operaciones de API en cinco contextos, siete procesos en
-la nube, 2502 pruebas de Python y 743 del frontend, todas en verde, y quince
+la nube, 2502 pruebas de Python y 744 del frontend, todas en verde, y quince
 e2e en el navegador (`just e2e`); las del frontend, medidas el 2026-12-26. El contrato de la API y los tipos del
 frontend están sincronizados.
 

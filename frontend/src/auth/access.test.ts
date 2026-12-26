@@ -52,6 +52,6 @@ describe("ticketSurvives", () => {
   });
 
   it("lets it go when the API refused it or already used it", () => {
-    for (const status of [403, 409]) expect(ticketSurvives(status)).toBe(false);
+    for (const status of [403, 409, 422]) expect(ticketSurvives(status)).toBe(false);
   });
 });

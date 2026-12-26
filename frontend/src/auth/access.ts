@@ -49,9 +49,9 @@ export function accessProblem(
  * Whether a registration that failed can be sent again with the same ticket.
  *
  * The code buys one ticket and is gone, so sending the code again is always
- * refused. The ticket is still good unless the API says it is not: 403 is a
- * ticket spent or expired, and 409 answers after spending it.
+ * refused. The ticket is worth trying again unless the answer rules it out:
+ * 403 is one spent or expired, 409 comes after spending it, and so can 422.
  */
 export function ticketSurvives(status: number): boolean {
-  return status !== 403 && status !== 409;
+  return status !== 403 && status !== 409 && status !== 422;
 }
