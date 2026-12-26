@@ -47,12 +47,22 @@
   --color-outgoing: oklch(0.66 0.25 8);
   --color-warn: oklch(0.82 0.15 85);
 
-  --color-chart-1: oklch(0.64 0.24 349);
-  --color-chart-2: oklch(0.78 0.13 205);
-  --color-chart-3: oklch(0.62 0.21 293);
-  --color-chart-4: oklch(0.78 0.17 158);
-  --color-chart-5: oklch(0.68 0.16 255);
-  --color-chart-6: oklch(0.55 0.02 285);
+  /*
+   * One per category, see `components/charts/palette.ts`. Validated in this
+   * order on `surface`: neighbours stay apart under colour-blind vision and
+   * every one is past 3:1. `other` and `none` are neutrals on purpose.
+   */
+  --color-chart-pink: #e1309c;
+  --color-chart-green: #47aa62;
+  --color-chart-violet: #8359e3;
+  --color-chart-ochre: #b68b16;
+  --color-chart-blue: #3280dd;
+  --color-chart-orange: #e46212;
+  --color-chart-teal: #10a6ad;
+  --color-chart-other: #9a9fb5;
+  --color-chart-none: #5d6378;
+  /* What came in, as a mark: `incoming` is a step too bright for a fill. */
+  --color-chart-in: #0fae70;
 
   --radius-card: 1.15rem;
 
@@ -415,6 +425,51 @@
     }
     to {
       opacity: 0;
+    }
+  }
+
+  /* A light crossing something, from one edge to the other. */
+  @keyframes cross {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes cross-back {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(-100%);
+    }
+  }
+
+  @keyframes breathe {
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  @keyframes work {
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes ring-in {
+    from {
+      opacity: 0;
+      transform: rotate(-60deg) scale(0.9);
     }
   }
 
@@ -925,9 +980,65 @@
   }
 
   /* A share of the month, from the left. Only ever scaled. */
+  /* The second category of a hue, and the ones somebody wrote. */
+  .hatched {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 3px,
+      rgb(7 8 13 / 0.5) 3px 5px
+    );
+  }
+  .dotted {
+    background-image: radial-gradient(rgb(7 8 13 / 0.6) 1px, transparent 1.4px);
+    background-size: 5px 5px;
+  }
+
   .share-bar {
     transform: scaleX(var(--share, 0));
     transform-origin: left;
+  }
+
+  /* A block as tall as the plot, moved up by `--from` and cut to `--size`. */
+  .column-part {
+    transform: translateY(var(--from, 0%)) scaleY(var(--size, 0));
+    transform-origin: bottom;
+  }
+
+  .working-bar {
+    transform: scaleY(calc(0.35 + var(--bar, 0) * 0.3));
+    transform-origin: bottom;
+  }
+
+  /* Half of a bar that grows from the middle, to its own side. */
+  .sway {
+    transform: scaleX(var(--share, 0));
+  }
+
+  .sway-more {
+    transform-origin: left;
+    background: var(--color-outgoing);
+  }
+
+  .sway-less {
+    transform-origin: right;
+    background: var(--color-incoming);
+  }
+
+  .ring-slice {
+    transform-origin: 50px 50px;
+  }
+
+  .ring-slice-on {
+    transform: scale(1.04);
+  }
+
+  /* Out of sight unless it moves: without motion there is nothing to see. */
+  .glint {
+    opacity: 0;
+  }
+
+  .wave-window {
+    transform: translateX(-100%);
   }
 
   .hold-fill {
@@ -1031,6 +1142,71 @@
       @starting-style {
         transform: scaleX(0);
       }
+    }
+
+    .column-part {
+      transition: transform var(--time-card) var(--ease-settle);
+
+      @starting-style {
+        transform: translateY(0) scaleY(0);
+      }
+    }
+
+    .working-bar {
+      transform: scaleY(0.35);
+      animation: work 900ms calc(var(--bar, 0) * 150ms) var(--ease-settle) infinite;
+    }
+
+    .sway {
+      transition: transform var(--time-card) var(--ease-settle);
+
+      @starting-style {
+        transform: scaleX(0);
+      }
+    }
+
+    .ring-slice {
+      transition:
+        transform var(--time-control) var(--ease-settle),
+        opacity var(--time-control) linear;
+    }
+
+    .ring-in > svg {
+      animation: ring-in var(--time-card) var(--ease-settle) backwards;
+    }
+
+    /* A block's figures taking the place of their outline. */
+    .reveal {
+      animation: reveal var(--time-panel) var(--ease-settle) backwards;
+    }
+
+    /*
+     * The next answer is on its way. After a beat, so what comes from the
+     * cache never flashes, and over the figures, which stay at full strength.
+     */
+    .glint {
+      opacity: 1;
+      background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in oklch, var(--color-accent) 9%, transparent) 45%,
+        color-mix(in oklch, var(--color-cyan) 11%, transparent) 55%,
+        transparent 70%
+      );
+      animation: cross 1.3s 180ms var(--ease-settle) infinite backwards;
+    }
+
+    /* A window over the lit line, and the line held still inside it. */
+    .wave-window {
+      animation: cross 1.9s linear infinite;
+    }
+
+    .wave-still {
+      animation: cross-back 1.9s linear infinite;
+    }
+
+    .breathe {
+      animation: breathe 1.7s calc(var(--wave, 0) * 110ms) ease-in-out infinite;
     }
 
     .hold-fill {

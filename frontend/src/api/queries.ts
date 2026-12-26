@@ -18,6 +18,7 @@ import { INBOX_PAGE } from "@/alerts/inbox";
 import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components, paths } from "@/api/schema";
+import { billWindow } from "@/bills/window";
 import { DISPLAY_TIMEZONE, monthDayRange } from "@/lib/dates";
 import { withoutErased } from "@/movements/erased";
 
@@ -1689,6 +1690,33 @@ export const billsQuery = (month: string | null = null) =>
       );
     },
   });
+
+/**
+ * The bills of any stretch, for what a report calls fixed spending.
+ *
+ * A month wider at each end than what is asked for: a charge belongs to the
+ * month its money moved, and somebody pays November's rent in December. When
+ * that does not fit, it is the oldest days that are given up.
+ */
+export const billsBetweenQuery = (from: string, to: string) => {
+  const { since, until } = billWindow(from, to);
+
+  return queryOptions({
+    queryKey: [...queryKeys.bills, "between", since, until],
+    queryFn: () =>
+      unwrap(
+        api.GET("/financial/bills", {
+          params: {
+            query: {
+              timezone: DISPLAY_TIMEZONE,
+              since,
+              until,
+            },
+          },
+        }),
+      ),
+  });
+};
 
 export function useDeclareBill(): UseMutationResult<Bill, Error, DeclareBillBody> {
   const client = useQueryClient();

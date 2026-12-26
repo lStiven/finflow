@@ -53,8 +53,10 @@ Todo el backend de la versión 1 está terminado y probado:
 - **Entrar y recuperar la cuenta**: registrarse exige comprobar el correo con un
   código de seis dígitos; la contraseña olvidada se recupera con un enlace que
   dura 30 minutos; cambiarla cierra todas las sesiones abiertas con la anterior.
-- **Reportes**: cuánto sumó un periodo, contra el periodo anterior, y la gráfica
-  por categorías.
+- **Reportes**: cómo va el mes contra los mismos días del anterior y cómo
+  cerraría, en qué se fue, qué entró contra qué salió, y qué cambió. Tocar una
+  categoría, un comercio o un día filtra toda la pantalla; abre como se dejó y
+  guarda vistas con nombre, en cada dispositivo. Cada bloque carga por su cuenta.
 - **Los avisos salen de la app.** Quien quiera conecta su Telegram desde
   Perfil con un toque —se abre el bot, se pulsa Empezar, y listo: no hay que
   buscar ningún identificador ni teclear ningún código— y a partir de ahí cada
@@ -160,7 +162,7 @@ Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
 **Estado técnico:** 88 operaciones de API en cinco contextos, siete procesos en
-la nube, 2502 pruebas de Python y 744 del frontend, todas en verde, y quince
+la nube, 2502 pruebas de Python y 889 del frontend, todas en verde, y quince
 e2e en el navegador (`just e2e`); las del frontend, medidas el 2026-12-26. El contrato de la API y los tipos del
 frontend están sincronizados.
 
@@ -345,6 +347,10 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Reportes, rediseñado en cinco entregas.** En el PR #25. Solo
+  frontend.
+- 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
+  muestra un código QR para el teléfono y un botón «Copiar enlace». Solo frontend.
 - 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
   errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
   despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
@@ -356,11 +362,3 @@ AWS (ver Trabas).
 - 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
   se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
   se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.
-- 2026-12-26 — **Cuentas: lote 3 de 6 del rediseño.** Una sola tarjeta de posición,
-  cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
-  tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
-  Presupuestos.
-- 2026-12-26 — **Resumen y Transacciones: lote 2 de 6 del rediseño.** El cálculo del
-  mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
-  recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
-  lista. Solo frontend.

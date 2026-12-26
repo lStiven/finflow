@@ -11,10 +11,17 @@
  */
 
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { Change } from "@/components/Change";
 import { Money } from "@/components/Money";
 import { cn } from "@/lib/cn";
-import { percentChange } from "@/lib/money";
+import { useFlip } from "@/lib/useFlip";
+import type { CategorySearch } from "@/reports/view";
+
+/** Where a row opens: the movements behind it, or its own report. */
+export type RowTarget =
+  | { to: "/transacciones"; search: Record<string, unknown> }
+  | { to: "/reportes/categoria"; search: CategorySearch };
 
 export type RankedRow = {
   key: string;
@@ -31,50 +38,93 @@ export type RankedRow = {
    * the same thing, and must not read as a fall to zero.
    */
   previous?: string | null;
-  /** Where the row opens as the movements behind it. Absent = not drillable. */
-  to?: { to: "/transacciones"; search: Record<string, unknown> };
+  /** Absent = nothing can show it. */
+  to?: RowTarget;
+  /** Instead of `to`, for a row that changes the screen it is on. */
+  onPick?: () => void;
 };
 
 export function RankedBars({
   rows,
   currency,
   empty,
+  first = Number.POSITIVE_INFINITY,
+  pointed = null,
+  onPoint,
 }: {
   rows: RankedRow[];
   currency: string;
   empty: ReactNode;
+  /** How many are shown until the rest is asked for. */
+  first?: number;
+  /** The row lit from outside, by the drawing beside the list. */
+  pointed?: string | null;
+  /** A row is being looked at, or none is any more. */
+  onPoint?: (key: string | null) => void;
 }) {
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = all ? rows : rows.slice(0, first);
+  useFlip(list, shown.map((row) => row.key).join());
+
   if (rows.length === 0) {
     return <p className="py-6 text-center text-muted text-sm">{empty}</p>;
   }
 
   const total = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const missing = rows.length - first;
 
   return (
-    <ul className="flex flex-col gap-1">
-      {rows.map((row, index) => (
-        <li key={row.key}>
-          <Row
-            row={row}
-            currency={currency}
-            delay={index * 70}
-            share={total > 0 ? (Number(row.amount) || 0) / total : null}
-          />
-        </li>
-      ))}
-    </ul>
+    <div>
+      <ul ref={list} className="-mx-2 flex flex-col gap-1">
+        {shown.map((row) => (
+          <li
+            key={row.key}
+            data-flip={row.key}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") onPoint?.(row.key);
+            }}
+            onPointerLeave={() => onPoint?.(null)}
+            onFocus={() => onPoint?.(row.key)}
+            onBlur={() => onPoint?.(null)}
+            className={cn(
+              "rounded-xl transition-colors duration-150",
+              pointed === row.key && "bg-surface-raised",
+            )}
+          >
+            <Row
+              row={row}
+              currency={currency}
+              share={total > 0 ? (Number(row.amount) || 0) / total : null}
+            />
+          </li>
+        ))}
+      </ul>
+      {missing > 0 ? (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+          className="press inline-flex min-h-11 items-center rounded-lg text-cyan text-sm hover:underline"
+        >
+          {all
+            ? "Ver menos"
+            : missing === 1
+              ? "Ver la que falta"
+              : `Ver las ${missing} que faltan`}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
 function Row({
   row,
   currency,
-  delay,
   share,
 }: {
   row: RankedRow;
   currency: string;
-  delay: number;
   /** Of everything listed, 0 to 1 — display only, the bar's own length is `fill`. */
   share: number | null;
 }) {
@@ -82,7 +132,6 @@ function Row({
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 flex-1 truncate text-sm">{row.label}</span>
-        <Delta previous={row.previous} current={row.amount} />
         {share !== null ? (
           <span className="w-9 shrink-0 text-right text-[11px] text-faint tabular">
             {share < 0.01 ? "<1" : Math.round(share * 100)}%
@@ -90,17 +139,23 @@ function Row({
         ) : null}
         <Money amount={row.amount} currency={currency} size="sm" />
       </div>
+      {row.previous ? (
+        // Spending more is never good news, and every row here is money out.
+        <Change
+          previous={row.previous}
+          current={row.amount}
+          currency={currency}
+          lowerIsBetter
+        />
+      ) : null}
       {/*
        * The track is the surface, the fill is the hue. No stroke round
        * either: the gap between rows is what separates them.
        */}
       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-raised transition-transform duration-150 group-hover/row:scale-y-150">
         <div
-          className={cn("h-full origin-left rounded-full", row.tone)}
-          style={{
-            width: `${Math.max(row.fill * 100, 1.5)}%`,
-            animation: `grow-from-zero 800ms ${delay}ms cubic-bezier(0.16, 1, 0.3, 1) backwards`,
-          }}
+          className={cn("share-bar h-full rounded-full", row.tone)}
+          style={{ "--share": Math.max(row.fill, 0.015).toFixed(4) } as CSSProperties}
         />
       </div>
     </>
@@ -109,48 +164,27 @@ function Row({
   const shell =
     "group/row block rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-surface-raised active:bg-surface-raised";
 
+  if (row.onPick) {
+    return (
+      <button
+        type="button"
+        onClick={row.onPick}
+        className={cn(shell, "press press-wide w-full text-left")}
+      >
+        {body}
+      </button>
+    );
+  }
   if (!row.to) return <div className={cn(shell, "hover:bg-transparent")}>{body}</div>;
 
-  return (
-    <Link
-      to={row.to.to}
-      search={row.to.search}
-      className={cn(shell, "focus-visible:bg-surface-raised")}
-    >
+  const link = cn(shell, "focus-visible:bg-surface-raised");
+  return row.to.to === "/transacciones" ? (
+    <Link to={row.to.to} search={row.to.search} className={link}>
       {body}
     </Link>
-  );
-}
-
-/**
- * Change against the same row in the previous window.
- *
- * Silent in the two cases where a badge would be a fabrication: nothing was
- * compared, or the baseline was zero — "up 100%" from nothing is a number
- * people quote back at you.
- *
- * Spending more is never good news, so the colour is fixed rather than taking
- * a `lowerIsBetter`: every row this renders is money going out.
- */
-function Delta({ previous, current }: { previous?: string | null; current: string }) {
-  if (previous === undefined || previous === null) return null;
-  const change = percentChange(previous, current);
-  if (change === null) return null;
-
-  const rounded = Math.round(change);
-  if (rounded === 0) {
-    return <span className="shrink-0 text-[11px] text-faint">igual</span>;
-  }
-
-  return (
-    <span
-      className={cn(
-        "shrink-0 tabular text-[11px]",
-        rounded > 0 ? "text-outgoing" : "text-incoming",
-      )}
-    >
-      {rounded > 0 ? "↑" : "↓"}
-      {Math.abs(rounded)}%
-    </span>
+  ) : (
+    <Link to={row.to.to} search={row.to.search} className={link}>
+      {body}
+    </Link>
   );
 }

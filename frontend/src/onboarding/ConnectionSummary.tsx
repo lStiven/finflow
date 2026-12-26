@@ -7,7 +7,6 @@ import {
   Filter,
   Landmark,
   LifeBuoy,
-  Loader2,
   TriangleAlert,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
@@ -23,6 +22,7 @@ import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { FoldCard } from "@/components/ui/FoldCard";
 import { Said } from "@/components/ui/Said";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 import { formatDate, formatRelative } from "@/lib/dates";
 import { useLast } from "@/lib/useLast";
@@ -416,7 +416,7 @@ const OUTCOME_LOOK: Record<
   { label: string; icon: ComponentType<{ className?: string }>; className: string }
 > = {
   registered: { label: "Registrado", icon: Check, className: "text-incoming" },
-  reading: { label: "Leyendo…", icon: Loader2, className: "text-cyan" },
+  reading: { label: "Leyendo…", icon: Working, className: "text-cyan" },
   unreadable: { label: "Sin movimiento", icon: FileQuestion, className: "text-faint" },
   discarded: { label: "Descartado", icon: Ban, className: "text-warn" },
 };
@@ -474,10 +474,9 @@ function RecentMail({
                   look.className,
                 )}
               >
-                <Icon
-                  className={cn("size-3.5", outcome === "reading" && "animate-spin")}
-                  aria-hidden
-                />
+                <span aria-hidden>
+                  <Icon className="size-3.5" />
+                </span>
                 {(outcome === "unreadable" && unreadReason(notification)) || look.label}
               </span>
               {turnedAway ? (

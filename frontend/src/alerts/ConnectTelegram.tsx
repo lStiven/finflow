@@ -1,10 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Send } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { useState } from "react";
 import { channelState } from "@/alerts/channels";
 import { alertChannelsQuery, useCreateAlertChannel } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
+import { QrCode } from "@/components/ui/QrCode";
+import { Working } from "@/components/ui/Working";
+import { useLast } from "@/lib/useLast";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useCopy } from "@/onboarding/CopyField";
 
 /**
  * Connecting Telegram: one tap, then waiting for «Empezar».
@@ -30,6 +35,8 @@ export function ConnectTelegram({
   const create = useCreateAlertChannel();
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The last one, so that it is seen folding away when another is asked for.
+  const shown = useLast(link);
   const pending = channelState(data?.channels ?? []) === "pending";
 
   async function onLink() {
@@ -56,24 +63,7 @@ export function ConnectTelegram({
       </Button>
 
       <Collapse open={link !== null}>
-        <div className="rounded-xl border border-line bg-ink p-3.5">
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <Loader2 className="size-4 shrink-0 animate-spin text-violet" aria-hidden />
-            Esperando a que pulses Empezar en Telegram…
-          </p>
-          <p className="mt-2 text-faint text-xs">
-            Si no se abrió solo,{" "}
-            <a
-              href={link ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-violet underline underline-offset-2"
-            >
-              abre el bot aquí
-            </a>
-            . Sirve una sola vez y vence a los 15 minutos.
-          </p>
-        </div>
+        {shown ? <Waiting key={shown} link={shown} /> : null}
       </Collapse>
       {pending && link === null && !create.isPending ? (
         // A link from an earlier visit: its token is gone from this page,
@@ -88,6 +78,77 @@ export function ConnectTelegram({
           {error}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The link, and the ways to carry it to wherever Telegram is.
+ *
+ * A computer without Telegram cannot open it at all: the browser fails without
+ * telling this page. So there it is also drawn for the phone's camera. A phone
+ * cannot read its own screen, and gets only the copy.
+ */
+function Waiting({ link }: { link: string }) {
+  const touch = useMediaQuery("(pointer: coarse)");
+  const { state, copy } = useCopy();
+  const copied = state === "copied";
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-line bg-ink p-3.5 sm:flex-row sm:items-center">
+      {touch ? null : (
+        <QrCode
+          value={link}
+          label="Código QR que abre el bot de Finflow en Telegram"
+          className="size-44 shrink-0 self-center"
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <p role="status" className="flex items-center gap-2 text-sm">
+          <Working className="size-4 text-violet" />
+          Esperando a que pulses Empezar en Telegram…
+        </p>
+        {touch ? null : (
+          <p className="text-muted text-sm">
+            ¿No tienes Telegram en este computador? Escanea el código con la cámara de
+            tu teléfono.
+          </p>
+        )}
+        <p className="text-faint text-xs">
+          Si no se abrió solo,{" "}
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-violet underline underline-offset-2"
+          >
+            abre el bot aquí
+          </a>
+          . Sirve una sola vez y vence a los 15 minutos.
+        </p>
+        <Button
+          variant="ghost"
+          className="min-h-11 self-start text-xs"
+          onClick={() => void copy(link)}
+        >
+          <span key={state} className="swap-in inline-flex items-center gap-2">
+            {copied ? (
+              <Check className="size-4 text-incoming" aria-hidden />
+            ) : (
+              <Copy className="size-4" aria-hidden />
+            )}
+            {copied ? "Enlace copiado" : "Copiar enlace"}
+          </span>
+        </Button>
+        {state === "failed" ? (
+          <p role="alert" className="text-warn text-xs">
+            Tu navegador no dejó copiar. Cópialo desde «abre el bot aquí».
+          </p>
+        ) : null}
+        <span role="status" className="sr-only">
+          {copied ? "Enlace copiado." : ""}
+        </span>
+      </div>
     </div>
   );
 }

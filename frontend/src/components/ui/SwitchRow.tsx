@@ -1,5 +1,5 @@
-import { Loader2 } from "lucide-react";
 import { useId } from "react";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 
 /**
@@ -62,9 +62,7 @@ export function SwitchRow({
           )}
         >
           {busy ? (
-            <Loader2
-              className={cn("size-3 animate-spin", on ? "text-accent" : "text-ink")}
-            />
+            <Working className={cn("size-3", on ? "text-accent" : "text-ink")} />
           ) : null}
         </span>
       </span>

@@ -1,5 +1,5 @@
-import { Loader2 } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 
 type Variant = "primary" | "ghost" | "quiet";
@@ -66,7 +66,7 @@ export function Button({
     >
       {working ? (
         <span className="swap-in inline-flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
+          <Working className="size-4" />
           {busy}
         </span>
       ) : (

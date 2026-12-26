@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Check, Loader2, Tag } from "lucide-react";
+import { Check, Tag } from "lucide-react";
 import { useState } from "react";
 import {
   categoriesQuery,
@@ -11,6 +11,7 @@ import {
 import { Collapse } from "@/components/ui/Collapse";
 import { Failure } from "@/components/ui/Failure";
 import { Select } from "@/components/ui/Select";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 import { CategoryNameForm } from "@/merchants/CategoryNameForm";
 import { categoryLabel, createCategoryError, labelFrom } from "@/merchants/categories";
@@ -120,7 +121,7 @@ export function ReviewControls({
           )}
         >
           {busy ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            <Working className="size-3.5" />
           ) : (
             <Check className="size-3.5 text-incoming" aria-hidden />
           )}

@@ -2,9 +2,9 @@
  * Reportes — what the money did over a window the reader chooses.
  *
  * The dashboard answers "how am I doing right now" and is fixed to this
- * month. This screen answers the questions that need a *period*: what changed
- * against the stretch before it, where it goes period after period, and which
- * few categories and merchants actually move the total.
+ * month. This screen answers the questions that need a *period*, in the order
+ * they come up: how it goes against the days before it, what changed, and
+ * which few categories and merchants actually move the total.
  *
  * Two rules shape the whole thing. **One filter row scopes everything below
  * it**, so every figure on screen describes the same window and the numbers
@@ -12,537 +12,367 @@
  * because nothing in the backend converts between two — which is also what
  * makes ranking by amount answerable at all.
  *
- * The shaping lives in `@/reports/shape`; this file is composition.
+ * The rules live in `@/reports`; this file is composition. Every block reads
+ * what it draws, so each one arrives, and fails, on its own.
  */
 
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
-  CalendarDays,
-  Scale,
-  Tags,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Bookmark } from "lucide-react";
+import { useState } from "react";
 import {
   type Account,
   accountsQuery,
-  type Currency,
+  type CategoryOption,
   categoriesQuery,
-  summaryQuery,
-  type Transaction,
-  transactionsQuery,
-  trendQuery,
+  merchantQuery,
 } from "@/api/queries";
-import { CountUpMoney } from "@/components/CountUpMoney";
-import { Columns } from "@/components/charts/Columns";
-import { bandPalette } from "@/components/charts/palette";
-import { RankedBars } from "@/components/charts/RankedBars";
-import { Sparkline } from "@/components/charts/Sparkline";
-import { Money } from "@/components/Money";
+import { useAuth } from "@/auth/AuthContext";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
+import { Block } from "@/components/ui/Block";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Select";
-import { StatTile } from "@/components/ui/StatTile";
-import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/dates";
-import { percentChange } from "@/lib/money";
-import { intervalFor, PRESETS, type PresetId, resolveRange } from "@/lib/periods";
+import { Sheet } from "@/components/ui/Sheet";
+import { currentMonthKey, monthKeyMinus } from "@/lib/dates";
+import { isZero } from "@/lib/money";
+import { useShown } from "@/lib/shown";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
+import { ActiveFilters } from "@/reports/ActiveFilters";
+import { CashCard } from "@/reports/CashCard";
+import { ChangedCard } from "@/reports/ChangedCard";
+import { Explorer } from "@/reports/Explorer";
+import { HowAmIDoing } from "@/reports/HowAmIDoing";
+import { TEXT_LINK } from "@/reports/links";
+import { RecapCard } from "@/reports/RecapCard";
+import { ReportFilters } from "@/reports/ReportFilters";
+import { loadReport, readsFor, recapRead } from "@/reports/reads";
+import { recapOf, wantsRecap } from "@/reports/recap";
+import { FiltersSkeleton, RingSkeleton, StandingSkeleton } from "@/reports/Skeletons";
+import { markRecapSeen, recapSeen, suggestedName } from "@/reports/savedViews";
+import { isWhole, type View } from "@/reports/shape";
+import { allowanceFor, monthName } from "@/reports/standing";
+import { useAllowance, useStanding } from "@/reports/useStanding";
+import { Views } from "@/reports/ViewsSheet";
 import {
-  bandsOf,
-  bucketDrilldown,
-  bucketsOf,
-  cashflowSeries,
-  categoryMonthOf,
-  describePrevious,
-  drilldown,
-  elapsedDays,
-  figures,
-  netOf,
-  perDay,
-  rankedRows,
-  type View,
-  WEEKDAYS,
-  weekdaySeries,
-} from "@/reports/shape";
-
-/** Six is where a ranked list stops being scannable; the rest becomes "Otros". */
-const TOP_ROWS = 6;
-/** Five bands plus a remainder — the ceiling a stack stays readable at. */
-const TREND_BANDS = 5;
-const BIGGEST = 5;
+  hiddenKeys,
+  lastView,
+  parseSearch,
+  type ReportSearch,
+  rememberView,
+  resolveView,
+  viewToRestore,
+  withChange,
+} from "@/reports/view";
 
 /* ------------------------------------------------------------------ route */
 
-type ReportSearch = {
-  periodo?: PresetId;
-  from?: string;
-  to?: string;
-  cuenta?: string;
-  moneda?: string;
-};
-
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
-}
-
-function preset(value: unknown): PresetId | undefined {
-  return PRESETS.some((entry) => entry.id === value) ? (value as PresetId) : undefined;
-}
-
 export const Route = createFileRoute("/_app/reportes/")({
-  validateSearch: (raw: Record<string, unknown>): ReportSearch => ({
-    periodo: preset(raw.periodo),
-    from: text(raw.from),
-    to: text(raw.to),
-    cuenta: text(raw.cuenta),
-    moneda: text(raw.moneda),
-  }),
-  loaderDeps: ({ search }) => search,
-  loader: async ({ context, deps }) => {
-    /*
-     * The accounts come first and alone because the currency is read off
-     * them, and the currency is a parameter of every other call — a report
-     * ranked by amount cannot be asked for without one. It is almost always a
-     * cache hit: every other screen loads the same query.
-     */
-    const accounts = await context.queryClient.query({
-      ...accountsQuery("all"),
-      staleTime: "static",
+  validateSearch: parseSearch,
+  // Before anything loads, so the wrong view is never drawn first, and in
+  // place of the address, so «Atrás» does not land on a screen that leaves.
+  beforeLoad: ({ context, search, cause, preload }) => {
+    const saved = viewToRestore({
+      search,
+      saved: context.session ? lastView(context.session.userId) : null,
+      arriving: cause !== "stay",
     });
-    const [totals, categories, cashflow, overTime, merchants, weekday, biggest] =
-      queriesFor(resolve(deps, accounts));
-
-    /*
-     * Listed one by one rather than mapped: these are seven differently
-     * shaped queries and mapping collapses the tuple into a union the client
-     * cannot be handed. `staleTime: "static"` so coming back paints from
-     * cache instead of blocking the route on seven refetches.
-     */
-    const cached = { staleTime: "static" } as const;
-    return Promise.all([
-      context.queryClient.query({ ...totals, ...cached }),
-      context.queryClient.query({ ...categories, ...cached }),
-      context.queryClient.query({ ...cashflow, ...cached }),
-      context.queryClient.query({ ...overTime, ...cached }),
-      context.queryClient.query({ ...merchants, ...cached }),
-      context.queryClient.query({ ...weekday, ...cached }),
-      context.queryClient.query({ ...biggest, ...cached }),
-      context.queryClient.query(categoriesQuery),
-    ]);
+    if (saved) throw redirect({ to: "/reportes", search: saved, replace: true });
+    // Kept as it is asked for: whoever filters and leaves at once finds it so.
+    if (context.session && !preload) rememberView(context.session.userId, search);
+  },
+  loaderDeps: ({ search }) => search,
+  // Asked for ahead and not waited for: each block shows its own as it lands,
+  // and one that is slow or fails holds up none of the others.
+  loader: ({ context, deps }) => {
+    void warm(context.queryClient, deps, context.session?.userId).catch(() => null);
   },
   component: ReportsScreen,
 });
 
-/** Every currency this person actually holds, in the order net worth reports. */
-function heldCurrencies(accounts: { net_worth: { currency: string }[] }): string[] {
-  return accounts.net_worth.map((entry) => entry.currency);
-}
-
-function resolve(
+async function warm(
+  client: QueryClient,
   search: ReportSearch,
-  accounts: { net_worth: { currency: string }[] },
-): View {
-  // A hand-edited or unusable range falls back rather than charting an
-  // invented window: an empty screen with no explanation is the worse answer.
-  const range = resolveRange(search.periodo ?? "mes", {
-    from: search.from,
-    to: search.to,
-  }) ??
-    resolveRange("mes") ?? { from: 0, to: 86_400 };
-
-  const held = heldCurrencies(accounts);
-  const currency = (
-    search.moneda && held.includes(search.moneda) ? search.moneda : (held[0] ?? "COP")
-  ) as Currency;
-
-  return { range, currency, accountId: search.cuenta, interval: intervalFor(range) };
+  userId: string | undefined,
+): Promise<void> {
+  const [accounts, vocabulary] = await Promise.all([
+    client.query({ ...accountsQuery("all"), staleTime: "static" }),
+    client.query({ ...categoriesQuery, staleTime: "static" }),
+  ]);
+  await loadReport(
+    client,
+    resolveView(search, holdingsOf(accounts, vocabulary)),
+    recapFor(userId, search),
+  );
 }
 
-/**
- * The seven reads behind the screen, in one place so the loader prefetches
- * exactly what the component subscribes to.
- *
- * Every one carries the same window, currency and account, which is what
- * makes the figures agree with each other. `transfers: "exclude"` is on all
- * of them for the same reason: money moved between the owner's own accounts
- * is neither spending nor income, and counting it would report a card payment
- * as the period's largest expense and again as income on the card.
- */
-function queriesFor(view: View) {
-  const { range, currency, accountId, interval } = view;
-  const scope = {
-    from: range.from,
-    to: range.to,
-    currency,
-    account_id: accountId,
-    transfers: "exclude" as const,
-  };
-  const spending = { ...scope, direction: "outgoing" as const };
+type Accounts = { accounts: Account[]; net_worth: { currency: string }[] };
+type Vocabulary = { categories: CategoryOption[] };
 
-  return [
-    // Grouped by month only to reach `totals` and `previous_totals`: it is
-    // the one grouping the API answers without reading the merchant list.
-    summaryQuery("month", { ...scope, compare: true }),
-    summaryQuery("category", {
-      ...spending,
-      order: "amount",
-      top: TOP_ROWS,
-      compare: true,
-    }),
-    trendQuery({ ...scope, interval, dimension: "none" }),
-    trendQuery({
-      ...spending,
-      interval,
-      dimension: "category",
-      series: TREND_BANDS,
-      order: "amount",
-    }),
-    summaryQuery("merchant", { ...spending, order: "amount", top: TOP_ROWS }),
-    summaryQuery("weekday", spending),
-    transactionsQuery({ ...spending, sort: "amount", limit: BIGGEST }),
-  ] as const;
+/** The month to recap over this view, or null when there is none to show. */
+function recapFor(userId: string | undefined, search: ReportSearch): string | null {
+  return userId ? wantsRecap(search, (month) => recapSeen(userId, month)) : null;
+}
+
+/** What an address is checked against: what this person really has. */
+function holdingsOf(accounts: Accounts, vocabulary: Vocabulary) {
+  return { ...accounts, categories: vocabulary.categories.map(({ value }) => value) };
 }
 
 function ReportsScreen() {
-  const search = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const { data: accounts } = useSuspenseQuery(accountsQuery("all"));
-  const view = resolve(search, accounts);
-  const [totals, categories, cashflow, overTime, merchants, weekday, biggest] =
-    queriesFor(view);
-
-  const { data: period } = useSuspenseQuery(totals);
-  const { data: byCategory } = useSuspenseQuery(categories);
-  const { data: flow } = useSuspenseQuery(cashflow);
-  const { data: trend } = useSuspenseQuery(overTime);
-  const { data: byMerchant } = useSuspenseQuery(merchants);
-  const { data: byWeekday } = useSuspenseQuery(weekday);
-  const { data: largest } = useSuspenseQuery(biggest);
+  const accounts = useQuery(accountsQuery("all"));
+  const vocabulary = useQuery(categoriesQuery);
+  const [viewing, setViewing] = useState(false);
   /*
-   * Every category on this screen arrives as a value and nothing else — a
-   * summary bucket's label *is* its key — so one this person wrote would read
-   * as `custom:mascotas` in a legend without their own name for it.
+   * The two reads the rest is asked for with: which currency, and which
+   * categories exist. Until they land the screen is already here, in outline.
    */
-  const { data: vocabulary } = useSuspenseQuery(categoriesQuery);
-  const labels = categoryLabels(vocabulary.categories);
-
-  const { currency, range, interval } = view;
-  const now = figures(period.totals, currency);
-  const before = figures(period.previous_totals, currency);
-
-  /*
-   * One palette for the whole screen, built from the category ranking. The
-   * stacked run looks its bands up in the same map, so a category is the same
-   * colour in both charts — colour follows the entity, never the row it
-   * happens to occupy in whichever chart is drawing.
-   */
-  const hues = bandPalette(byCategory.groups.map((group) => group.key));
-  // Built once and handed to both the legend and the chart: two calls would
-  // rank and colour the same bands twice on every render.
-  const bands = bandsOf(trend, hues, (value) => labelFrom(labels, value));
-
-  // Legends are controls: hover holds one series in focus, a press hides it.
-  const [hiddenBands, setHiddenBands] = useState<string[]>([]);
-  const [hiddenFlow, setHiddenFlow] = useState<string[]>([]);
-  const [focusBand, setFocusBand] = useState<string | null>(null);
-  const flowSeries = cashflowSeries(flow);
-  // The runs behind the tiles: what each figure did across the period, so a
-  // total also says whether it was steady or one bad week.
-  const incomingRun = flowSeries[0]?.points.map((point) => point.value) ?? [];
-  const outgoingRun = flowSeries[1]?.points.map((point) => point.value) ?? [];
-  const netRun = incomingRun.map((value, index) => value - (outgoingRun[index] ?? 0));
-  const paceRun = outgoingRun.reduce<number[]>((run, value) => {
-    run.push((run[run.length - 1] ?? 0) + value);
-    return run;
-  }, []);
-  const shownFlow = flowSeries.filter((band) => !hiddenFlow.includes(band.key));
-  const shownBands = bands.filter((band) => !hiddenBands.includes(band.key));
+  const known = useShown(
+    "holdings",
+    accounts.data && vocabulary.data
+      ? { accounts: accounts.data, vocabulary: vocabulary.data }
+      : null,
+    [accounts, vocabulary],
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Reportes"
-        lead="En qué se va tu plata, y cómo cambia periodo a periodo."
+        lead="En qué se va tu plata, y cómo cambia."
         help={HELP}
         actions={
-          <Link
-            to="/reportes/categoria"
-            search={{ mes: categoryMonthOf(range) }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-sm transition-colors hover:border-cyan/40 hover:text-text sm:min-h-9"
+          <Button
+            variant="ghost"
+            onClick={() => setViewing(true)}
+            className="min-h-11 py-2"
           >
-            <Tags className="size-4 text-cyan" aria-hidden />
-            Por categoría
-          </Link>
+            <Bookmark className="size-4 text-cyan" aria-hidden />
+            Vistas
+          </Button>
         }
       />
+      <Block bare shown={known} what="tus cuentas" skeleton={<ReportSkeleton />}>
+        {({ accounts, vocabulary }) => (
+          <Report
+            accounts={accounts}
+            vocabulary={vocabulary}
+            viewing={viewing}
+            onViewed={() => setViewing(false)}
+          />
+        )}
+      </Block>
+    </div>
+  );
+}
 
-      <Filters
+function ReportSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      <FiltersSkeleton />
+      <Card lift={false}>
+        <StandingSkeleton />
+      </Card>
+      <Card lift={false}>
+        <RingSkeleton />
+      </Card>
+    </div>
+  );
+}
+
+function Report({
+  accounts,
+  vocabulary,
+  viewing,
+  onViewed,
+}: {
+  accounts: Accounts;
+  vocabulary: Vocabulary;
+  viewing: boolean;
+  onViewed: () => void;
+}) {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { session } = useAuth();
+  const userId = session?.userId;
+  const view = resolveView(search, holdingsOf(accounts, vocabulary));
+  // Every filter changes this screen in place: nobody asked to go to its top.
+  const change = (patch: Partial<ReportSearch>) =>
+    navigate({ search: (old) => withChange(old, patch), resetScroll: false });
+  /*
+   * Every category on this screen arrives as a value and nothing else — a
+   * summary bucket's label *is* its key — so one this person wrote would read
+   * as `custom:mascotas` in a legend without their own name for it.
+   */
+  const labels = categoryLabels(vocabulary.categories);
+  const nameOf = (category: string | null) =>
+    category === null ? "Sin comercio" : labelFrom(labels, category);
+
+  // Only for the name of the one picked, which the list before it already had.
+  const { data: byMerchant } = useQuery({
+    ...readsFor(view).merchants,
+    placeholderData: keepPreviousData,
+  });
+  const listed = byMerchant?.groups.find(({ key }) => key === view.merchantId)?.label;
+  // A period without it, a saved view or a link does not bring its name.
+  const { data: named } = useQuery({
+    ...merchantQuery(view.merchantId ?? ""),
+    enabled: view.merchantId !== undefined && listed === undefined,
+  });
+  const merchant = listed ?? (view.merchantId ? named?.display_name : undefined);
+  const about =
+    (view.merchantId && merchant) ||
+    (view.category ? nameOf(view.category) : undefined);
+
+  const standing = useStanding(view, about);
+  const plan = useAllowance(view);
+  const figures = standing.state === "ready" ? standing.value?.figures : undefined;
+  const empty =
+    figures !== undefined && isZero(figures.spent) && isZero(figures.incoming);
+  // Every merchant is one row and every day has nothing before it.
+  const comparable = !view.merchantId && !view.day;
+  // Over several months the columns above already say this of a filter.
+  const cash = view.mode === "run" || (!view.category && !view.merchantId);
+  const half = (alone: boolean) => (alone ? "lg:col-span-2" : undefined);
+
+  return (
+    <div className="flex flex-col gap-6">
+      {userId ? (
+        <MonthRecap userId={userId} view={view} search={search} nameOf={nameOf} />
+      ) : null}
+
+      <ReportFilters
         search={search}
         view={view}
         accounts={accounts.accounts}
-        currencies={heldCurrencies(accounts)}
-        onChange={(next) =>
-          navigate({ search: (old: ReportSearch) => ({ ...old, ...next }) })
-        }
+        currencies={accounts.net_worth.map((entry) => entry.currency)}
+        onChange={change}
+        onReset={() => navigate({ search: {}, resetScroll: false })}
       />
 
-      {now === null ? (
-        <NothingHere />
+      <ActiveFilters
+        view={view}
+        search={search}
+        nameOf={nameOf}
+        merchant={merchant}
+        onChange={change}
+      />
+
+      {empty ? (
+        !isWhole(view) ? (
+          <NothingFiltered />
+        ) : standing.value?.lived ? (
+          <NothingYet search={search} running={view.running && view.month !== null} />
+        ) : (
+          <NothingHere />
+        )
       ) : (
-        <>
-          <section
-            aria-label="Cifras del periodo"
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Block
+            shown={standing}
+            what="cómo vas"
+            skeleton={<StandingSkeleton />}
+            className="lg:col-span-2"
           >
-            <StatTile
-              label="Gastos"
-              icon={ArrowUpRight}
-              hue="accent"
-              to={{
-                to: "/transacciones",
-                search: drilldown(view, { direction: "outgoing" }),
-              }}
-              caption={
-                <Compared
-                  delta={
-                    <Delta
-                      previous={before?.outgoing}
-                      current={now.outgoing}
-                      lowerIsBetter
-                    />
-                  }
-                  previous={before?.outgoing}
-                  currency={currency}
-                />
-              }
-              chart={<Sparkline values={outgoingRun} className="text-accent" />}
-            >
-              <CountUpMoney
-                amount={now.outgoing}
-                currency={currency}
-                size="md"
-                tone="negative"
+            {({ view, figures, bills }) => (
+              <HowAmIDoing
+                view={view}
+                standing={figures}
+                bills={bills}
+                allowance={allowanceFor(plan.data, view)}
+                planning={plan.waiting && isWhole(view) && !view.accountId}
+                hidden={hiddenKeys(search.ocultas)}
+                onHide={(keys) => change({ ocultas: keys.join(",") || undefined })}
               />
-            </StatTile>
+            )}
+          </Block>
 
-            <StatTile
-              label="Ingresos"
-              icon={ArrowDownLeft}
-              hue="green"
-              to={{
-                to: "/transacciones",
-                search: drilldown(view, { direction: "incoming" }),
-              }}
-              caption={
-                <Compared
-                  delta={<Delta previous={before?.incoming} current={now.incoming} />}
-                  previous={before?.incoming}
-                  currency={currency}
-                />
-              }
-              chart={<Sparkline values={incomingRun} className="text-incoming" />}
-            >
-              <CountUpMoney
-                amount={now.incoming}
-                currency={currency}
-                size="md"
-                tone="positive"
-              />
-            </StatTile>
+          <Explorer
+            view={view}
+            about={about}
+            grouping={search.por}
+            onChange={change}
+            nameOf={nameOf}
+            className="lg:col-span-2"
+          />
 
-            <StatTile
-              label="Balance"
-              icon={Scale}
-              hue="cyan"
-              // Both directions, which is what a balance is made of.
-              to={{ to: "/transacciones", search: drilldown(view) }}
-              caption={
-                <Compared
-                  delta={
-                    <span className="text-faint">
-                      {netOf(now) >= 0
-                        ? "Te quedó a favor"
-                        : "Gastaste más de lo que entró"}
-                    </span>
-                  }
-                  previous={before?.net}
-                  currency={currency}
-                />
-              }
-              chart={<Sparkline values={netRun} className="text-cyan" />}
-            >
-              <CountUpMoney
-                amount={now.net}
-                currency={currency}
-                size="md"
-                signed
-                tone={netOf(now) >= 0 ? "positive" : "negative"}
-              />
-            </StatTile>
-
-            <StatTile
-              label="Gasto diario"
-              icon={CalendarDays}
-              hue="violet"
-              caption={
-                <Compared
-                  delta={
-                    <span className="text-faint">
-                      Promedio en {elapsedDays(range)} días
-                    </span>
-                  }
-                  currency={currency}
-                />
-              }
-              chart={<Sparkline values={paceRun} className="text-violet" />}
-            >
-              <CountUpMoney
-                amount={perDay(now.outgoing, range)}
-                currency={currency}
-                size="md"
-              />
-            </StatTile>
-          </section>
-
-          <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-            <Panel
-              title="Flujo de caja"
-              hint="Lo que entró contra lo que salió, periodo a periodo."
-            >
-              <Legend
-                entries={flowSeries.map((band) => ({
-                  key: band.key,
-                  label: band.label,
-                  tone: band.tone,
-                }))}
-                hidden={hiddenFlow}
-                onToggle={(key) =>
-                  setHiddenFlow((now) => toggled(now, key, flowSeries))
-                }
-              />
-              <Columns
-                key={hiddenFlow.join()}
-                mode="grouped"
-                buckets={bucketsOf(flow, interval)}
-                series={shownFlow}
-                currency={currency}
-                caption="Ingresos y gastos por periodo"
-                movementsOf={(index) => {
-                  const bucket = flow.buckets[index];
-                  return bucket ? bucketDrilldown(view, bucket) : null;
-                }}
-              />
-            </Panel>
-
-            <Panel
-              title="Gastos por categoría"
-              hint={
-                before === null
-                  ? "En qué se fue la plata este periodo."
-                  : `Comparado con ${describePrevious(byCategory)}.`
-              }
-            >
-              <Link
-                to="/reportes/categoria"
-                search={{ mes: categoryMonthOf(range) }}
-                className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-xs hover:underline"
-              >
-                Ver una categoría en detalle
-                <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-              <RankedBars
-                rows={rankedRows(byCategory, {
-                  view,
-                  hues,
-                  label: (group) =>
-                    group.key === null ? "Sin comercio" : labelFrom(labels, group.key),
-                  link: (group) =>
-                    group.key === null ? undefined : { category: group.key },
-                })}
-                currency={currency}
-                empty="No hay gastos registrados en este periodo."
-              />
-            </Panel>
-          </div>
-
-          <Panel
-            title="En qué se va, periodo a periodo"
-            hint="Cada banda es una categoría. Se ordenan una sola vez sobre todo el rango, así que la pila es comparable de una barra a otra."
-          >
-            <Legend
-              entries={bands.map((band) => ({
-                key: band.key,
-                label: band.label,
-                tone: band.tone,
-              }))}
-              hidden={hiddenBands}
-              onToggle={(key) => setHiddenBands((now) => toggled(now, key, bands))}
-              onFocusKey={setFocusBand}
+          {cash ? (
+            <CashCard view={view} about={about} className={half(!comparable)} />
+          ) : null}
+          {comparable ? (
+            <ChangedCard
+              view={view}
+              search={search}
+              standing={standing}
+              nameOf={nameOf}
+              onChange={change}
+              className={half(!cash)}
             />
-            <Columns
-              key={hiddenBands.join()}
-              mode="stacked"
-              highlight={focusBand}
-              buckets={bucketsOf(trend, interval)}
-              series={shownBands}
-              currency={currency}
-              caption="Gasto por categoría y periodo"
-              movementsOf={(index) => {
-                const bucket = trend.buckets[index];
-                return bucket
-                  ? bucketDrilldown(view, bucket, { direction: "outgoing" })
-                  : null;
-              }}
-            />
-          </Panel>
-
-          <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-            <Panel
-              title="Dónde más gastas"
-              hint="Los comercios que más pesan en el periodo."
-            >
-              <RankedBars
-                rows={rankedRows(byMerchant, {
-                  view,
-                  // Merchants appear nowhere else on the screen, so length
-                  // carries the whole story and one hue is enough.
-                  hues: null,
-                  label: (group) => (group.key === null ? "Sin comercio" : group.label),
-                  link: (group) =>
-                    group.key === null ? undefined : { merchant: group.key },
-                })}
-                currency={currency}
-                empty="Todavía no hay comercios reconocidos en este periodo."
-              />
-            </Panel>
-
-            <Panel title="Por día de la semana" hint="Cuándo se te va la plata.">
-              <Columns
-                mode="grouped"
-                buckets={WEEKDAYS.map((day) => ({
-                  key: day.key,
-                  label: day.short,
-                  full: day.full,
-                }))}
-                series={weekdaySeries(byWeekday, currency)}
-                currency={currency}
-                caption="Gasto por día de la semana"
-              />
-            </Panel>
-          </div>
-
-          <Panel
-            title="Tus mayores gastos"
-            hint="Los movimientos más grandes del periodo, de uno en uno."
-          >
-            <Biggest transactions={largest.transactions} />
-          </Panel>
-        </>
+          ) : null}
+        </div>
       )}
+
+      <Sheet open={viewing} onClose={onViewed} title="Tus vistas">
+        {userId ? (
+          <Views
+            userId={userId}
+            search={search}
+            suggestion={suggestedName(search, {
+              category: view.category && nameOf(view.category),
+              merchant,
+              account: accounts.accounts.find(({ id }) => id === view.accountId)?.name,
+            })}
+            onOpen={(search) => {
+              onViewed();
+              navigate({ search });
+            }}
+          />
+        ) : null}
+      </Sheet>
+    </div>
+  );
+}
+
+/** The month that closed, over the first week of the next. Without it, nothing. */
+function MonthRecap({
+  userId,
+  view,
+  search,
+  nameOf,
+}: {
+  userId: string;
+  view: View;
+  search: ReportSearch;
+  nameOf: (category: string | null) => string;
+}) {
+  const [closed, setClosed] = useState(false);
+  const month = closed ? null : recapFor(userId, search);
+  const enabled = month !== null;
+  const groups = useQuery({ ...recapRead(view, month ?? currentMonthKey()), enabled });
+  const lived = useQuery({ ...readsFor(view).lived, enabled });
+  if (month === null || groups.isError || lived.isError) return null;
+  if (!groups.data || !lived.data) {
+    return <div aria-hidden className="shimmer h-40 rounded-card bg-surface-raised" />;
+  }
+  const recap = recapOf({
+    month,
+    lived: lived.data,
+    categories: groups.data,
+    currency: view.currency,
+  });
+  if (!recap) return null;
+
+  return (
+    <div className="reveal">
+      <RecapCard
+        recap={recap}
+        currency={view.currency}
+        previousName={monthName(monthKeyMinus(recap.month, 1))}
+        nameOf={nameOf}
+        onClose={() => {
+          setClosed(true);
+          markRecapSeen(userId, recap.month);
+        }}
+      />
     </div>
   );
 }
@@ -550,306 +380,48 @@ function ReportsScreen() {
 const HELP: PageHelp = {
   id: "reportes",
   points: [
-    "Toca una cifra, una categoría o una columna para ver sus movimientos.",
-    "Pasar plata entre tus cuentas no aparece como gasto.",
+    "Toca una categoría, un comercio o un día y toda la pantalla habla solo de eso. La «x» lo quita.",
+    "Reportes recuerda en este dispositivo cómo lo dejaste. «Volver a este mes» lo borra.",
+    "En «Vistas» le pones nombre a lo que miras seguido. Pasar plata entre tus cuentas no aparece como gasto.",
   ],
 };
 
 /* ------------------------------------------------------------------ parts */
 
-function Panel({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint: string;
-  children: ReactNode;
-}) {
+/** The period has movements; the filter is what leaves it empty. */
+function NothingFiltered() {
   return (
-    <Card lift={false} className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-medium text-base">{title}</h2>
-        <p className="mt-1 text-faint text-sm">{hint}</p>
-      </div>
-      {children}
+    <Card lift={false}>
+      <h2 className="font-medium">Nada con estos filtros en este periodo</h2>
+      <p className="mt-1 text-muted text-sm">
+        Quita un filtro de los de arriba, o cambia el periodo.
+      </p>
     </Card>
   );
 }
 
-/**
- * Identity, said in text as well as in colour.
- *
- * Always present once there are two bands: colour alone is not an identity
- * channel everybody has.
- */
-function toggled(hidden: string[], key: string, all: { key: string }[]): string[] {
-  if (hidden.includes(key)) return hidden.filter((entry) => entry !== key);
-  // The last visible series stays: an empty chart explains nothing.
-  return all.length - hidden.length > 1 ? [...hidden, key] : hidden;
-}
-
-function Legend({
-  entries,
-  hidden = [],
-  onToggle,
-  onFocusKey,
-}: {
-  entries: { key?: string; label: string; tone: string }[];
-  hidden?: string[];
-  onToggle?: (key: string) => void;
-  onFocusKey?: (key: string | null) => void;
-}) {
-  if (entries.length < 2) return null;
-
+/** An empty period, for somebody who has others with something in them. */
+function NothingYet({ search, running }: { search: ReportSearch; running: boolean }) {
   return (
-    <ul className="-mt-1 flex flex-wrap gap-x-1 gap-y-1">
-      {entries.map((entry) => {
-        const key = entry.key ?? entry.label;
-        const off = hidden.includes(key);
-        return (
-          // Keyed by the band's own key where there is one: two bands can
-          // share a label, and a duplicate React key drops one of them.
-          <li key={key}>
-            <label
-              onPointerEnter={() => onFocusKey?.(key)}
-              onPointerLeave={() => onFocusKey?.(null)}
-              className={cn(
-                "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent hover:bg-surface-raised active:bg-surface-raised",
-                off ? "text-faint line-through" : "text-muted",
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={!off}
-                onChange={() => onToggle?.(key)}
-                onFocus={() => onFocusKey?.(key)}
-                onBlur={() => onFocusKey?.(null)}
-                className="sr-only"
-              />
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full transition-opacity duration-150",
-                  entry.tone,
-                  off && "opacity-30",
-                )}
-              />
-              {entry.label}
-            </label>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** What the tile's figure was before, said once under the change. */
-function Compared({
-  delta,
-  previous,
-  currency,
-}: {
-  delta: ReactNode;
-  previous?: string;
-  currency: string;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      {delta}
-      {previous !== undefined ? (
-        <span className="text-faint">
-          Antes{" "}
-          <Money
-            amount={previous}
-            currency={currency}
-            size="sm"
-            className="text-xs text-muted"
-          />
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function Filters({
-  search,
-  view,
-  accounts,
-  currencies,
-  onChange,
-}: {
-  search: ReportSearch;
-  view: View;
-  accounts: Account[];
-  currencies: string[];
-  onChange: (next: Partial<ReportSearch>) => void;
-}) {
-  const active = search.periodo ?? "mes";
-
-  return (
-    <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {PRESETS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() =>
-              onChange(
-                entry.id === "custom"
-                  ? { periodo: "custom" }
-                  : { periodo: entry.id, from: undefined, to: undefined },
-              )
-            }
-            className={cn(
-              "rounded-lg border px-3 py-2 text-sm transition-colors duration-150 active:bg-surface-raised",
-              active === entry.id
-                ? "border-accent/50 bg-accent/12 text-text"
-                : "border-line text-muted hover:border-accent/30 hover:text-text",
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-
-      {active === "custom" ? (
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-muted text-xs">
-            Desde
-            <input
-              type="date"
-              value={search.from ?? ""}
-              onChange={(event) => onChange({ from: event.target.value })}
-              className="rounded-lg border border-line bg-ink px-3 py-2 text-sm text-text focus:border-accent focus:outline-none"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-muted text-xs">
-            Hasta
-            <input
-              type="date"
-              value={search.to ?? ""}
-              onChange={(event) => onChange({ to: event.target.value })}
-              className="rounded-lg border border-line bg-ink px-3 py-2 text-sm text-text focus:border-accent focus:outline-none"
-            />
-          </label>
-          {/*
-           * Until both are picked there is no window to chart, so the screen
-           * falls back to this month — and says so, rather than letting the
-           * dates below quietly disagree with the chip above.
-           */}
-          {!search.from || !search.to ? (
-            <p className="text-faint text-xs">
-              Elige las dos fechas. Mientras tanto se muestra este mes.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3 border-line/70 border-t pt-3">
-        <p className="text-faint text-sm">
-          {formatDate(view.range.from)} a {formatDate(view.range.to - 1)}
-        </p>
-
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {accounts.length > 0 ? (
-            <Select
-              variant="compact"
-              label="Cuenta"
-              placeholder="Todas las cuentas"
-              value={search.cuenta ?? ""}
-              onChange={(event) =>
-                onChange({ cuenta: event.target.value || undefined })
-              }
-              options={accounts.map((account) => ({
-                value: account.id,
-                label: account.name,
-              }))}
-            />
-          ) : null}
-
-          {/*
-           * Only worth a control when there is a choice to make. Nothing here
-           * converts between currencies, so this switches which one the whole
-           * screen reports — it never adds two together.
-           */}
-          {currencies.length > 1 ? (
-            <Select
-              variant="compact"
-              label="Moneda"
-              value={view.currency}
-              onChange={(event) => onChange({ moneda: event.target.value })}
-              options={currencies.map((code) => ({ value: code, label: code }))}
-            />
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Delta({
-  previous,
-  current,
-  lowerIsBetter = false,
-}: {
-  previous?: string;
-  current: string;
-  lowerIsBetter?: boolean;
-}) {
-  if (previous === undefined) return null;
-  const change = percentChange(previous, current);
-  if (change === null) return null;
-
-  const rounded = Math.round(change * 10) / 10;
-  if (rounded === 0) return <span className="text-faint">Igual que antes</span>;
-
-  const good = lowerIsBetter ? rounded < 0 : rounded > 0;
-  return (
-    <span className={good ? "text-incoming" : "text-outgoing"}>
-      {rounded > 0 ? "↑" : "↓"} {Math.abs(rounded)}%{" "}
-      <span className="text-faint">vs periodo anterior</span>
-    </span>
-  );
-}
-
-function Biggest({ transactions }: { transactions: Transaction[] }) {
-  if (transactions.length === 0) {
-    return (
-      <p className="py-6 text-center text-muted text-sm">
-        No hay gastos registrados en este periodo.
-      </p>
-    );
-  }
-
-  return (
-    <ol className="-mx-2 flex flex-col">
-      {transactions.map((movement, index) => (
-        <li key={movement.id}>
-          <Link
-            to="/transacciones/$transactionId"
-            params={{ transactionId: movement.id }}
-            className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-surface-raised"
-          >
-            <span
-              aria-hidden
-              className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-raised text-faint text-xs tabular"
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">
-                {movement.merchant?.display_name ?? movement.counterparty}
-              </p>
-              <p className="truncate text-faint text-xs">
-                {formatDate(movement.occurred_at)}
-              </p>
-            </div>
-            <Money amount={movement.amount} currency={movement.currency} size="sm" />
-          </Link>
-        </li>
-      ))}
-    </ol>
+    <Card lift={false}>
+      <h2 className="font-medium">
+        {running
+          ? "Todavía no hay movimientos este mes"
+          : "Sin movimientos en este periodo"}
+      </h2>
+      <Link
+        to="/reportes"
+        search={withChange(search, {
+          periodo: running ? "mes-pasado" : undefined,
+          from: undefined,
+          to: undefined,
+        })}
+        className={TEXT_LINK}
+      >
+        {running ? "Ver el mes pasado" : "Ver este mes"}
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    </Card>
   );
 }
 

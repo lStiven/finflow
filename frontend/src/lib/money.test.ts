@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  averageOf,
+  compareAmounts,
   describeBalance,
   differenceOf,
+  dividedBy,
   formatMoney,
   formatSignedMoney,
   isZero,
+  roundedTo,
+  shareOf,
   signOf,
   sumOf,
 } from "@/lib/money";
@@ -165,5 +170,60 @@ describe("sumOf", () => {
   it("is zero for nothing, and null for what it cannot read", () => {
     expect(sumOf([])).toBe("0");
     expect(sumOf(["10", "abc"])).toBeNull();
+  });
+});
+
+describe("averageOf", () => {
+  it("is exact where a float is not", () => {
+    // Through floats this one loses its last digits.
+    expect(averageOf(["9007199254740993.10", "9007199254740993.30"])).toBe(
+      "9007199254740993.20",
+    );
+  });
+
+  it("rounds once, to the cent, half away from zero", () => {
+    expect(averageOf(["100", "100", "101"])).toBe("100.33");
+    expect(averageOf(["0.01", "0.02"])).toBe("0.02");
+    expect(averageOf(["-0.01", "-0.02"])).toBe("-0.02");
+  });
+
+  it("has no answer for nothing, or for something that is not a figure", () => {
+    expect(averageOf([])).toBeNull();
+    expect(averageOf(["100", "N/A"])).toBeNull();
+  });
+});
+
+describe("dividedBy", () => {
+  it("splits an amount over days, and refuses to split it over none", () => {
+    expect(dividedBy("1000000", 3)).toBe("333333.33");
+    expect(dividedBy("1000000", 0)).toBeNull();
+    expect(dividedBy("5", 1000)).toBe("0.01");
+  });
+});
+
+describe("shareOf", () => {
+  it("multiplies before it divides, so a rate never brings its own error", () => {
+    // 2.105.300 over 26 days, for the 5 that are left. Rounding the daily rate
+    // first would give 404865.40.
+    expect(shareOf("2105300", 5, 26)).toBe("404865.38");
+    expect(shareOf("100", 0, 26)).toBe("0.00");
+    expect(shareOf("100", 5, 0)).toBeNull();
+  });
+});
+
+describe("roundedTo", () => {
+  it("reads an estimate in thousands, half away from zero", () => {
+    expect(roundedTo("4331965.38", 1000)).toBe("4332000");
+    expect(roundedTo("1500", 1000)).toBe("2000");
+    expect(roundedTo("-1500", 1000)).toBe("-2000");
+    expect(roundedTo("12.40", 1)).toBe("12");
+  });
+});
+
+describe("compareAmounts", () => {
+  it("compares as figures, not as text", () => {
+    expect(compareAmounts("9", "10")).toBe(-1);
+    expect(compareAmounts("10.0", "10")).toBe(0);
+    expect(compareAmounts("9007199254740993", "9007199254740992")).toBe(1);
   });
 });

@@ -1369,6 +1369,14 @@ way out, and still stores nothing.
   somebody had to find their own `chat_id`, which no Telegram screen shows.
   The cost is a public webhook, below.
 
+- **A computer without Telegram gets the link as a QR code** (2026-12-26). The
+  browser fails to open `tg:` without telling the page, so nothing can detect it
+  and the box waited forever. The code is drawn in the page by `lib/qr.ts`: the
+  link is a live credential, so no QR service may see it. It is our own hundred
+  lines rather than a library because it only has to draw one short link; its
+  tests hold drawings made by another encoder. If something else ever needs a QR
+  code, use a library instead of growing that file.
+
 - **The webhook is a product path, and the secret header is all of its door**
   (2026-09-14). Unlike `/ingestion/bank-notifications`, which stays unmounted
   outside `ENVIRONMENT=local`, this one is mounted everywhere — it is how
@@ -2528,8 +2536,8 @@ to whatever ends up serving the bundle, which the bundle is not told.
 
 ### Reportes, the screen (2026-09-02)
 
-- **Charts are boxes, not SVG — the ring and the sparkline stay the
-  exception.** Those two are geometry, so they earn a `viewBox`. Columns and
+- **Charts are boxes, not SVG — the ring, the sparkline and the running total
+  stay the exception.** Those are geometry, so they earn a `viewBox`. Columns and
   bars are rectangles on a baseline, and ordinary layout gives them three
   things SVG would have to reinvent: hit targets big enough to hover on a
   phone, an axis band that grows with its labels instead of being clipped by
@@ -2538,28 +2546,23 @@ to whatever ends up serving the bundle, which the bundle is not told.
   every one of them arrives with a layout engine, a tooltip system and a tick
   formatter this would never use.
 
-- **The existing `chart-1..6` tokens were kept, knowingly failing one check.**
-  Run through the palette validator against the dark surface, the ramp fails
-  the lightness band (cyan and green sit at L 0.78, above the 0.48–0.67 the
-  dark band wants) and, with `chart-6` counted as a seventh categorical slot,
-  the chroma floor. It passes everything that decides whether two bands can
-  be told apart: colour-blind separation ΔE 13.0 against a floor of 8, a
-  normal-vision worst pair at 26.8, and contrast ≥3:1 on all six. Repainting
-  the tokens would repaint the dashboard's donut too, which is out of scope
-  for a new screen. `chart-6` is not a seventh hue: it is the de-emphasis gray
-  reserved for the folded remainder, which is why it is excluded from
-  `BAND_FILL` rather than sitting at the end of it.
-
-- **One palette for the screen, built from the category ranking and shared.**
-  A category is the same colour in the ranked list and in the stacked run
-  beside it, because colour follows the entity and not the row it happens to
-  occupy in whichever chart is drawing. Rebuilding it per chart is how a
-  filter ends up repainting the survivors.
+- **A category has one colour, everywhere, and it is written down.** Colours
+  used to be handed out by rank, once per screen; that kept two charts
+  agreeing with each other and nothing else, so Salud was blue in «Este mes»
+  and the remainder's grey in «6 meses». The map in `charts/palette.ts` is by
+  category value, and Resumen reads it too. Only seven hues stay apart on this
+  ground — validated in token order, worst neighbour ΔE 9.4 under
+  colour-blind vision and 28.4 under normal, all ≥3:1 — so the categories
+  people take for a pair share one and the second is hatched, and the ones a
+  user writes are dotted, placed by a hash of the name. Compared **every pair
+  against every other** the set does not pass (orange and ochre meet under
+  deuteranopia), and no fifteen colours would: that is why the name and the
+  amount are always written beside the mark, never left to the colour.
 
 - **Three different nulls, and conflating any two of them lies.** On this
   surface `key: null` inside `groups`/`series` is a bucket the grouping
   **could not place** — a counterparty no merchant owns yet, real spending
-  with a real hue. `others` is the tail `top`/`series` **folded**: it is not
+  with its own mark. `others` is the tail `top`/`series` **folded**: it is not
   an identity, it wears the gray, and it carries no key because unlike a real
   bucket it cannot be reopened as the movements behind it. And
   `previous_totals` absent means **not compared** while `[]` means *compared
@@ -2568,27 +2571,102 @@ to whatever ends up serving the bundle, which the bundle is not told.
   renamed somebody's unattributed spending into a remainder already on the
   chart; `reports/shape.ts` exists so those rules have somewhere to be tested.
 
-- **A running period ends at *now*, which is what makes `compare` honest.**
-  "Este mes" asks for `to = now` rather than the end of the month, so the API's
-  previous window is the same elapsed stretch of the month before. Asking for
-  the whole month instead would compare three lived days against thirty-one
-  and report spending down by 90% every time — the same trap the dashboard's
-  `previousToDate` avoids, solved here by the range rather than by a second
-  query. `now` is rounded down to the hour, or it lands in a react-query key
-  and every render becomes a fresh query.
+- **A running period ends at *now* and is compared with the same days, not with
+  the API's `compare`.** This entry used to claim the opposite: that ending at
+  now made `compare` honest, because its window is the same *length*. It is,
+  and it is the wrong window — immediately before, so on the 26th of December
+  it covered the 5th to the 30th of November, left out the rent of the 1st and
+  reported 136% more spending in a month that was 26% up. `sameDaysBefore` in
+  `lib/periods.ts` moves both ends back by whole months instead, capped at the
+  end of a shorter one, and Resumen reads the same function: «Este mes» has to
+  be one figure and one change on both screens. The cost is a second read per
+  comparison. `now` is the end of the running hour: to the second it would be
+  a fresh query on every render, and rounded down it hid the hour's purchases.
 
-- **The interval is derived from the range, never picked per chart.** Filters
-  belong in one row that scopes everything below it, so a per-chart control
-  would let two charts on the same screen describe different windows. Day up
-  to a month, week up to about four, month beyond — thresholds about
-  legibility, not about the data.
+- **A percentage is shown only when its base means something.** «3278% más»
+  over $ 9.000 is correct and useless. Under a small base, or past 200%, the
+  difference in money stands alone (`lib/change.ts`); the amount always leads.
 
-- **Seven reads, and the accounts one first.** The currency is read off the
-  accounts and is a parameter of every other call, because a report ranked by
-  amount cannot be asked for without one. So the loader awaits that one query
-  and fans out the rest — almost always a cache hit, since every screen loads
-  it. The seven each scan the user's partition; at this deployment's volume
-  that is the same cost the dashboard already pays six times over.
+- **Reportes keeps its whole choice in the address, and the last one in this
+  browser.** A link that says anything wins, then the last view, then this
+  month; `reports/view.ts` holds the rule and the reading of both, equally
+  untrusted. Both the restore and the saving happen in `beforeLoad`: saved
+  once rendered, a filter somebody left through at once was lost. The restore
+  replaces the address:
+  after rendering it would show the wrong view first, and pushing it would
+  leave an entry «Atrás» could never get past. It happens only on *arriving*,
+  because once there an empty address is «Volver a este mes» or «Atrás». What
+  is stored is the choice by name, never an amount and never the days «este
+  mes» meant. Per device on purpose: syncing it needs an endpoint, and it was
+  left for later.
+
+- **Tapping a row filters the whole screen and moves to the next grouping.**
+  Four blocks used to say the same spending four ways, and tapping one left
+  the screen. A category opens on its merchants and a merchant on its days,
+  because on the same grouping the list would be the one row just tapped. A
+  day narrows the figure and the lists but not the chart: a running total of
+  one day is a point. Whether there is data to compare with is read off the
+  **unfiltered** days — a category with nothing in November spent nothing
+  there, which is not a November without Finflow. «Sin comercio» leads to
+  classify and does not filter, because the API has no such filter. The day
+  is the one thing in the address that is not remembered.
+
+- **«Cierre estimado» leaves two things out on purpose.** It is what was
+  spent, plus the bills still due this month, plus the days left at the pace
+  of everything that was *not* a bill: the rent of the 1st inside that pace
+  would be charged again a little each day. A bill is matched by the day its
+  money moved (`settled_at` with a `movement_id`), not by the day it was due.
+  An overdue bill nobody answered for is counted and linked, never added: it
+  may have been paid already and be inside the spending. Nothing is estimated
+  before the 7th, without a whole month behind, or with one account chosen
+  when some bill names none.
+
+- **Over several months the question is what a normal one costs.** A running
+  total of half a year only goes up. So each month is a column and the figure
+  is the average of the months that closed and were lived whole; months before
+  the first movement are not months of nothing, and «Qué cambió» compares the
+  last closed one with the ones before it. For the same reason a month begun
+  half way is still compared, as Resumen does, but says since when there is
+  data, and offers no estimate and no list of changes.
+
+- **«Qué cambió» says how often, never why.** «Por 3 compras más» appears only
+  when buying more often explains at least half of the difference at the usual
+  size; otherwise both counts are given. Declaring a bill is offered only in
+  categories that are paid and not bought: clothes every month look like a
+  series to the detector, and are not a bill.
+
+- **Every block of Reportes loads, refreshes and fails on its own.** The loader
+  used to await every read, so the slowest one held the whole screen and one
+  that failed replaced it. It now only starts them, and nobody waits for it.
+  Accounts and categories still come first, because the currency is a
+  parameter of every other call. A block keeps its last whole answer until the
+  next one is whole (`useShown`): `keepPreviousData` holds each read apart, and
+  a block of three would mix two filters while they land. When the next answer
+  fails, the old figure goes, because under a new filter it is a wrong one.
+  Suspense was rejected for this: a deferred update waits for its slowest
+  boundary, which is the thing being avoided.
+
+- **One chart per question, and no spinner.** Reducing the screen to one chart
+  was tried and turned down by the owner. What goes out over the month is a
+  line, what it is made of a ring, what came in against what went out pairs of
+  columns, when it happened a calendar, what changed bars to either side of the
+  middle. The calendar's heat is by quarters of the days with spending: against
+  the dearest day, the rent leaves every other one the same colour. Waiting is
+  an outline in the shape of the chart to come; refreshing is a light over
+  figures that stay at full strength.
+
+- **A filter does not move the page.** `resetScroll: false` is not enough: what
+  is above the list changes height with the filter, and Safari does not anchor
+  the scroll, so `holdStill` keeps what was touched where it was until
+  somebody scrolls.
+
+- **Named views live in this device, and so does «ya vi el cierre».** They
+  hold the address and never an amount, so nothing about somebody's money is
+  written outside the API. Deleting one offers «Deshacer» instead of asking
+  first: it is a name, and it comes back whole. Sharing them between devices
+  needs an endpoint, which was left out on purpose. The recap of the month that
+  closed shows for its first seven days, only over the view nobody has touched,
+  and once closed it does not come back for that month.
 
 ### Frontend (2026-08-29)
 
@@ -2747,10 +2825,8 @@ to whatever ends up serving the bundle, which the bundle is not told.
   `toChartValue` for slice angles and `percentChange` for the vs-last-month
   badge. Both are ratios rendered as geometry or a rounded percentage, where
   an error of 1e-15 is not observable; every *figure* beside them still comes
-  from the original decimal string. The one visible leak is the "Otros" wedge,
-  whose amount is a float sum — acceptable because each exact amount is one
-  category away. If a screen ever needs a total it can be held to, add a
-  decimal library rather than widening this exception.
+  from the original decimal string. The folded «Otras» part is summed with
+  `sumOf`, through integers, like every other figure derived on this side.
 
 - **The month comparison is same-distance, not month-against-month.** The
   dashboard asks the summary for two windows: this month to date, and the

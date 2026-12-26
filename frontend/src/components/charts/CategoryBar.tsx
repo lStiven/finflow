@@ -20,19 +20,11 @@ export type Part = {
   amount: string;
   /** Its share of the total, 0 to 1. Drives the drawing only. */
   share: number;
+  /** Its own fill, from `palette`: the category's, not the row's. */
+  tone: string;
   /** The same figure at this point last month, when there was one. */
   previous?: string;
 };
-
-/* Whole class names, so Tailwind's scanner finds them. */
-const FILLS = [
-  "bg-chart-1",
-  "bg-chart-2",
-  "bg-chart-3",
-  "bg-chart-4",
-  "bg-chart-5",
-  "bg-chart-6",
-] as const;
 
 export function CategoryBar({
   parts,
@@ -59,7 +51,7 @@ export function CategoryBar({
         className="flex h-6 origin-left gap-0.5 overflow-hidden rounded-full"
         style={{ animation: "grow-from-zero 700ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
       >
-        {parts.map((part, index) => (
+        {parts.map((part) => (
           <button
             key={part.key}
             type="button"
@@ -67,7 +59,7 @@ export function CategoryBar({
             aria-pressed={active === part.key}
             className={cn(
               "h-full min-w-1 cursor-pointer transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
-              FILLS[index % FILLS.length],
+              part.tone,
               active !== null && active !== part.key ? "opacity-25" : null,
             )}
             style={{ flex: `${part.share} 1 0` }}
@@ -97,15 +89,12 @@ export function CategoryBar({
       </div>
 
       <ul className="-mx-2 flex flex-col">
-        {parts.map((part, index) => {
+        {parts.map((part) => {
           const row: ReactNode = (
             <>
               <span
                 aria-hidden
-                className={cn(
-                  "size-2.5 shrink-0 rounded-sm",
-                  FILLS[index % FILLS.length],
-                )}
+                className={cn("size-2.5 shrink-0 rounded-sm", part.tone)}
               />
               <span className="min-w-0 flex-1 break-words">{part.label}</span>
               <span className="w-10 shrink-0 text-right text-faint text-xs tabular">

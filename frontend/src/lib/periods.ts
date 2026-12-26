@@ -1,23 +1,27 @@
 /**
- * The window a report covers, and how finely to slice it.
+ * The window a report covers.
  *
  * One decision drives the whole screen, so it lives in one place: the range
- * picks the interval the time charts step by, the previous window every delta
- * is measured against, and the days a drill-down link lands on.
+ * picks the previous window every delta is measured against and the days a
+ * drill-down link lands on.
  *
- * The subtle part is where a running period stops. "Este mes" ends at *now*,
- * not at the end of the month — because `compare` on the API takes the window
- * of equal length immediately before, and a whole month against three elapsed
- * days reports spending down by most of it, every month, and is right about
- * nothing. Ending the window at now makes the comparison the same stretch of
- * the previous month automatically.
+ * The subtle part is where a running period stops, and what it is measured
+ * against. "Este mes" ends at *now*, and is compared with the **same days** of
+ * the month before: the 1st to the 26th against the 1st to the 26th. The
+ * API's own `compare` cannot say that — it takes the window of equal length
+ * immediately before, which on the 26th of December is the 5th to the 30th of
+ * November: a stretch without the 1st, so without the rent, and half of it
+ * days that this month has not lived yet. So the screens read the previous
+ * window themselves, and `sameDaysBefore` is the one place that names it.
  */
 
-import type { TrendInterval } from "@/api/queries";
 import {
   currentMonthKey,
+  formatDayMonth,
+  formatMonthKey,
   fromLocalInput,
   monthKeyMinus,
+  monthKeyOf,
   monthRange,
   nowInSeconds,
   previousMonthKey,
@@ -94,26 +98,114 @@ export function resolveRange(
   return start ? { from: start.from, to: now } : null;
 }
 
-/**
- * How wide one step of a time chart should be for a range this long.
- *
- * Daily columns over a year is 365 marks nobody can read, and monthly columns
- * over three weeks is one. The thresholds are where a chart stops being
- * legible rather than anything the data knows about.
- */
-export function intervalFor({ from, to }: Range): TrendInterval {
-  const days = (to - from) / DAY;
-  if (days <= 32) return "day";
-  if (days <= 130) return "week";
-  return "month";
+/** How many calendar months lie between two keys, `2026-11` to `2027-01` is 2. */
+function monthsBetween(first: string, last: string): number {
+  const [fromYear = 0, fromMonth = 0] = first.split("-").map(Number);
+  const [toYear = 0, toMonth = 0] = last.split("-").map(Number);
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth);
 }
 
 /**
- * The window `compare` measures against: the same length, immediately before.
+ * The window a period is compared with: the same days, one period earlier.
  *
- * The API computes this itself and reports it back; this mirrors it so the
- * screen can *name* the period it is comparing with before the answer lands.
+ * From the first of a month, both ends move back by whole months, so the 1st
+ * to the 26th meets the 1st to the 26th and a finished month meets a finished
+ * one whatever their lengths. A day the earlier month does not have is not
+ * borrowed from the next: on the 31st of March the comparison is all of
+ * February.
+ *
+ * A custom range that opens mid-month has no «same days» to speak of, so it
+ * takes the same number of days immediately before.
+ *
+ * `yearly` compares with last year's months instead of the ones just before,
+ * which is what «Este año» means. A range that reaches past now is measured
+ * only as far as now: the days still to come have spent nothing.
+ *
+ * `times` goes further back, always from the range itself: three months ago is
+ * its own days, not the days of a February that had already cut them short.
  */
-export function previousRange({ from, to }: Range): Range {
-  return { from: from - (to - from), to: from };
+export function sameDaysBefore(
+  range: Range,
+  {
+    yearly = false,
+    times = 1,
+    now = reportingNow(),
+  }: { yearly?: boolean; times?: number; now?: number } = {},
+): Range {
+  const { from } = range;
+  const to = from < now ? Math.min(range.to, now) : range.to;
+  const firstKey = monthKeyOf(from);
+  const lastKey = monthKeyOf(to - 1);
+  const opening = monthRange(firstKey);
+  const closing = monthRange(lastKey);
+
+  if (opening?.from !== from || !closing) {
+    const start = from - Math.ceil((to - from) / DAY) * DAY * times;
+    return { from: start, to: start + (to - from) };
+  }
+
+  const back = (yearly ? 12 : monthsBetween(firstKey, lastKey) + 1) * times;
+  const start = monthRange(monthKeyMinus(firstKey, back));
+  const end = monthRange(monthKeyMinus(lastKey, back));
+  if (!start || !end) return { from: from - (to - from), to: from };
+
+  return {
+    from: start.from,
+    to: to === closing.to ? end.to : Math.min(end.from + (to - closing.from), end.to),
+  };
+}
+
+/**
+ * The month being lived and the days it is compared with.
+ *
+ * Resumen and Reportes both read this, which is what makes «Este mes» one
+ * figure and one change on both. Asked per render rather than kept: a tab left
+ * open past the 31st would go on naming the old month.
+ */
+export function runningMonth(): {
+  month: string;
+  previousMonth: string;
+  range: Range;
+  previous: Range;
+} {
+  const month = currentMonthKey();
+  const range = resolveRange("mes") ?? { from: 0, to: DAY };
+  return {
+    month,
+    previousMonth: previousMonthKey(month),
+    range,
+    previous: sameDaysBefore(range),
+  };
+}
+
+/**
+ * A window in words: «noviembre» for a whole month, «1 al 26 de nov» for part
+ * of one, both dates when it crosses months.
+ */
+export function describeRange({ from, to }: Range): string {
+  const firstKey = monthKeyOf(from);
+  const lastKey = monthKeyOf(to - 1);
+  const whole = monthRange(firstKey);
+  const thisYear = currentMonthKey().slice(0, 4);
+  const yearOf = (key: string) =>
+    key.slice(0, 4) === thisYear ? "" : ` de ${key.slice(0, 4)}`;
+
+  if (whole && whole.from === from && whole.to === to) {
+    return `${formatMonthKey(firstKey).split(" ")[0]}${yearOf(firstKey)}`;
+  }
+
+  const first = formatDayMonth(from);
+  const last = formatDayMonth(to - 1);
+  if (first === last && firstKey === lastKey) return `${first}${yearOf(firstKey)}`;
+  if (firstKey === lastKey) {
+    return `${first.split(" ")[0]} al ${last}${yearOf(firstKey)}`;
+  }
+  return `${first}${firstKey.slice(0, 4) === lastKey.slice(0, 4) ? "" : yearOf(firstKey)} al ${last}${yearOf(lastKey)}`;
+}
+
+/** The same window after a verb or a «más que»: «en noviembre», «del 1 al 26 de nov». */
+export function describeWhen(range: Range): string {
+  const text = describeRange(range);
+  if (!/^\d/.test(text)) return `en ${text}`;
+  return text.includes(" al ") ? `del ${text}` : `el ${text}`;
 }

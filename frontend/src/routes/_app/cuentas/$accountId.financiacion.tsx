@@ -27,7 +27,6 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
-  Loader2,
   Percent,
   Plus,
   RefreshCw,
@@ -90,6 +89,7 @@ import { Field } from "@/components/ui/Field";
 import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
+import { Working } from "@/components/ui/Working";
 import { storyOf } from "@/guides/stories";
 import { decimalOf, formatAmountInput } from "@/lib/amount";
 import { cn } from "@/lib/cn";
@@ -1097,7 +1097,7 @@ function Waiting({
 
   return (
     <p className="flex items-center gap-2 text-muted text-sm">
-      <Loader2 className="size-4 animate-spin" aria-hidden />
+      <Working className="size-4" />
       Calculando…
     </p>
   );

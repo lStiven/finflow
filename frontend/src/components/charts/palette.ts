@@ -1,46 +1,81 @@
 /**
- * The categorical ramp, and the one gray that is not part of it.
+ * Which colour a category wears: always the same one, on every screen.
  *
- * Written out rather than assembled: Tailwind scans the source for whole
- * class names, and one built at runtime is never generated.
+ * It follows the category and never its place in a ranking. Handed out by
+ * rank, Salud was blue in «Este mes» and the grey of the remainder in
+ * «6 meses», and a reader who had learnt the first read the second wrong.
  *
- * Assigned in fixed order and never cycled. Past the sixth band the answer is
- * to fold the tail into the remainder — which is what the API's `top` and
- * `series` parameters already do — never to invent a seventh hue, because a
- * generated one is indistinguishable from an existing slot under colour-blind
- * vision.
+ * Seven hues are what stay apart on this ground, neighbours included, under
+ * colour-blind vision; there are fifteen categories. So the ones people take
+ * for a pair share a hue and the second is hatched — Transporte and
+ * Combustible, Entretenimiento and Suscripciones — instead of inventing an
+ * eighth hue nobody could tell from its neighbour. No pair of colours is ever
+ * the only thing that tells two categories apart: the name and the amount are
+ * always written beside the mark.
  *
- * `REMAINDER` is deliberately outside the ramp: it is the de-emphasis gray for
- * "Otros", which is not an identity but the absence of one.
+ * Whole class names, because Tailwind scans the source for them and one built
+ * at runtime is never generated.
  */
 
-export const BAND_FILL = [
-  "bg-chart-1",
-  "bg-chart-2",
-  "bg-chart-3",
-  "bg-chart-4",
-  "bg-chart-5",
+const TONES: Record<string, string> = {
+  groceries: "bg-chart-green",
+  restaurants: "bg-chart-orange",
+  transport: "bg-chart-blue",
+  fuel: "bg-chart-blue hatched",
+  utilities: "bg-chart-teal",
+  fees: "bg-chart-teal hatched",
+  shopping: "bg-chart-violet",
+  travel: "bg-chart-violet hatched",
+  health: "bg-chart-pink",
+  education: "bg-chart-pink hatched",
+  entertainment: "bg-chart-ochre",
+  subscriptions: "bg-chart-ochre hatched",
+  other: "bg-chart-other",
+  income: "bg-chart-other hatched",
+  transfers: "bg-chart-other hatched",
+  uncategorized: "bg-chart-none dotted",
+};
+
+/** For a category somebody wrote: the same hues, dotted, so none is taken for a shipped one. */
+const OWN_TONES = [
+  "bg-chart-green dotted",
+  "bg-chart-orange dotted",
+  "bg-chart-blue dotted",
+  "bg-chart-teal dotted",
+  "bg-chart-violet dotted",
+  "bg-chart-pink dotted",
+  "bg-chart-ochre dotted",
 ] as const;
 
-export const REMAINDER_FILL = "bg-chart-6";
+/** Spending no merchant owns yet. */
+export const UNPLACED_FILL = "bg-chart-none";
 
-/** The gray the remainder and anything unplaced wears. */
-export const REMAINDER_KEY = "__otros__";
+/** Several categories folded into one mark: the absence of an identity. */
+export const REMAINDER_FILL = "bg-chart-none hatched";
 
-/**
- * Which hue a bucket wears, by its position in the ranking it was read from.
- *
- * Built once per screen and shared by every chart on it, so a category is the
- * same colour in the bar list and in the stacked run beside it — colour
- * follows the entity, never its row number in whichever chart is drawing.
- */
-export function bandPalette(keys: (string | null)[]): Map<string | null, string> {
-  const hues = new Map<string | null, string>();
-  let slot = 0;
-  for (const key of keys) {
-    if (hues.has(key)) continue;
-    hues.set(key, BAND_FILL[slot] ?? REMAINDER_FILL);
-    slot += 1;
-  }
-  return hues;
+/** A series that is not a category: the plain colour of spending. */
+export const SPENDING_FILL = "bg-accent";
+
+/** The fill of one category, by its value; null is spending with no merchant. */
+export function categoryTone(category: string | null): string {
+  if (category === null) return UNPLACED_FILL;
+  return TONES[category] ?? OWN_TONES[slotOf(category)] ?? UNPLACED_FILL;
+}
+
+/** Stable across sessions and devices: it reads the name and nothing else. */
+function slotOf(name: string): number {
+  let hash = 0;
+  for (const letter of name) hash = (hash * 31 + (letter.codePointAt(0) ?? 0)) >>> 0;
+  return hash % OWN_TONES.length;
+}
+
+/** The same hue for a line, which takes a colour and not a class; null is all spending. */
+export function categoryColor(category: string | null): string {
+  return category === null ? "var(--color-accent)" : toneColor(categoryTone(category));
+}
+
+/** The hue inside a fill, for what is drawn and not filled by a class. */
+export function toneColor(tone: string): string {
+  const hue = /bg-(chart-[a-z]+)/.exec(tone)?.[1];
+  return `var(--color-${hue ?? "accent"})`;
 }

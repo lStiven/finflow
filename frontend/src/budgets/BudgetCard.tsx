@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Loader2, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Pencil, Trash2 } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 import { type BudgetProgress, useForgetBudget } from "@/api/queries";
 import { lookOf } from "@/bills/look";
@@ -17,6 +17,7 @@ import { Question } from "@/components/ui/AskFirst";
 import { Card } from "@/components/ui/Card";
 import { Failure } from "@/components/ui/Failure";
 import { HoldButton } from "@/components/ui/HoldButton";
+import { Working } from "@/components/ui/Working";
 import { cn } from "@/lib/cn";
 
 /** The state of its own save, said on the card it changed. */
@@ -194,7 +195,7 @@ export function BudgetCard({
               className="size-11 rounded-lg border-transparent bg-transparent p-0 text-faint hover:text-outgoing"
             >
               {forget.isPending ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden />
+                <Working className="size-4" />
               ) : (
                 <Trash2 className="size-4" aria-hidden />
               )}
