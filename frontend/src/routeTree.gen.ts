@@ -9,58 +9,38 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as ConectarRouteImport } from './routes/conectar'
-import { Route as FacturasRouteImport } from './routes/facturas'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as PerfilRouteImport } from './routes/perfil'
-import { Route as PresupuestosRouteImport } from './routes/presupuestos'
 import { Route as RecuperarRouteImport } from './routes/recuperar'
 import { Route as RestablecerRouteImport } from './routes/restablecer'
-import { Route as ComerciosIndexRouteImport } from './routes/comercios/index'
-import { Route as ComerciosMerchantIdRouteImport } from './routes/comercios/$merchantId'
-import { Route as CuentasIndexRouteImport } from './routes/cuentas/index'
-import { Route as CuentasNuevaRouteImport } from './routes/cuentas/nueva'
-import { Route as GuiasIndexRouteImport } from './routes/guias/index'
-import { Route as GuiasAvisosRouteImport } from './routes/guias/avisos'
-import { Route as GuiasCuentasYMovimientosRouteImport } from './routes/guias/cuentas-y-movimientos'
-import { Route as GuiasFlujosRouteImport } from './routes/guias/flujos'
-import { Route as GuiasPrestamosEInversionesRouteImport } from './routes/guias/prestamos-e-inversiones'
-import { Route as ReportesIndexRouteImport } from './routes/reportes/index'
-import { Route as ReportesCategoriaRouteImport } from './routes/reportes/categoria'
-import { Route as TransaccionesIndexRouteImport } from './routes/transacciones/index'
-import { Route as TransaccionesTransactionIdRouteImport } from './routes/transacciones/$transactionId'
-import { Route as TransaccionesNuevaRouteImport } from './routes/transacciones/nueva'
-import { Route as CuentasAccountIdFinanciacionRouteImport } from './routes/cuentas/$accountId.financiacion'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppConectarRouteImport } from './routes/_app/conectar'
+import { Route as AppFacturasRouteImport } from './routes/_app/facturas'
+import { Route as AppPerfilRouteImport } from './routes/_app/perfil'
+import { Route as AppPresupuestosRouteImport } from './routes/_app/presupuestos'
+import { Route as AppComerciosIndexRouteImport } from './routes/_app/comercios/index'
+import { Route as AppComerciosMerchantIdRouteImport } from './routes/_app/comercios/$merchantId'
+import { Route as AppCuentasIndexRouteImport } from './routes/_app/cuentas/index'
+import { Route as AppCuentasNuevaRouteImport } from './routes/_app/cuentas/nueva'
+import { Route as AppGuiasIndexRouteImport } from './routes/_app/guias/index'
+import { Route as AppGuiasAvisosRouteImport } from './routes/_app/guias/avisos'
+import { Route as AppGuiasCuentasYMovimientosRouteImport } from './routes/_app/guias/cuentas-y-movimientos'
+import { Route as AppGuiasFlujosRouteImport } from './routes/_app/guias/flujos'
+import { Route as AppGuiasPrestamosEInversionesRouteImport } from './routes/_app/guias/prestamos-e-inversiones'
+import { Route as AppReportesIndexRouteImport } from './routes/_app/reportes/index'
+import { Route as AppReportesCategoriaRouteImport } from './routes/_app/reportes/categoria'
+import { Route as AppTransaccionesIndexRouteImport } from './routes/_app/transacciones/index'
+import { Route as AppTransaccionesTransactionIdRouteImport } from './routes/_app/transacciones/$transactionId'
+import { Route as AppTransaccionesNuevaRouteImport } from './routes/_app/transacciones/nueva'
+import { Route as AppCuentasAccountIdFinanciacionRouteImport } from './routes/_app/cuentas/$accountId.financiacion'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConectarRoute = ConectarRouteImport.update({
-  id: '/conectar',
-  path: '/conectar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FacturasRoute = FacturasRouteImport.update({
-  id: '/facturas',
-  path: '/facturas',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PerfilRoute = PerfilRouteImport.update({
-  id: '/perfil',
-  path: '/perfil',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PresupuestosRoute = PresupuestosRouteImport.update({
-  id: '/presupuestos',
-  path: '/presupuestos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecuperarRoute = RecuperarRouteImport.update({
@@ -73,173 +53,199 @@ const RestablecerRoute = RestablecerRouteImport.update({
   path: '/restablecer',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ComerciosIndexRoute = ComerciosIndexRouteImport.update({
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConectarRoute = AppConectarRouteImport.update({
+  id: '/conectar',
+  path: '/conectar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFacturasRoute = AppFacturasRouteImport.update({
+  id: '/facturas',
+  path: '/facturas',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPerfilRoute = AppPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPresupuestosRoute = AppPresupuestosRouteImport.update({
+  id: '/presupuestos',
+  path: '/presupuestos',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppComerciosIndexRoute = AppComerciosIndexRouteImport.update({
   id: '/comercios/',
   path: '/comercios/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ComerciosMerchantIdRoute = ComerciosMerchantIdRouteImport.update({
+const AppComerciosMerchantIdRoute = AppComerciosMerchantIdRouteImport.update({
   id: '/comercios/$merchantId',
   path: '/comercios/$merchantId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const CuentasIndexRoute = CuentasIndexRouteImport.update({
+const AppCuentasIndexRoute = AppCuentasIndexRouteImport.update({
   id: '/cuentas/',
   path: '/cuentas/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const CuentasNuevaRoute = CuentasNuevaRouteImport.update({
+const AppCuentasNuevaRoute = AppCuentasNuevaRouteImport.update({
   id: '/cuentas/nueva',
   path: '/cuentas/nueva',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const GuiasIndexRoute = GuiasIndexRouteImport.update({
+const AppGuiasIndexRoute = AppGuiasIndexRouteImport.update({
   id: '/guias/',
   path: '/guias/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const GuiasAvisosRoute = GuiasAvisosRouteImport.update({
+const AppGuiasAvisosRoute = AppGuiasAvisosRouteImport.update({
   id: '/guias/avisos',
   path: '/guias/avisos',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const GuiasCuentasYMovimientosRoute =
-  GuiasCuentasYMovimientosRouteImport.update({
+const AppGuiasCuentasYMovimientosRoute =
+  AppGuiasCuentasYMovimientosRouteImport.update({
     id: '/guias/cuentas-y-movimientos',
     path: '/guias/cuentas-y-movimientos',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AppRoute,
   } as any)
-const GuiasFlujosRoute = GuiasFlujosRouteImport.update({
+const AppGuiasFlujosRoute = AppGuiasFlujosRouteImport.update({
   id: '/guias/flujos',
   path: '/guias/flujos',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const GuiasPrestamosEInversionesRoute =
-  GuiasPrestamosEInversionesRouteImport.update({
+const AppGuiasPrestamosEInversionesRoute =
+  AppGuiasPrestamosEInversionesRouteImport.update({
     id: '/guias/prestamos-e-inversiones',
     path: '/guias/prestamos-e-inversiones',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AppRoute,
   } as any)
-const ReportesIndexRoute = ReportesIndexRouteImport.update({
+const AppReportesIndexRoute = AppReportesIndexRouteImport.update({
   id: '/reportes/',
   path: '/reportes/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ReportesCategoriaRoute = ReportesCategoriaRouteImport.update({
+const AppReportesCategoriaRoute = AppReportesCategoriaRouteImport.update({
   id: '/reportes/categoria',
   path: '/reportes/categoria',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const TransaccionesIndexRoute = TransaccionesIndexRouteImport.update({
+const AppTransaccionesIndexRoute = AppTransaccionesIndexRouteImport.update({
   id: '/transacciones/',
   path: '/transacciones/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const TransaccionesTransactionIdRoute =
-  TransaccionesTransactionIdRouteImport.update({
+const AppTransaccionesTransactionIdRoute =
+  AppTransaccionesTransactionIdRouteImport.update({
     id: '/transacciones/$transactionId',
     path: '/transacciones/$transactionId',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AppRoute,
   } as any)
-const TransaccionesNuevaRoute = TransaccionesNuevaRouteImport.update({
+const AppTransaccionesNuevaRoute = AppTransaccionesNuevaRouteImport.update({
   id: '/transacciones/nueva',
   path: '/transacciones/nueva',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const CuentasAccountIdFinanciacionRoute =
-  CuentasAccountIdFinanciacionRouteImport.update({
+const AppCuentasAccountIdFinanciacionRoute =
+  AppCuentasAccountIdFinanciacionRouteImport.update({
     id: '/cuentas/$accountId/financiacion',
     path: '/cuentas/$accountId/financiacion',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AppRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/conectar': typeof ConectarRoute
-  '/facturas': typeof FacturasRoute
+  '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
-  '/perfil': typeof PerfilRoute
-  '/presupuestos': typeof PresupuestosRoute
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
-  '/comercios/$merchantId': typeof ComerciosMerchantIdRoute
-  '/cuentas/nueva': typeof CuentasNuevaRoute
-  '/guias/avisos': typeof GuiasAvisosRoute
-  '/guias/cuentas-y-movimientos': typeof GuiasCuentasYMovimientosRoute
-  '/guias/flujos': typeof GuiasFlujosRoute
-  '/guias/prestamos-e-inversiones': typeof GuiasPrestamosEInversionesRoute
-  '/reportes/categoria': typeof ReportesCategoriaRoute
-  '/transacciones/$transactionId': typeof TransaccionesTransactionIdRoute
-  '/transacciones/nueva': typeof TransaccionesNuevaRoute
-  '/comercios/': typeof ComerciosIndexRoute
-  '/cuentas/': typeof CuentasIndexRoute
-  '/guias/': typeof GuiasIndexRoute
-  '/reportes/': typeof ReportesIndexRoute
-  '/transacciones/': typeof TransaccionesIndexRoute
-  '/cuentas/$accountId/financiacion': typeof CuentasAccountIdFinanciacionRoute
+  '/conectar': typeof AppConectarRoute
+  '/facturas': typeof AppFacturasRoute
+  '/perfil': typeof AppPerfilRoute
+  '/presupuestos': typeof AppPresupuestosRoute
+  '/comercios/$merchantId': typeof AppComerciosMerchantIdRoute
+  '/cuentas/nueva': typeof AppCuentasNuevaRoute
+  '/guias/avisos': typeof AppGuiasAvisosRoute
+  '/guias/cuentas-y-movimientos': typeof AppGuiasCuentasYMovimientosRoute
+  '/guias/flujos': typeof AppGuiasFlujosRoute
+  '/guias/prestamos-e-inversiones': typeof AppGuiasPrestamosEInversionesRoute
+  '/reportes/categoria': typeof AppReportesCategoriaRoute
+  '/transacciones/$transactionId': typeof AppTransaccionesTransactionIdRoute
+  '/transacciones/nueva': typeof AppTransaccionesNuevaRoute
+  '/comercios/': typeof AppComerciosIndexRoute
+  '/cuentas/': typeof AppCuentasIndexRoute
+  '/guias/': typeof AppGuiasIndexRoute
+  '/reportes/': typeof AppReportesIndexRoute
+  '/transacciones/': typeof AppTransaccionesIndexRoute
+  '/cuentas/$accountId/financiacion': typeof AppCuentasAccountIdFinanciacionRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/conectar': typeof ConectarRoute
-  '/facturas': typeof FacturasRoute
   '/login': typeof LoginRoute
-  '/perfil': typeof PerfilRoute
-  '/presupuestos': typeof PresupuestosRoute
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
-  '/comercios/$merchantId': typeof ComerciosMerchantIdRoute
-  '/cuentas/nueva': typeof CuentasNuevaRoute
-  '/guias/avisos': typeof GuiasAvisosRoute
-  '/guias/cuentas-y-movimientos': typeof GuiasCuentasYMovimientosRoute
-  '/guias/flujos': typeof GuiasFlujosRoute
-  '/guias/prestamos-e-inversiones': typeof GuiasPrestamosEInversionesRoute
-  '/reportes/categoria': typeof ReportesCategoriaRoute
-  '/transacciones/$transactionId': typeof TransaccionesTransactionIdRoute
-  '/transacciones/nueva': typeof TransaccionesNuevaRoute
-  '/comercios': typeof ComerciosIndexRoute
-  '/cuentas': typeof CuentasIndexRoute
-  '/guias': typeof GuiasIndexRoute
-  '/reportes': typeof ReportesIndexRoute
-  '/transacciones': typeof TransaccionesIndexRoute
-  '/cuentas/$accountId/financiacion': typeof CuentasAccountIdFinanciacionRoute
+  '/conectar': typeof AppConectarRoute
+  '/facturas': typeof AppFacturasRoute
+  '/perfil': typeof AppPerfilRoute
+  '/presupuestos': typeof AppPresupuestosRoute
+  '/': typeof AppIndexRoute
+  '/comercios/$merchantId': typeof AppComerciosMerchantIdRoute
+  '/cuentas/nueva': typeof AppCuentasNuevaRoute
+  '/guias/avisos': typeof AppGuiasAvisosRoute
+  '/guias/cuentas-y-movimientos': typeof AppGuiasCuentasYMovimientosRoute
+  '/guias/flujos': typeof AppGuiasFlujosRoute
+  '/guias/prestamos-e-inversiones': typeof AppGuiasPrestamosEInversionesRoute
+  '/reportes/categoria': typeof AppReportesCategoriaRoute
+  '/transacciones/$transactionId': typeof AppTransaccionesTransactionIdRoute
+  '/transacciones/nueva': typeof AppTransaccionesNuevaRoute
+  '/comercios': typeof AppComerciosIndexRoute
+  '/cuentas': typeof AppCuentasIndexRoute
+  '/guias': typeof AppGuiasIndexRoute
+  '/reportes': typeof AppReportesIndexRoute
+  '/transacciones': typeof AppTransaccionesIndexRoute
+  '/cuentas/$accountId/financiacion': typeof AppCuentasAccountIdFinanciacionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/conectar': typeof ConectarRoute
-  '/facturas': typeof FacturasRoute
+  '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/perfil': typeof PerfilRoute
-  '/presupuestos': typeof PresupuestosRoute
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
-  '/comercios/$merchantId': typeof ComerciosMerchantIdRoute
-  '/cuentas/nueva': typeof CuentasNuevaRoute
-  '/guias/avisos': typeof GuiasAvisosRoute
-  '/guias/cuentas-y-movimientos': typeof GuiasCuentasYMovimientosRoute
-  '/guias/flujos': typeof GuiasFlujosRoute
-  '/guias/prestamos-e-inversiones': typeof GuiasPrestamosEInversionesRoute
-  '/reportes/categoria': typeof ReportesCategoriaRoute
-  '/transacciones/$transactionId': typeof TransaccionesTransactionIdRoute
-  '/transacciones/nueva': typeof TransaccionesNuevaRoute
-  '/comercios/': typeof ComerciosIndexRoute
-  '/cuentas/': typeof CuentasIndexRoute
-  '/guias/': typeof GuiasIndexRoute
-  '/reportes/': typeof ReportesIndexRoute
-  '/transacciones/': typeof TransaccionesIndexRoute
-  '/cuentas/$accountId/financiacion': typeof CuentasAccountIdFinanciacionRoute
+  '/_app/conectar': typeof AppConectarRoute
+  '/_app/facturas': typeof AppFacturasRoute
+  '/_app/perfil': typeof AppPerfilRoute
+  '/_app/presupuestos': typeof AppPresupuestosRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/comercios/$merchantId': typeof AppComerciosMerchantIdRoute
+  '/_app/cuentas/nueva': typeof AppCuentasNuevaRoute
+  '/_app/guias/avisos': typeof AppGuiasAvisosRoute
+  '/_app/guias/cuentas-y-movimientos': typeof AppGuiasCuentasYMovimientosRoute
+  '/_app/guias/flujos': typeof AppGuiasFlujosRoute
+  '/_app/guias/prestamos-e-inversiones': typeof AppGuiasPrestamosEInversionesRoute
+  '/_app/reportes/categoria': typeof AppReportesCategoriaRoute
+  '/_app/transacciones/$transactionId': typeof AppTransaccionesTransactionIdRoute
+  '/_app/transacciones/nueva': typeof AppTransaccionesNuevaRoute
+  '/_app/comercios/': typeof AppComerciosIndexRoute
+  '/_app/cuentas/': typeof AppCuentasIndexRoute
+  '/_app/guias/': typeof AppGuiasIndexRoute
+  '/_app/reportes/': typeof AppReportesIndexRoute
+  '/_app/transacciones/': typeof AppTransaccionesIndexRoute
+  '/_app/cuentas/$accountId/financiacion': typeof AppCuentasAccountIdFinanciacionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/conectar'
-    | '/facturas'
     | '/login'
-    | '/perfil'
-    | '/presupuestos'
     | '/recuperar'
     | '/restablecer'
+    | '/conectar'
+    | '/facturas'
+    | '/perfil'
+    | '/presupuestos'
     | '/comercios/$merchantId'
     | '/cuentas/nueva'
     | '/guias/avisos'
@@ -257,14 +263,14 @@ export interface FileRouteTypes {
     | '/cuentas/$accountId/financiacion'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/conectar'
-    | '/facturas'
     | '/login'
-    | '/perfil'
-    | '/presupuestos'
     | '/recuperar'
     | '/restablecer'
+    | '/conectar'
+    | '/facturas'
+    | '/perfil'
+    | '/presupuestos'
+    | '/'
     | '/comercios/$merchantId'
     | '/cuentas/nueva'
     | '/guias/avisos'
@@ -282,78 +288,46 @@ export interface FileRouteTypes {
     | '/cuentas/$accountId/financiacion'
   id:
     | '__root__'
-    | '/'
-    | '/conectar'
-    | '/facturas'
+    | '/_app'
     | '/login'
-    | '/perfil'
-    | '/presupuestos'
     | '/recuperar'
     | '/restablecer'
-    | '/comercios/$merchantId'
-    | '/cuentas/nueva'
-    | '/guias/avisos'
-    | '/guias/cuentas-y-movimientos'
-    | '/guias/flujos'
-    | '/guias/prestamos-e-inversiones'
-    | '/reportes/categoria'
-    | '/transacciones/$transactionId'
-    | '/transacciones/nueva'
-    | '/comercios/'
-    | '/cuentas/'
-    | '/guias/'
-    | '/reportes/'
-    | '/transacciones/'
-    | '/cuentas/$accountId/financiacion'
+    | '/_app/conectar'
+    | '/_app/facturas'
+    | '/_app/perfil'
+    | '/_app/presupuestos'
+    | '/_app/'
+    | '/_app/comercios/$merchantId'
+    | '/_app/cuentas/nueva'
+    | '/_app/guias/avisos'
+    | '/_app/guias/cuentas-y-movimientos'
+    | '/_app/guias/flujos'
+    | '/_app/guias/prestamos-e-inversiones'
+    | '/_app/reportes/categoria'
+    | '/_app/transacciones/$transactionId'
+    | '/_app/transacciones/nueva'
+    | '/_app/comercios/'
+    | '/_app/cuentas/'
+    | '/_app/guias/'
+    | '/_app/reportes/'
+    | '/_app/transacciones/'
+    | '/_app/cuentas/$accountId/financiacion'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  ConectarRoute: typeof ConectarRoute
-  FacturasRoute: typeof FacturasRoute
+  AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
-  PerfilRoute: typeof PerfilRoute
-  PresupuestosRoute: typeof PresupuestosRoute
   RecuperarRoute: typeof RecuperarRoute
   RestablecerRoute: typeof RestablecerRoute
-  ComerciosMerchantIdRoute: typeof ComerciosMerchantIdRoute
-  CuentasNuevaRoute: typeof CuentasNuevaRoute
-  GuiasAvisosRoute: typeof GuiasAvisosRoute
-  GuiasCuentasYMovimientosRoute: typeof GuiasCuentasYMovimientosRoute
-  GuiasFlujosRoute: typeof GuiasFlujosRoute
-  GuiasPrestamosEInversionesRoute: typeof GuiasPrestamosEInversionesRoute
-  ReportesCategoriaRoute: typeof ReportesCategoriaRoute
-  TransaccionesTransactionIdRoute: typeof TransaccionesTransactionIdRoute
-  TransaccionesNuevaRoute: typeof TransaccionesNuevaRoute
-  ComerciosIndexRoute: typeof ComerciosIndexRoute
-  CuentasIndexRoute: typeof CuentasIndexRoute
-  GuiasIndexRoute: typeof GuiasIndexRoute
-  ReportesIndexRoute: typeof ReportesIndexRoute
-  TransaccionesIndexRoute: typeof TransaccionesIndexRoute
-  CuentasAccountIdFinanciacionRoute: typeof CuentasAccountIdFinanciacionRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/conectar': {
-      id: '/conectar'
-      path: '/conectar'
-      fullPath: '/conectar'
-      preLoaderRoute: typeof ConectarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/facturas': {
-      id: '/facturas'
-      path: '/facturas'
-      fullPath: '/facturas'
-      preLoaderRoute: typeof FacturasRouteImport
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -361,20 +335,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/perfil': {
-      id: '/perfil'
-      path: '/perfil'
-      fullPath: '/perfil'
-      preLoaderRoute: typeof PerfilRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/presupuestos': {
-      id: '/presupuestos'
-      path: '/presupuestos'
-      fullPath: '/presupuestos'
-      preLoaderRoute: typeof PresupuestosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recuperar': {
@@ -391,138 +351,202 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RestablecerRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/comercios/': {
-      id: '/comercios/'
+    '/_app/': {
+      id: '/_app/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/conectar': {
+      id: '/_app/conectar'
+      path: '/conectar'
+      fullPath: '/conectar'
+      preLoaderRoute: typeof AppConectarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/facturas': {
+      id: '/_app/facturas'
+      path: '/facturas'
+      fullPath: '/facturas'
+      preLoaderRoute: typeof AppFacturasRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/perfil': {
+      id: '/_app/perfil'
+      path: '/perfil'
+      fullPath: '/perfil'
+      preLoaderRoute: typeof AppPerfilRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/presupuestos': {
+      id: '/_app/presupuestos'
+      path: '/presupuestos'
+      fullPath: '/presupuestos'
+      preLoaderRoute: typeof AppPresupuestosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/comercios/': {
+      id: '/_app/comercios/'
       path: '/comercios'
       fullPath: '/comercios/'
-      preLoaderRoute: typeof ComerciosIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppComerciosIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/comercios/$merchantId': {
-      id: '/comercios/$merchantId'
+    '/_app/comercios/$merchantId': {
+      id: '/_app/comercios/$merchantId'
       path: '/comercios/$merchantId'
       fullPath: '/comercios/$merchantId'
-      preLoaderRoute: typeof ComerciosMerchantIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppComerciosMerchantIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/cuentas/': {
-      id: '/cuentas/'
+    '/_app/cuentas/': {
+      id: '/_app/cuentas/'
       path: '/cuentas'
       fullPath: '/cuentas/'
-      preLoaderRoute: typeof CuentasIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCuentasIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/cuentas/nueva': {
-      id: '/cuentas/nueva'
+    '/_app/cuentas/nueva': {
+      id: '/_app/cuentas/nueva'
       path: '/cuentas/nueva'
       fullPath: '/cuentas/nueva'
-      preLoaderRoute: typeof CuentasNuevaRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCuentasNuevaRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/guias/': {
-      id: '/guias/'
+    '/_app/guias/': {
+      id: '/_app/guias/'
       path: '/guias'
       fullPath: '/guias/'
-      preLoaderRoute: typeof GuiasIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGuiasIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/guias/avisos': {
-      id: '/guias/avisos'
+    '/_app/guias/avisos': {
+      id: '/_app/guias/avisos'
       path: '/guias/avisos'
       fullPath: '/guias/avisos'
-      preLoaderRoute: typeof GuiasAvisosRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGuiasAvisosRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/guias/cuentas-y-movimientos': {
-      id: '/guias/cuentas-y-movimientos'
+    '/_app/guias/cuentas-y-movimientos': {
+      id: '/_app/guias/cuentas-y-movimientos'
       path: '/guias/cuentas-y-movimientos'
       fullPath: '/guias/cuentas-y-movimientos'
-      preLoaderRoute: typeof GuiasCuentasYMovimientosRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGuiasCuentasYMovimientosRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/guias/flujos': {
-      id: '/guias/flujos'
+    '/_app/guias/flujos': {
+      id: '/_app/guias/flujos'
       path: '/guias/flujos'
       fullPath: '/guias/flujos'
-      preLoaderRoute: typeof GuiasFlujosRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGuiasFlujosRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/guias/prestamos-e-inversiones': {
-      id: '/guias/prestamos-e-inversiones'
+    '/_app/guias/prestamos-e-inversiones': {
+      id: '/_app/guias/prestamos-e-inversiones'
       path: '/guias/prestamos-e-inversiones'
       fullPath: '/guias/prestamos-e-inversiones'
-      preLoaderRoute: typeof GuiasPrestamosEInversionesRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGuiasPrestamosEInversionesRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/reportes/': {
-      id: '/reportes/'
+    '/_app/reportes/': {
+      id: '/_app/reportes/'
       path: '/reportes'
       fullPath: '/reportes/'
-      preLoaderRoute: typeof ReportesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppReportesIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/reportes/categoria': {
-      id: '/reportes/categoria'
+    '/_app/reportes/categoria': {
+      id: '/_app/reportes/categoria'
       path: '/reportes/categoria'
       fullPath: '/reportes/categoria'
-      preLoaderRoute: typeof ReportesCategoriaRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppReportesCategoriaRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/transacciones/': {
-      id: '/transacciones/'
+    '/_app/transacciones/': {
+      id: '/_app/transacciones/'
       path: '/transacciones'
       fullPath: '/transacciones/'
-      preLoaderRoute: typeof TransaccionesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTransaccionesIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/transacciones/$transactionId': {
-      id: '/transacciones/$transactionId'
+    '/_app/transacciones/$transactionId': {
+      id: '/_app/transacciones/$transactionId'
       path: '/transacciones/$transactionId'
       fullPath: '/transacciones/$transactionId'
-      preLoaderRoute: typeof TransaccionesTransactionIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTransaccionesTransactionIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/transacciones/nueva': {
-      id: '/transacciones/nueva'
+    '/_app/transacciones/nueva': {
+      id: '/_app/transacciones/nueva'
       path: '/transacciones/nueva'
       fullPath: '/transacciones/nueva'
-      preLoaderRoute: typeof TransaccionesNuevaRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTransaccionesNuevaRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/cuentas/$accountId/financiacion': {
-      id: '/cuentas/$accountId/financiacion'
+    '/_app/cuentas/$accountId/financiacion': {
+      id: '/_app/cuentas/$accountId/financiacion'
       path: '/cuentas/$accountId/financiacion'
       fullPath: '/cuentas/$accountId/financiacion'
-      preLoaderRoute: typeof CuentasAccountIdFinanciacionRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCuentasAccountIdFinanciacionRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppConectarRoute: typeof AppConectarRoute
+  AppFacturasRoute: typeof AppFacturasRoute
+  AppPerfilRoute: typeof AppPerfilRoute
+  AppPresupuestosRoute: typeof AppPresupuestosRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppComerciosMerchantIdRoute: typeof AppComerciosMerchantIdRoute
+  AppCuentasNuevaRoute: typeof AppCuentasNuevaRoute
+  AppGuiasAvisosRoute: typeof AppGuiasAvisosRoute
+  AppGuiasCuentasYMovimientosRoute: typeof AppGuiasCuentasYMovimientosRoute
+  AppGuiasFlujosRoute: typeof AppGuiasFlujosRoute
+  AppGuiasPrestamosEInversionesRoute: typeof AppGuiasPrestamosEInversionesRoute
+  AppReportesCategoriaRoute: typeof AppReportesCategoriaRoute
+  AppTransaccionesTransactionIdRoute: typeof AppTransaccionesTransactionIdRoute
+  AppTransaccionesNuevaRoute: typeof AppTransaccionesNuevaRoute
+  AppComerciosIndexRoute: typeof AppComerciosIndexRoute
+  AppCuentasIndexRoute: typeof AppCuentasIndexRoute
+  AppGuiasIndexRoute: typeof AppGuiasIndexRoute
+  AppReportesIndexRoute: typeof AppReportesIndexRoute
+  AppTransaccionesIndexRoute: typeof AppTransaccionesIndexRoute
+  AppCuentasAccountIdFinanciacionRoute: typeof AppCuentasAccountIdFinanciacionRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppConectarRoute: AppConectarRoute,
+  AppFacturasRoute: AppFacturasRoute,
+  AppPerfilRoute: AppPerfilRoute,
+  AppPresupuestosRoute: AppPresupuestosRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppComerciosMerchantIdRoute: AppComerciosMerchantIdRoute,
+  AppCuentasNuevaRoute: AppCuentasNuevaRoute,
+  AppGuiasAvisosRoute: AppGuiasAvisosRoute,
+  AppGuiasCuentasYMovimientosRoute: AppGuiasCuentasYMovimientosRoute,
+  AppGuiasFlujosRoute: AppGuiasFlujosRoute,
+  AppGuiasPrestamosEInversionesRoute: AppGuiasPrestamosEInversionesRoute,
+  AppReportesCategoriaRoute: AppReportesCategoriaRoute,
+  AppTransaccionesTransactionIdRoute: AppTransaccionesTransactionIdRoute,
+  AppTransaccionesNuevaRoute: AppTransaccionesNuevaRoute,
+  AppComerciosIndexRoute: AppComerciosIndexRoute,
+  AppCuentasIndexRoute: AppCuentasIndexRoute,
+  AppGuiasIndexRoute: AppGuiasIndexRoute,
+  AppReportesIndexRoute: AppReportesIndexRoute,
+  AppTransaccionesIndexRoute: AppTransaccionesIndexRoute,
+  AppCuentasAccountIdFinanciacionRoute: AppCuentasAccountIdFinanciacionRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  ConectarRoute: ConectarRoute,
-  FacturasRoute: FacturasRoute,
+  AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
-  PerfilRoute: PerfilRoute,
-  PresupuestosRoute: PresupuestosRoute,
   RecuperarRoute: RecuperarRoute,
   RestablecerRoute: RestablecerRoute,
-  ComerciosMerchantIdRoute: ComerciosMerchantIdRoute,
-  CuentasNuevaRoute: CuentasNuevaRoute,
-  GuiasAvisosRoute: GuiasAvisosRoute,
-  GuiasCuentasYMovimientosRoute: GuiasCuentasYMovimientosRoute,
-  GuiasFlujosRoute: GuiasFlujosRoute,
-  GuiasPrestamosEInversionesRoute: GuiasPrestamosEInversionesRoute,
-  ReportesCategoriaRoute: ReportesCategoriaRoute,
-  TransaccionesTransactionIdRoute: TransaccionesTransactionIdRoute,
-  TransaccionesNuevaRoute: TransaccionesNuevaRoute,
-  ComerciosIndexRoute: ComerciosIndexRoute,
-  CuentasIndexRoute: CuentasIndexRoute,
-  GuiasIndexRoute: GuiasIndexRoute,
-  ReportesIndexRoute: ReportesIndexRoute,
-  TransaccionesIndexRoute: TransaccionesIndexRoute,
-  CuentasAccountIdFinanciacionRoute: CuentasAccountIdFinanciacionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

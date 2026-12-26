@@ -20,7 +20,7 @@
  */
 
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
@@ -72,7 +72,6 @@ import {
   useSetInvestmentTerms,
   useSetLoanTerms,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -85,10 +84,7 @@ import { cn } from "@/lib/cn";
 import { formatIsoDate, formatIsoDayMonth, todayIso } from "@/lib/dates";
 import { isZero, signOf } from "@/lib/money";
 
-export const Route = createFileRoute("/cuentas/$accountId/financiacion")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/cuentas/$accountId/financiacion")({
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(accountQuery(params.accountId)),
   component: FinancingScreen,
@@ -100,7 +96,7 @@ function FinancingScreen() {
   const shape = isFinanceable(account.kind);
 
   return (
-    <AppShell>
+    <>
       <Link
         to="/cuentas"
         className="-m-1 mb-6 inline-flex items-center gap-1.5 rounded-lg p-1 text-muted text-sm transition-colors hover:text-text"
@@ -132,7 +128,7 @@ function FinancingScreen() {
       {shape === null ? <NotFinanceable account={account} /> : null}
       {shape === "loan" ? <LoanPanel account={account} /> : null}
       {shape === "investment" ? <InvestmentPanel account={account} /> : null}
-    </AppShell>
+    </>
   );
 }
 
@@ -140,42 +136,18 @@ const LOAN_HELP: PageHelp = {
   id: "financiacion-credito",
   story: storyOf("cuota"),
   points: [
-    {
-      icon: Percent,
-      title: "Pagar no baja la deuda lo mismo",
-      body: "Cada mes, primero se cobran intereses y seguros; solo el resto baja lo que debes.",
-    },
-    {
-      icon: RefreshCw,
-      title: "Cada corte, un movimiento",
-      body: "«Actualizar» registra los cortes pendientes, así el saldo es la suma de cosas que ves.",
-    },
-    {
-      icon: Wallet,
-      title: "Fuera de tus totales",
-      body: "No suma a tu patrimonio ni a tus gastos: el gasto es la cuota que sale de tu cuenta.",
-    },
+    "Cada cuota paga primero intereses y seguros; solo el resto baja la deuda.",
+    "«Actualizar» registra como movimientos los cortes que falten.",
+    "No suma a tu patrimonio: el gasto es la cuota que sale de tu cuenta.",
   ],
 };
 
 const INVESTMENT_HELP: PageHelp = {
   id: "financiacion-inversion",
   points: [
-    {
-      icon: TrendingUp,
-      title: "Rinde en cada corte",
-      body: "Con la tasa pactada, Finflow abona el rendimiento y descuenta lo que te retienen.",
-    },
-    {
-      icon: Scale,
-      title: "Sin tasa, lo valoras tú",
-      body: "Un fondo que sube y baja se actualiza a mano; la diferencia queda como movimiento.",
-    },
-    {
-      icon: Wallet,
-      title: "Suma a tu patrimonio",
-      body: "A diferencia de un crédito, lo que vale una inversión sí cuenta en tus totales.",
-    },
+    "En cada corte se abona el rendimiento y se descuenta la retención.",
+    "Si no tiene tasa fija, escribes tú cuánto vale hoy.",
+    "Su valor sí suma a tu patrimonio.",
   ],
 };
 

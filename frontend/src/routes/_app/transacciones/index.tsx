@@ -1,12 +1,9 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowLeftRight,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Mail,
-  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -30,7 +27,6 @@ import {
   type TransactionOrigin,
   transactionsQuery,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { ExportButton } from "@/components/ExportDialog";
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
@@ -207,10 +203,7 @@ function asOrigin(value: unknown): TransactionOrigin | undefined {
   return ORIGINS.find((origin) => origin === value);
 }
 
-export const Route = createFileRoute("/transacciones/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/transacciones/")({
   validateSearch: (raw: Record<string, unknown>): TransactionSearch => ({
     search: text(raw.search),
     account: text(raw.account),
@@ -367,249 +360,246 @@ function TransactionsScreen() {
   const lastPage = Math.max(1, Math.ceil(page.total / PAGE_SIZE));
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          title="Transacciones"
-          lead={
-            <>
-              {page.total === 0
-                ? "Nada todavía"
-                : `${page.total} ${page.total === 1 ? "movimiento" : "movimientos"}`}
-              {active > 0 ? " con los filtros aplicados" : ""}
-            </>
-          }
-          help={HELP}
-          actions={
-            <>
-              {/* Starts from what the list has selected; the dialog decides. */}
-              <ExportButton
-                selection={search}
-                accounts={accounts.accounts}
-                categories={categories.categories}
-                merchantName={
-                  merchants.merchants.find(
-                    (merchant) => merchant.id === search.merchant,
-                  )?.display_name
-                }
-                originName={
-                  search.origin
-                    ? originLabel(
-                        search.origin,
-                        catalog.transaction_origins.find(
-                          (option) => option.value === search.origin,
-                        )?.label ?? search.origin,
-                      )
-                    : undefined
-                }
-              />
-              <Link to="/transacciones/nueva" className={buttonClass("primary")}>
-                <Plus className="size-4" />
-                Agregar
-              </Link>
-            </>
-          }
-        />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Transacciones"
+        lead={
+          <>
+            {page.total === 0
+              ? "Nada todavía"
+              : `${page.total} ${page.total === 1 ? "movimiento" : "movimientos"}`}
+            {active > 0 ? " con los filtros aplicados" : ""}
+          </>
+        }
+        help={HELP}
+        actions={
+          <>
+            {/* Starts from what the list has selected; the dialog decides. */}
+            <ExportButton
+              selection={search}
+              accounts={accounts.accounts}
+              categories={categories.categories}
+              merchantName={
+                merchants.merchants.find((merchant) => merchant.id === search.merchant)
+                  ?.display_name
+              }
+              originName={
+                search.origin
+                  ? originLabel(
+                      search.origin,
+                      catalog.transaction_origins.find(
+                        (option) => option.value === search.origin,
+                      )?.label ?? search.origin,
+                    )
+                  : undefined
+              }
+            />
+            <Link to="/transacciones/nueva" className={buttonClass("primary")}>
+              <Plus className="size-4" />
+              Agregar
+            </Link>
+          </>
+        }
+      />
 
-        {/*
+      {/*
           Keyed on the URL: the box holds a local draft until submitted, and
           without this "Limpiar" or the back button would clear the filter
           while leaving the old text sitting in the field.
         */}
-        {/* One toolbar: on a desktop the search, the direction and the
+      {/* One toolbar: on a desktop the search, the direction and the
             filters sit on a single line above the ledger; on a phone they
             wrap, the search first. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-full min-w-0 lg:w-auto lg:flex-1">
-            <SearchBar
-              key={search.search ?? ""}
-              value={search.search ?? ""}
-              onSubmit={(value) => apply({ search: value })}
-            />
-          </div>
-
-          <div className="grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 lg:flex lg:w-auto">
-            <Select
-              variant="toolbar"
-              label="Mes"
-              icon={CalendarDays}
-              placeholder="Todos los meses"
-              value={monthOf(search)}
-              onChange={(event) => apply(monthPatch(event.target.value))}
-              options={monthOptions(search)}
-              className="min-w-0 lg:w-56"
-            />
-            <Select
-              variant="toolbar"
-              label="Tipo"
-              placeholder="Todos los tipos"
-              value={kindOf(search)}
-              onChange={(event) => apply(kindPatch(event.target.value))}
-              options={KINDS.map((kind) => ({ value: kind.value, label: kind.label }))}
-              className="min-w-0 lg:w-44"
-            />
-          </div>
-
-          <Button
-            variant="ghost"
-            className="min-h-11 rounded-xl px-4 text-sm"
-            onClick={() => setPanelOpen((open) => !open)}
-            aria-expanded={panelOpen}
-          >
-            <SlidersHorizontal className="size-3.5" />
-            Filtros
-            {active > 0 ? (
-              <span className="rounded-full bg-accent-solid px-1.5 text-[0.625rem] text-accent-ink">
-                {active}
-              </span>
-            ) : null}
-          </Button>
-
-          <Toggle
-            label="Sin asignar"
-            on={search.unassigned === true}
-            onClick={() => apply({ unassigned: search.unassigned ? undefined : true })}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full min-w-0 lg:w-auto lg:flex-1">
+          <SearchBar
+            key={search.search ?? ""}
+            value={search.search ?? ""}
+            onSubmit={(value) => apply({ search: value })}
           />
-
-          {active > 0 ? (
-            <Button
-              variant="quiet"
-              className="px-2 py-2 text-xs"
-              onClick={() => void navigate({ search: {} })}
-            >
-              <X className="size-3.5" />
-              Limpiar
-            </Button>
-          ) : null}
         </div>
 
-        {panelOpen ? (
-          <Card lift={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Select
-              label="Cuenta"
-              placeholder="Todas"
-              value={search.account ?? ""}
-              onChange={(event) => apply({ account: event.target.value || undefined })}
-              options={accounts.accounts.map((account) => ({
-                value: account.id,
-                label: account.name,
-              }))}
-            />
-            <Select
-              label="Categoría"
-              placeholder="Todas"
-              value={search.category ?? ""}
-              onChange={(event) => apply({ category: event.target.value || undefined })}
-              options={categories.categories.map((option) => ({
-                value: option.value,
-                label: categoryLabel(option.value, option.label),
-              }))}
-            />
-            <Select
-              label="Comercio"
-              placeholder="Todos"
-              value={search.merchant ?? ""}
-              onChange={(event) => apply({ merchant: event.target.value || undefined })}
-              options={merchantOptions(merchants.merchants, search.merchant)}
-            />
-            <Select
-              label="Origen"
-              placeholder="Cualquiera"
-              value={search.origin ?? ""}
-              onChange={(event) => apply({ origin: asOrigin(event.target.value) })}
-              options={catalog.transaction_origins.map((option) => ({
-                value: option.value,
-                label: originLabel(option.value, option.label),
-              }))}
-            />
-            <DateFilter
-              label="Desde"
-              value={search.from ?? ""}
-              onChange={(value) => apply({ from: value })}
-            />
-            <DateFilter
-              label="Hasta"
-              value={search.to ?? ""}
-              onChange={(value) => apply({ to: value })}
-            />
-          </Card>
-        ) : null}
-
-        {search.unassigned && page.transactions.length > 0 ? (
-          <Notice
-            icon={Unlink}
-            title="Llegaron sin saber de qué cuenta son"
-            className="rise"
-          >
-            Abre uno para asignarlo, o{" "}
-            <Link to="/cuentas" className="text-cyan hover:underline">
-              enlaza su tarjeta en Cuentas
-            </Link>{" "}
-            y los de esa tarjeta se ordenan solos.
-          </Notice>
-        ) : null}
-
-        {page.transactions.length === 0 ? (
-          <Empty filtered={active > 0} />
-        ) : (
-          <MovementList
-            transactions={page.transactions}
-            labels={labels}
-            accounts={accounts.accounts}
-            byLargest={search.sort === "amount"}
-            totals={showTotals ? byMonth?.groups : undefined}
-            direction={search.direction}
-            currency={currency}
-            sortControl={
-              <SortSwitch
-                byLargest={search.sort === "amount"}
-                onChange={(byLargest) =>
-                  apply({ sort: byLargest ? "amount" : undefined })
-                }
-              />
-            }
+        <div className="grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 lg:flex lg:w-auto">
+          <Select
+            variant="toolbar"
+            label="Mes"
+            icon={CalendarDays}
+            placeholder="Todos los meses"
+            value={monthOf(search)}
+            onChange={(event) => apply(monthPatch(event.target.value))}
+            options={monthOptions(search)}
+            className="min-w-0 lg:w-56"
           />
-        )}
+          <Select
+            variant="toolbar"
+            label="Tipo"
+            placeholder="Todos los tipos"
+            value={kindOf(search)}
+            onChange={(event) => apply(kindPatch(event.target.value))}
+            options={KINDS.map((kind) => ({ value: kind.value, label: kind.label }))}
+            className="min-w-0 lg:w-44"
+          />
+        </div>
 
-        {page.total > PAGE_SIZE ? (
-          <nav
-            className="flex items-center justify-between gap-3"
-            aria-label="Paginación"
+        <Button
+          variant="ghost"
+          className="min-h-11 rounded-xl px-4 text-sm"
+          onClick={() => setPanelOpen((open) => !open)}
+          aria-expanded={panelOpen}
+        >
+          <SlidersHorizontal className="size-3.5" />
+          Filtros
+          {active > 0 ? (
+            <span className="rounded-full bg-accent-solid px-1.5 text-[0.625rem] text-accent-ink">
+              {active}
+            </span>
+          ) : null}
+        </Button>
+
+        <Toggle
+          label="Sin asignar"
+          on={search.unassigned === true}
+          onClick={() => apply({ unassigned: search.unassigned ? undefined : true })}
+        />
+
+        {active > 0 ? (
+          <Button
+            variant="quiet"
+            className="px-2 py-2 text-xs"
+            onClick={() => void navigate({ search: {} })}
           >
-            <Button
-              variant="ghost"
-              className="px-3 py-2 text-xs"
-              disabled={current <= 1}
-              onClick={() =>
-                void navigate({
-                  search: (previous) => ({ ...previous, page: pageOf(previous) - 1 }),
-                })
-              }
-            >
-              <ChevronLeft className="size-4" />
-              Anterior
-            </Button>
-            <p className="text-faint text-xs tabular">
-              {(current - 1) * PAGE_SIZE + 1}–
-              {Math.min(current * PAGE_SIZE, page.total)} de {page.total}
-            </p>
-            <Button
-              variant="ghost"
-              className="px-3 py-2 text-xs"
-              disabled={current >= lastPage}
-              onClick={() =>
-                void navigate({
-                  search: (previous) => ({ ...previous, page: pageOf(previous) + 1 }),
-                })
-              }
-            >
-              Siguiente
-              <ChevronRight className="size-4" />
-            </Button>
-          </nav>
+            <X className="size-3.5" />
+            Limpiar
+          </Button>
         ) : null}
       </div>
-    </AppShell>
+
+      {panelOpen ? (
+        <Card lift={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Select
+            label="Cuenta"
+            placeholder="Todas"
+            value={search.account ?? ""}
+            onChange={(event) => apply({ account: event.target.value || undefined })}
+            options={accounts.accounts.map((account) => ({
+              value: account.id,
+              label: account.name,
+            }))}
+          />
+          <Select
+            label="Categoría"
+            placeholder="Todas"
+            value={search.category ?? ""}
+            onChange={(event) => apply({ category: event.target.value || undefined })}
+            options={categories.categories.map((option) => ({
+              value: option.value,
+              label: categoryLabel(option.value, option.label),
+            }))}
+          />
+          <Select
+            label="Comercio"
+            placeholder="Todos"
+            value={search.merchant ?? ""}
+            onChange={(event) => apply({ merchant: event.target.value || undefined })}
+            options={merchantOptions(merchants.merchants, search.merchant)}
+          />
+          <Select
+            label="Origen"
+            placeholder="Cualquiera"
+            value={search.origin ?? ""}
+            onChange={(event) => apply({ origin: asOrigin(event.target.value) })}
+            options={catalog.transaction_origins.map((option) => ({
+              value: option.value,
+              label: originLabel(option.value, option.label),
+            }))}
+          />
+          <DateFilter
+            label="Desde"
+            value={search.from ?? ""}
+            onChange={(value) => apply({ from: value })}
+          />
+          <DateFilter
+            label="Hasta"
+            value={search.to ?? ""}
+            onChange={(value) => apply({ to: value })}
+          />
+        </Card>
+      ) : null}
+
+      {search.unassigned && page.transactions.length > 0 ? (
+        <Notice
+          icon={Unlink}
+          title="Llegaron sin saber de qué cuenta son"
+          className="rise"
+        >
+          Abre uno para asignarlo, o{" "}
+          <Link to="/cuentas" className="text-cyan hover:underline">
+            enlaza su tarjeta en Cuentas
+          </Link>{" "}
+          y los de esa tarjeta se ordenan solos.
+        </Notice>
+      ) : null}
+
+      {page.transactions.length === 0 ? (
+        <Empty filtered={active > 0} />
+      ) : (
+        <MovementList
+          transactions={page.transactions}
+          labels={labels}
+          accounts={accounts.accounts}
+          byLargest={search.sort === "amount"}
+          totals={showTotals ? byMonth?.groups : undefined}
+          direction={search.direction}
+          currency={currency}
+          sortControl={
+            <SortSwitch
+              byLargest={search.sort === "amount"}
+              onChange={(byLargest) =>
+                apply({ sort: byLargest ? "amount" : undefined })
+              }
+            />
+          }
+        />
+      )}
+
+      {page.total > PAGE_SIZE ? (
+        <nav
+          className="flex items-center justify-between gap-3"
+          aria-label="Paginación"
+        >
+          <Button
+            variant="ghost"
+            className="px-3 py-2 text-xs"
+            disabled={current <= 1}
+            onClick={() =>
+              void navigate({
+                search: (previous) => ({ ...previous, page: pageOf(previous) - 1 }),
+              })
+            }
+          >
+            <ChevronLeft className="size-4" />
+            Anterior
+          </Button>
+          <p className="text-faint text-xs tabular">
+            {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, page.total)}{" "}
+            de {page.total}
+          </p>
+          <Button
+            variant="ghost"
+            className="px-3 py-2 text-xs"
+            disabled={current >= lastPage}
+            onClick={() =>
+              void navigate({
+                search: (previous) => ({ ...previous, page: pageOf(previous) + 1 }),
+              })
+            }
+          >
+            Siguiente
+            <ChevronRight className="size-4" />
+          </Button>
+        </nav>
+      ) : null}
+    </div>
   );
 }
 
@@ -617,26 +607,9 @@ const HELP: PageHelp = {
   id: "transacciones",
   story: storyOf("movimiento"),
   points: [
-    {
-      icon: Mail,
-      title: "Llegan solos",
-      body: "Cada alerta de tu banco se vuelve un movimiento. «Agregar» es para el efectivo y lo que no avisa.",
-    },
-    {
-      icon: Unlink,
-      title: "«Sin asignar»",
-      body: "Llegó, pero aún no sabemos de qué cuenta. Enlaza esa tarjeta en Cuentas y se ordena sola.",
-    },
-    {
-      icon: ArrowLeftRight,
-      title: "Traslados",
-      body: "Mover plata entre tus cuentas no es gasto ni ingreso. Se marcan en violeta.",
-    },
-    {
-      icon: Pencil,
-      title: "Todo se corrige",
-      body: "Abre un movimiento para corregirlo o borrarlo. Lo que dijo el banco queda guardado.",
-    },
+    "Cada alerta de tu banco se vuelve un movimiento; «Agregar» es para el efectivo.",
+    "«Sin asignar» es un movimiento sin cuenta: enlaza su tarjeta en Cuentas y se ordena solo.",
+    "Todo se puede corregir o borrar, y lo que dijo el banco queda guardado.",
   ],
 };
 

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -28,7 +28,6 @@ import {
   useEditTransaction,
   useUndoTransfer,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -45,10 +44,7 @@ import { CategoryPicker } from "@/merchants/CategoryPicker";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
 import { DeclareTransfer } from "@/transfers/DeclareTransfer";
 
-export const Route = createFileRoute("/transacciones/$transactionId")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/transacciones/$transactionId")({
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.query({
@@ -80,164 +76,162 @@ function TransactionScreen() {
   const transfer = movement.transfer;
 
   return (
-    <AppShell>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        <Button
-          variant="quiet"
-          className="self-start px-0 py-0 text-xs"
-          onClick={() => void navigate({ to: "/transacciones" })}
-        >
-          <ArrowLeft className="size-3.5" />
-          Transacciones
-        </Button>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+      <Button
+        variant="quiet"
+        className="self-start px-0 py-0 text-xs"
+        onClick={() => void navigate({ to: "/transacciones" })}
+      >
+        <ArrowLeft className="size-3.5" />
+        Transacciones
+      </Button>
 
-        <header className="flex flex-col items-start gap-2">
-          {/*
-           * El título de la pantalla, y por eso un `h1` y no un párrafo:
-           * visualmente manda el monto, pero quien navega por encabezados
-           * necesita saber de quién es este movimiento antes de llegar a
-           * «Lo que dijo el banco». Era la única de las diecisiete pantallas
-           * sin encabezado de nivel uno.
-           */}
-          <h1 className="text-muted text-sm">
-            {transfer
-              ? transferTitle(transfer, movement.counterparty)
-              : (movement.merchant?.display_name ?? movement.counterparty)}
-          </h1>
-          <Money
-            amount={incoming ? movement.amount : `-${movement.amount}`}
-            currency={movement.currency}
-            signed
-            size="lg"
-            tone={transfer ? "neutral" : incoming ? "positive" : "plain"}
-          />
-          <p className="text-faint text-xs">{formatDateTime(movement.occurred_at)}</p>
-        </header>
+      <header className="flex flex-col items-start gap-2">
+        {/*
+         * El título de la pantalla, y por eso un `h1` y no un párrafo:
+         * visualmente manda el monto, pero quien navega por encabezados
+         * necesita saber de quién es este movimiento antes de llegar a
+         * «Lo que dijo el banco». Era la única de las diecisiete pantallas
+         * sin encabezado de nivel uno.
+         */}
+        <h1 className="text-muted text-sm">
+          {transfer
+            ? transferTitle(transfer, movement.counterparty)
+            : (movement.merchant?.display_name ?? movement.counterparty)}
+        </h1>
+        <Money
+          amount={incoming ? movement.amount : `-${movement.amount}`}
+          currency={movement.currency}
+          signed
+          size="lg"
+          tone={transfer ? "neutral" : incoming ? "positive" : "plain"}
+        />
+        <p className="text-faint text-xs">{formatDateTime(movement.occurred_at)}</p>
+      </header>
 
-        {transfer ? <TransferPanel movement={movement} /> : null}
+      {transfer ? <TransferPanel movement={movement} /> : null}
 
-        <Card lift={false} className="flex flex-col gap-0 p-0">
-          <Row label="Tipo">
-            {transfer ? "Traslado entre tus cuentas" : incoming ? "Ingreso" : "Gasto"}
+      <Card lift={false} className="flex flex-col gap-0 p-0">
+        <Row label="Tipo">
+          {transfer ? "Traslado entre tus cuentas" : incoming ? "Ingreso" : "Gasto"}
+        </Row>
+        {/*
+         * Hidden only on a pair, whose `counterparty` is machine text
+         * (`credit_card *1234`) that feeds the movement's identity. On a
+         * lone leg it is what its owner typed, and the only thing naming
+         * the other side.
+         */}
+        {transfer && !transfer.external ? null : (
+          <Row label={transfer ? "Otro lado" : "Contraparte"}>
+            {movement.counterparty}
           </Row>
-          {/*
-           * Hidden only on a pair, whose `counterparty` is machine text
-           * (`credit_card *1234`) that feeds the movement's identity. On a
-           * lone leg it is what its owner typed, and the only thing naming
-           * the other side.
-           */}
-          {transfer && !transfer.external ? null : (
-            <Row label={transfer ? "Otro lado" : "Contraparte"}>
-              {movement.counterparty}
-            </Row>
-          )}
-          {movement.merchant ? (
-            <Row label="Comercio">
-              {/* The merchant's own page, one tap away: its spending, its
+        )}
+        {movement.merchant ? (
+          <Row label="Comercio">
+            {/* The merchant's own page, one tap away: its spending, its
                   other names, its movements. Without this a confirmed one
                   had to be looked up again from Comercios. */}
-              <Link
-                to="/comercios/$merchantId"
-                params={{ merchantId: movement.merchant.id }}
-                search={{ movement: movement.id }}
-                className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-right text-cyan transition-colors hover:text-text"
-              >
-                {movement.merchant.display_name}
-                <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-              {movement.merchant.needs_review ? (
-                <span className="ml-2 rounded-full bg-warn/15 px-2 py-0.5 text-[0.625rem] text-warn">
-                  En revisión
-                </span>
-              ) : null}
-            </Row>
-          ) : null}
-          {movement.merchant?.category ? (
-            <Row label="Categoría">
-              <button
-                type="button"
-                onClick={() => {
-                  setDone(null);
-                  setChangingCategory(true);
-                }}
-                aria-expanded={changingCategory}
-                className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-right transition-colors hover:text-cyan"
-              >
-                {labelFrom(labels, movement.merchant.category)}
-                <Pencil className="size-3.5 text-faint" aria-hidden />
-                <span className="sr-only">(cambiar)</span>
-              </button>
-            </Row>
-          ) : null}
-          <Row label="Cuenta">
-            {movement.account_id ? (
-              <AccountName accountId={movement.account_id} />
-            ) : (
-              <span className="text-warn">Sin asignar</span>
-            )}
+            <Link
+              to="/comercios/$merchantId"
+              params={{ merchantId: movement.merchant.id }}
+              search={{ movement: movement.id }}
+              className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-right text-cyan transition-colors hover:text-text"
+            >
+              {movement.merchant.display_name}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+            {movement.merchant.needs_review ? (
+              <span className="ml-2 rounded-full bg-warn/15 px-2 py-0.5 text-[0.625rem] text-warn">
+                En revisión
+              </span>
+            ) : null}
           </Row>
-          <Row label="Origen">
-            {/* Every origin by name: a confirmed bill read as «Alerta del
+        ) : null}
+        {movement.merchant?.category ? (
+          <Row label="Categoría">
+            <button
+              type="button"
+              onClick={() => {
+                setDone(null);
+                setChangingCategory(true);
+              }}
+              aria-expanded={changingCategory}
+              className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-right transition-colors hover:text-cyan"
+            >
+              {labelFrom(labels, movement.merchant.category)}
+              <Pencil className="size-3.5 text-faint" aria-hidden />
+              <span className="sr-only">(cambiar)</span>
+            </button>
+          </Row>
+        ) : null}
+        <Row label="Cuenta">
+          {movement.account_id ? (
+            <AccountName accountId={movement.account_id} />
+          ) : (
+            <span className="text-warn">Sin asignar</span>
+          )}
+        </Row>
+        <Row label="Origen">
+          {/* Every origin by name: a confirmed bill read as «Alerta del
                 banco» when this only knew two of the four. */}
-            {transfer?.basis === "counterpart"
-              ? "Escrito por Finflow al marcar el traslado"
-              : originLabel(movement.origin)}
-          </Row>
-          {movement.bank ? <Row label="Banco">{movement.bank}</Row> : null}
-          {movement.note ? <Row label="Nota">{movement.note}</Row> : null}
-        </Card>
+          {transfer?.basis === "counterpart"
+            ? "Escrito por Finflow al marcar el traslado"
+            : originLabel(movement.origin)}
+        </Row>
+        {movement.bank ? <Row label="Banco">{movement.bank}</Row> : null}
+        {movement.note ? <Row label="Nota">{movement.note}</Row> : null}
+      </Card>
 
-        {movement.merchant?.needs_review && !changingCategory ? (
-          <ReviewMerchant
-            movementId={movement.id}
-            merchant={movement.merchant}
-            labels={labels}
-            onOtherCategory={() => {
-              setDone(null);
-              setChangingCategory(true);
-            }}
-            onReviewed={setDone}
-          />
-        ) : null}
+      {movement.merchant?.needs_review && !changingCategory ? (
+        <ReviewMerchant
+          movementId={movement.id}
+          merchant={movement.merchant}
+          labels={labels}
+          onOtherCategory={() => {
+            setDone(null);
+            setChangingCategory(true);
+          }}
+          onReviewed={setDone}
+        />
+      ) : null}
 
-        {done ? (
-          <Notice tone="success" icon={Check} title={done} className="rise" />
-        ) : null}
+      {done ? (
+        <Notice tone="success" icon={Check} title={done} className="rise" />
+      ) : null}
 
-        {changingCategory && movement.merchant ? (
-          <CategoryChange
-            movementId={movement.id}
-            merchant={movement.merchant}
-            labels={labels}
-            onClose={() => setChangingCategory(false)}
-            onSaved={(label) => {
-              setChangingCategory(false);
-              setDone(`${movement.merchant?.display_name} ahora es ${label}.`);
-            }}
-          />
-        ) : null}
+      {changingCategory && movement.merchant ? (
+        <CategoryChange
+          movementId={movement.id}
+          merchant={movement.merchant}
+          labels={labels}
+          onClose={() => setChangingCategory(false)}
+          onSaved={(label) => {
+            setChangingCategory(false);
+            setDone(`${movement.merchant?.display_name} ahora es ${label}.`);
+          }}
+        />
+      ) : null}
 
-        {movement.account_id ? null : (
-          <Unassigned movement={movement} onAssigned={(name) => setDone(name)} />
-        )}
+      {movement.account_id ? null : (
+        <Unassigned movement={movement} onAssigned={(name) => setDone(name)} />
+      )}
 
-        <Stated movement={movement} />
+      <Stated movement={movement} />
 
-        {transfer ? null : <DeclareTransfer movement={movement} />}
+      {transfer ? null : <DeclareTransfer movement={movement} />}
 
-        {editing ? (
-          <EditForm movement={movement} onDone={() => setEditing(false)} />
-        ) : (
-          <>
-            <Button variant="ghost" full onClick={() => setEditing(true)}>
-              <Pencil className="size-4" />
-              Corregir
-            </Button>
-            <DeleteSection movement={movement} />
-          </>
-        )}
-      </div>
-    </AppShell>
+      {editing ? (
+        <EditForm movement={movement} onDone={() => setEditing(false)} />
+      ) : (
+        <>
+          <Button variant="ghost" full onClick={() => setEditing(true)}>
+            <Pencil className="size-4" />
+            Corregir
+          </Button>
+          <DeleteSection movement={movement} />
+        </>
+      )}
+    </div>
   );
 }
 

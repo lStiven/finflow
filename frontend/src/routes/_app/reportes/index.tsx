@@ -16,15 +16,12 @@
  */
 
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDownLeft,
-  ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
-  CalendarRange,
-  MousePointerClick,
   Scale,
   Tags,
 } from "lucide-react";
@@ -39,7 +36,6 @@ import {
   transactionsQuery,
   trendQuery,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Columns } from "@/components/charts/Columns";
 import { bandPalette } from "@/components/charts/palette";
@@ -97,10 +93,7 @@ function preset(value: unknown): PresetId | undefined {
   return PRESETS.some((entry) => entry.id === value) ? (value as PresetId) : undefined;
 }
 
-export const Route = createFileRoute("/reportes/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/reportes/")({
   validateSearch: (raw: Record<string, unknown>): ReportSearch => ({
     periodo: preset(raw.periodo),
     from: text(raw.from),
@@ -270,313 +263,295 @@ function ReportsScreen() {
   const shownBands = bands.filter((band) => !hiddenBands.includes(band.key));
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          title="Reportes"
-          lead="En qué se va tu plata, y cómo cambia periodo a periodo."
-          help={HELP}
-          actions={
-            <Link
-              to="/reportes/categoria"
-              search={{ mes: categoryMonthOf(range) }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-sm transition-colors hover:border-cyan/40 hover:text-text sm:min-h-9"
-            >
-              <Tags className="size-4 text-cyan" aria-hidden />
-              Por categoría
-            </Link>
-          }
-        />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Reportes"
+        lead="En qué se va tu plata, y cómo cambia periodo a periodo."
+        help={HELP}
+        actions={
+          <Link
+            to="/reportes/categoria"
+            search={{ mes: categoryMonthOf(range) }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-sm transition-colors hover:border-cyan/40 hover:text-text sm:min-h-9"
+          >
+            <Tags className="size-4 text-cyan" aria-hidden />
+            Por categoría
+          </Link>
+        }
+      />
 
-        <Filters
-          search={search}
-          view={view}
-          accounts={accounts.accounts}
-          currencies={heldCurrencies(accounts)}
-          onChange={(next) =>
-            navigate({ search: (old: ReportSearch) => ({ ...old, ...next }) })
-          }
-        />
+      <Filters
+        search={search}
+        view={view}
+        accounts={accounts.accounts}
+        currencies={heldCurrencies(accounts)}
+        onChange={(next) =>
+          navigate({ search: (old: ReportSearch) => ({ ...old, ...next }) })
+        }
+      />
 
-        {now === null ? (
-          <NothingHere />
-        ) : (
-          <>
-            <section
-              aria-label="Cifras del periodo"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              <StatTile
-                label="Gastos"
-                icon={ArrowUpRight}
-                hue="accent"
-                to={{
-                  to: "/transacciones",
-                  search: drilldown(view, { direction: "outgoing" }),
-                }}
-                caption={
-                  <Compared
-                    delta={
-                      <Delta
-                        previous={before?.outgoing}
-                        current={now.outgoing}
-                        lowerIsBetter
-                      />
-                    }
-                    previous={before?.outgoing}
-                    currency={currency}
-                  />
-                }
-                chart={<Sparkline values={outgoingRun} className="text-accent" />}
-              >
-                <CountUpMoney
-                  amount={now.outgoing}
-                  currency={currency}
-                  size="md"
-                  tone="negative"
-                />
-              </StatTile>
-
-              <StatTile
-                label="Ingresos"
-                icon={ArrowDownLeft}
-                hue="green"
-                to={{
-                  to: "/transacciones",
-                  search: drilldown(view, { direction: "incoming" }),
-                }}
-                caption={
-                  <Compared
-                    delta={<Delta previous={before?.incoming} current={now.incoming} />}
-                    previous={before?.incoming}
-                    currency={currency}
-                  />
-                }
-                chart={<Sparkline values={incomingRun} className="text-incoming" />}
-              >
-                <CountUpMoney
-                  amount={now.incoming}
-                  currency={currency}
-                  size="md"
-                  tone="positive"
-                />
-              </StatTile>
-
-              <StatTile
-                label="Balance"
-                icon={Scale}
-                hue="cyan"
-                // Both directions, which is what a balance is made of.
-                to={{ to: "/transacciones", search: drilldown(view) }}
-                caption={
-                  <Compared
-                    delta={
-                      <span className="text-faint">
-                        {netOf(now) >= 0
-                          ? "Te quedó a favor"
-                          : "Gastaste más de lo que entró"}
-                      </span>
-                    }
-                    previous={before?.net}
-                    currency={currency}
-                  />
-                }
-                chart={<Sparkline values={netRun} className="text-cyan" />}
-              >
-                <CountUpMoney
-                  amount={now.net}
-                  currency={currency}
-                  size="md"
-                  signed
-                  tone={netOf(now) >= 0 ? "positive" : "negative"}
-                />
-              </StatTile>
-
-              <StatTile
-                label="Gasto diario"
-                icon={CalendarDays}
-                hue="violet"
-                caption={
-                  <Compared
-                    delta={
-                      <span className="text-faint">
-                        Promedio en {elapsedDays(range)} días
-                      </span>
-                    }
-                    currency={currency}
-                  />
-                }
-                chart={<Sparkline values={paceRun} className="text-violet" />}
-              >
-                <CountUpMoney
-                  amount={perDay(now.outgoing, range)}
-                  currency={currency}
-                  size="md"
-                />
-              </StatTile>
-            </section>
-
-            <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-              <Panel
-                title="Flujo de caja"
-                hint="Lo que entró contra lo que salió, periodo a periodo."
-              >
-                <Legend
-                  entries={flowSeries.map((band) => ({
-                    key: band.key,
-                    label: band.label,
-                    tone: band.tone,
-                  }))}
-                  hidden={hiddenFlow}
-                  onToggle={(key) =>
-                    setHiddenFlow((now) => toggled(now, key, flowSeries))
+      {now === null ? (
+        <NothingHere />
+      ) : (
+        <>
+          <section
+            aria-label="Cifras del periodo"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <StatTile
+              label="Gastos"
+              icon={ArrowUpRight}
+              hue="accent"
+              to={{
+                to: "/transacciones",
+                search: drilldown(view, { direction: "outgoing" }),
+              }}
+              caption={
+                <Compared
+                  delta={
+                    <Delta
+                      previous={before?.outgoing}
+                      current={now.outgoing}
+                      lowerIsBetter
+                    />
                   }
-                />
-                <Columns
-                  key={hiddenFlow.join()}
-                  mode="grouped"
-                  buckets={bucketsOf(flow, interval)}
-                  series={shownFlow}
+                  previous={before?.outgoing}
                   currency={currency}
-                  caption="Ingresos y gastos por periodo"
-                  movementsOf={(index) => {
-                    const bucket = flow.buckets[index];
-                    return bucket ? bucketDrilldown(view, bucket) : null;
-                  }}
                 />
-              </Panel>
+              }
+              chart={<Sparkline values={outgoingRun} className="text-accent" />}
+            >
+              <CountUpMoney
+                amount={now.outgoing}
+                currency={currency}
+                size="md"
+                tone="negative"
+              />
+            </StatTile>
 
-              <Panel
-                title="Gastos por categoría"
-                hint={
-                  before === null
-                    ? "En qué se fue la plata este periodo."
-                    : `Comparado con ${describePrevious(byCategory)}.`
-                }
-              >
-                <Link
-                  to="/reportes/categoria"
-                  search={{ mes: categoryMonthOf(range) }}
-                  className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-xs hover:underline"
-                >
-                  Ver una categoría en detalle
-                  <ArrowRight className="size-3.5" aria-hidden />
-                </Link>
-                <RankedBars
-                  rows={rankedRows(byCategory, {
-                    view,
-                    hues,
-                    label: (group) =>
-                      group.key === null
-                        ? "Sin comercio"
-                        : labelFrom(labels, group.key),
-                    link: (group) =>
-                      group.key === null ? undefined : { category: group.key },
-                  })}
+            <StatTile
+              label="Ingresos"
+              icon={ArrowDownLeft}
+              hue="green"
+              to={{
+                to: "/transacciones",
+                search: drilldown(view, { direction: "incoming" }),
+              }}
+              caption={
+                <Compared
+                  delta={<Delta previous={before?.incoming} current={now.incoming} />}
+                  previous={before?.incoming}
                   currency={currency}
-                  empty="No hay gastos registrados en este periodo."
                 />
-              </Panel>
-            </div>
+              }
+              chart={<Sparkline values={incomingRun} className="text-incoming" />}
+            >
+              <CountUpMoney
+                amount={now.incoming}
+                currency={currency}
+                size="md"
+                tone="positive"
+              />
+            </StatTile>
 
+            <StatTile
+              label="Balance"
+              icon={Scale}
+              hue="cyan"
+              // Both directions, which is what a balance is made of.
+              to={{ to: "/transacciones", search: drilldown(view) }}
+              caption={
+                <Compared
+                  delta={
+                    <span className="text-faint">
+                      {netOf(now) >= 0
+                        ? "Te quedó a favor"
+                        : "Gastaste más de lo que entró"}
+                    </span>
+                  }
+                  previous={before?.net}
+                  currency={currency}
+                />
+              }
+              chart={<Sparkline values={netRun} className="text-cyan" />}
+            >
+              <CountUpMoney
+                amount={now.net}
+                currency={currency}
+                size="md"
+                signed
+                tone={netOf(now) >= 0 ? "positive" : "negative"}
+              />
+            </StatTile>
+
+            <StatTile
+              label="Gasto diario"
+              icon={CalendarDays}
+              hue="violet"
+              caption={
+                <Compared
+                  delta={
+                    <span className="text-faint">
+                      Promedio en {elapsedDays(range)} días
+                    </span>
+                  }
+                  currency={currency}
+                />
+              }
+              chart={<Sparkline values={paceRun} className="text-violet" />}
+            >
+              <CountUpMoney
+                amount={perDay(now.outgoing, range)}
+                currency={currency}
+                size="md"
+              />
+            </StatTile>
+          </section>
+
+          <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
             <Panel
-              title="En qué se va, periodo a periodo"
-              hint="Cada banda es una categoría. Se ordenan una sola vez sobre todo el rango, así que la pila es comparable de una barra a otra."
+              title="Flujo de caja"
+              hint="Lo que entró contra lo que salió, periodo a periodo."
             >
               <Legend
-                entries={bands.map((band) => ({
+                entries={flowSeries.map((band) => ({
                   key: band.key,
                   label: band.label,
                   tone: band.tone,
                 }))}
-                hidden={hiddenBands}
-                onToggle={(key) => setHiddenBands((now) => toggled(now, key, bands))}
-                onFocusKey={setFocusBand}
+                hidden={hiddenFlow}
+                onToggle={(key) =>
+                  setHiddenFlow((now) => toggled(now, key, flowSeries))
+                }
               />
               <Columns
-                key={hiddenBands.join()}
-                mode="stacked"
-                highlight={focusBand}
-                buckets={bucketsOf(trend, interval)}
-                series={shownBands}
+                key={hiddenFlow.join()}
+                mode="grouped"
+                buckets={bucketsOf(flow, interval)}
+                series={shownFlow}
                 currency={currency}
-                caption="Gasto por categoría y periodo"
+                caption="Ingresos y gastos por periodo"
                 movementsOf={(index) => {
-                  const bucket = trend.buckets[index];
-                  return bucket
-                    ? bucketDrilldown(view, bucket, { direction: "outgoing" })
-                    : null;
+                  const bucket = flow.buckets[index];
+                  return bucket ? bucketDrilldown(view, bucket) : null;
                 }}
               />
             </Panel>
 
-            <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-              <Panel
-                title="Dónde más gastas"
-                hint="Los comercios que más pesan en el periodo."
-              >
-                <RankedBars
-                  rows={rankedRows(byMerchant, {
-                    view,
-                    // Merchants appear nowhere else on the screen, so length
-                    // carries the whole story and one hue is enough.
-                    hues: null,
-                    label: (group) =>
-                      group.key === null ? "Sin comercio" : group.label,
-                    link: (group) =>
-                      group.key === null ? undefined : { merchant: group.key },
-                  })}
-                  currency={currency}
-                  empty="Todavía no hay comercios reconocidos en este periodo."
-                />
-              </Panel>
-
-              <Panel title="Por día de la semana" hint="Cuándo se te va la plata.">
-                <Columns
-                  mode="grouped"
-                  buckets={WEEKDAYS.map((day) => ({
-                    key: day.key,
-                    label: day.short,
-                    full: day.full,
-                  }))}
-                  series={weekdaySeries(byWeekday, currency)}
-                  currency={currency}
-                  caption="Gasto por día de la semana"
-                />
-              </Panel>
-            </div>
-
             <Panel
-              title="Tus mayores gastos"
-              hint="Los movimientos más grandes del periodo, de uno en uno."
+              title="Gastos por categoría"
+              hint={
+                before === null
+                  ? "En qué se fue la plata este periodo."
+                  : `Comparado con ${describePrevious(byCategory)}.`
+              }
             >
-              <Biggest transactions={largest.transactions} />
+              <Link
+                to="/reportes/categoria"
+                search={{ mes: categoryMonthOf(range) }}
+                className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-xs hover:underline"
+              >
+                Ver una categoría en detalle
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+              <RankedBars
+                rows={rankedRows(byCategory, {
+                  view,
+                  hues,
+                  label: (group) =>
+                    group.key === null ? "Sin comercio" : labelFrom(labels, group.key),
+                  link: (group) =>
+                    group.key === null ? undefined : { category: group.key },
+                })}
+                currency={currency}
+                empty="No hay gastos registrados en este periodo."
+              />
             </Panel>
-          </>
-        )}
-      </div>
-    </AppShell>
+          </div>
+
+          <Panel
+            title="En qué se va, periodo a periodo"
+            hint="Cada banda es una categoría. Se ordenan una sola vez sobre todo el rango, así que la pila es comparable de una barra a otra."
+          >
+            <Legend
+              entries={bands.map((band) => ({
+                key: band.key,
+                label: band.label,
+                tone: band.tone,
+              }))}
+              hidden={hiddenBands}
+              onToggle={(key) => setHiddenBands((now) => toggled(now, key, bands))}
+              onFocusKey={setFocusBand}
+            />
+            <Columns
+              key={hiddenBands.join()}
+              mode="stacked"
+              highlight={focusBand}
+              buckets={bucketsOf(trend, interval)}
+              series={shownBands}
+              currency={currency}
+              caption="Gasto por categoría y periodo"
+              movementsOf={(index) => {
+                const bucket = trend.buckets[index];
+                return bucket
+                  ? bucketDrilldown(view, bucket, { direction: "outgoing" })
+                  : null;
+              }}
+            />
+          </Panel>
+
+          <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
+            <Panel
+              title="Dónde más gastas"
+              hint="Los comercios que más pesan en el periodo."
+            >
+              <RankedBars
+                rows={rankedRows(byMerchant, {
+                  view,
+                  // Merchants appear nowhere else on the screen, so length
+                  // carries the whole story and one hue is enough.
+                  hues: null,
+                  label: (group) => (group.key === null ? "Sin comercio" : group.label),
+                  link: (group) =>
+                    group.key === null ? undefined : { merchant: group.key },
+                })}
+                currency={currency}
+                empty="Todavía no hay comercios reconocidos en este periodo."
+              />
+            </Panel>
+
+            <Panel title="Por día de la semana" hint="Cuándo se te va la plata.">
+              <Columns
+                mode="grouped"
+                buckets={WEEKDAYS.map((day) => ({
+                  key: day.key,
+                  label: day.short,
+                  full: day.full,
+                }))}
+                series={weekdaySeries(byWeekday, currency)}
+                currency={currency}
+                caption="Gasto por día de la semana"
+              />
+            </Panel>
+          </div>
+
+          <Panel
+            title="Tus mayores gastos"
+            hint="Los movimientos más grandes del periodo, de uno en uno."
+          >
+            <Biggest transactions={largest.transactions} />
+          </Panel>
+        </>
+      )}
+    </div>
   );
 }
 
 const HELP: PageHelp = {
   id: "reportes",
   points: [
-    {
-      icon: MousePointerClick,
-      title: "Toca para ver el detalle",
-      body: "Las cifras, las categorías, los comercios y cada columna abren los movimientos que los forman.",
-    },
-    {
-      icon: CalendarRange,
-      title: "Elige el periodo",
-      body: "Arriba cambias el rango. Uno que aún no termina se ve más tenue y dice «en curso».",
-    },
-    {
-      icon: ArrowLeftRight,
-      title: "Sin traslados",
-      body: "Pagar tu tarjeta desde otra cuenta tuya no aparece como gasto.",
-    },
+    "Toca una cifra, una categoría o una columna para ver sus movimientos.",
+    "Pasar plata entre tus cuentas no aparece como gasto.",
   ],
 };
 

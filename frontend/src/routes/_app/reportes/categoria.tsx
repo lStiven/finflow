@@ -14,7 +14,7 @@
  */
 
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,7 +38,6 @@ import {
   transactionsQuery,
   trendQuery,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { Columns } from "@/components/charts/Columns";
 import { RankedBars, type RankedRow } from "@/components/charts/RankedBars";
 import { Money } from "@/components/Money";
@@ -79,10 +78,7 @@ function monthKey(value: unknown): string | undefined {
     : undefined;
 }
 
-export const Route = createFileRoute("/reportes/categoria")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/reportes/categoria")({
   validateSearch: (raw: Record<string, unknown>): CategorySearch => ({
     c: text(raw.c),
     mes: monthKey(raw.mes),
@@ -137,64 +133,62 @@ function CategoryScreen() {
     navigate({ search: (old: CategorySearch) => ({ ...old, ...next }), replace: true });
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6">
-        <Link
-          to="/reportes"
-          className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden />
-          Reportes
-        </Link>
+    <div className="flex flex-col gap-6">
+      <Link
+        to="/reportes"
+        className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+      >
+        <ArrowLeft className="size-3.5" aria-hidden />
+        Reportes
+      </Link>
 
-        <PageHeader
-          title="Por categoría"
-          lead="Cuánto se va en una categoría, frente a los meses anteriores y en qué comercios."
+      <PageHeader
+        title="Por categoría"
+        lead="Cuánto se va en una categoría, frente a los meses anteriores y en qué comercios."
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Select
+          variant="pill"
+          icon={Tag}
+          label="Categoría"
+          value={category ?? ""}
+          onChange={(event) => go({ c: event.target.value })}
+          options={categories.categories.map((option) => ({
+            value: option.value,
+            label: categoryLabel(option.value, option.label),
+          }))}
         />
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Select
-            variant="pill"
-            icon={Tag}
-            label="Categoría"
-            value={category ?? ""}
-            onChange={(event) => go({ c: event.target.value })}
-            options={categories.categories.map((option) => ({
-              value: option.value,
-              label: categoryLabel(option.value, option.label),
-            }))}
-          />
-          <MonthPicker
-            month={month}
-            latest={thisMonth}
-            onChange={(next) => go({ mes: next === thisMonth ? undefined : next })}
-          />
-        </div>
-
-        {category === undefined ? (
-          <Card lift={false} aria-busy>
-            <p className="flex items-center justify-center gap-2 py-10 text-muted text-sm">
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-              Buscando la categoría con más gasto…
-            </p>
-          </Card>
-        ) : category === "" ? (
-          <Card lift={false}>
-            <p className="py-6 text-center text-muted text-sm">
-              Todavía no hay categorías con gasto.
-            </p>
-          </Card>
-        ) : (
-          <CategoryDetail
-            category={category}
-            label={labelFrom(labels, category)}
-            month={month}
-            currency={currency}
-            accounts={accounts.accounts}
-          />
-        )}
+        <MonthPicker
+          month={month}
+          latest={thisMonth}
+          onChange={(next) => go({ mes: next === thisMonth ? undefined : next })}
+        />
       </div>
-    </AppShell>
+
+      {category === undefined ? (
+        <Card lift={false} aria-busy>
+          <p className="flex items-center justify-center gap-2 py-10 text-muted text-sm">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            Buscando la categoría con más gasto…
+          </p>
+        </Card>
+      ) : category === "" ? (
+        <Card lift={false}>
+          <p className="py-6 text-center text-muted text-sm">
+            Todavía no hay categorías con gasto.
+          </p>
+        </Card>
+      ) : (
+        <CategoryDetail
+          category={category}
+          label={labelFrom(labels, category)}
+          month={month}
+          currency={currency}
+          accounts={accounts.accounts}
+        />
+      )}
+    </div>
   );
 }
 

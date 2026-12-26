@@ -2,7 +2,6 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   Link,
-  redirect,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
@@ -50,10 +49,9 @@ import {
   useSetCreditLimit,
   useUnlinkInstrument,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Money } from "@/components/Money";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -94,10 +92,7 @@ function searchOf(scope: Scope): AccountsSearch {
       : {};
 }
 
-export const Route = createFileRoute("/cuentas/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/cuentas/")({
   validateSearch: (raw: Record<string, unknown>): AccountsSearch =>
     raw.ver === "cerradas" || raw.ver === "todas" ? { ver: raw.ver } : {},
   loaderDeps: ({ search }) => search,
@@ -155,7 +150,7 @@ function AccountsScreen() {
     catalog.account_kinds.find((option) => option.value === kind)?.label ?? kind;
 
   return (
-    <AppShell>
+    <>
       <div className="mb-8">
         <PageHeader
           title="Cuentas"
@@ -164,13 +159,7 @@ function AccountsScreen() {
               ? "Lo que tienes y lo que debes."
               : "Dónde vive tu plata: la cuenta del banco, la tarjeta, el efectivo."
           }
-          // Without any account the first-run card below is the explanation.
-          help={{
-            id: "cuentas",
-            openFirstTime: declaredAny,
-            points: HELP_POINTS,
-            story: storyOf("traslado"),
-          }}
+          help={HELP}
           actions={
             declaredAny ? (
               <Link to="/cuentas/nueva" className={buttonClass("primary")}>
@@ -246,32 +235,19 @@ function AccountsScreen() {
           <GuideLink />
         </div>
       )}
-    </AppShell>
+    </>
   );
 }
 
-const HELP_POINTS = [
-  {
-    icon: ShieldCheck,
-    title: "Las declaras tú",
-    body: "Finflow no entra a tu banco: una cuenta es una etiqueta tuya para ordenar lo que llega.",
-  },
-  {
-    icon: Radio,
-    title: "Enlaza sus tarjetas",
-    body: "Las alertas traen el banco y los últimos cuatro dígitos. Enlázalos en «Alertas» y sus movimientos caen en esa cuenta.",
-  },
-  {
-    icon: Scale,
-    title: "Patrimonio",
-    body: "Lo que tienes menos lo que debes. Préstamos e hipotecas se vigilan sin sumar.",
-  },
-  {
-    icon: Pencil,
-    title: "Todo se ajusta",
-    body: "Nombre, saldo, cupo, cerrar o reabrir: en «Ajustes», dentro de cada cuenta.",
-  },
-];
+const HELP: PageHelp = {
+  id: "cuentas",
+  story: storyOf("traslado"),
+  points: [
+    "Las declaras tú: Finflow no entra a tu banco.",
+    "Enlaza los últimos cuatro dígitos en «Alertas» y sus movimientos caen solos en esa cuenta.",
+    "Un préstamo o una hipoteca se vigila, pero no resta de tu patrimonio.",
+  ],
+};
 
 function ScopeTabs({
   scope,

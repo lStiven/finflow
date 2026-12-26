@@ -10,7 +10,8 @@
  * every reload is how notifications become noise.
  *
  * Mounted once, in the shell. The bell is drawn twice — in the rail on a
- * desktop, floating on a phone — and both read the same cache.
+ * desktop, on the title's line on a phone — and both read the same cache. It
+ * does not float: floating, it sat on top of whatever the title's line held.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -24,8 +25,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import {
   type Described,
@@ -43,14 +43,16 @@ import {
   useDismissAllAlerts,
 } from "@/api/queries";
 import { useAuth } from "@/auth/AuthContext";
+import { Button } from "@/components/ui/Button";
+import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
-import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
+import { useOpenHere } from "@/navigation/useOpenHere";
 
 /**
  * The toasts themselves, in the app's own colours.
  *
- * Bottom, not top: on a phone the bell floats in the top corner, and a toast
+ * Bottom, not top: on a phone the bell is in the top corner, and a toast
  * across the top covered it — the one control that lists what the toast is
  * about was untappable for as long as the toast was up. On a phone the offset
  * clears the navigation bar and its floating «+».
@@ -167,47 +169,42 @@ export function AlertsWatcher() {
 }
 
 /** The bell, and the list it opens. `placement` only decides where it sits. */
-export function AlertsBell({ placement }: { placement: "rail" | "floating" }) {
+export function AlertsBell({ placement }: { placement: "rail" | "title" }) {
   const { session } = useAuth();
   const userId = session?.userId ?? "";
   // The watcher drives the polling; the bell only reads what it fetched.
   const { data } = useQuery({ ...alertsInboxQuery, refetchInterval: false });
   const entries = data?.entries ?? [];
-  const [open, setOpen] = useState(false);
+  const list = useOpenHere();
   const [seen, setSeen] = useState<Set<string> | null>(() =>
     userId ? readSeen(userId) : null,
   );
   const unread = data ? unreadCount(entries, seen) : 0;
 
-  const toggle = useCallback(() => {
-    setOpen((previous) => {
-      const next = !previous;
-
-      // Opening the list is seeing what is in it.
-      if (next && userId && entries.length > 0) {
-        const ids = entries.map((entry) => entry.id);
-        writeSeen(userId, ids);
-        setSeen(new Set([...ids, ...(seen ?? [])]));
-      }
-
-      return next;
-    });
-  }, [entries, seen, userId]);
+  function show() {
+    // Opening the list is seeing what is in it.
+    if (userId && entries.length > 0) {
+      const ids = entries.map((entry) => entry.id);
+      writeSeen(userId, ids);
+      setSeen(new Set([...ids, ...(seen ?? [])]));
+    }
+    list.show();
+  }
 
   return (
     <>
       <button
         type="button"
         data-alerts-bell
-        onClick={toggle}
+        onClick={show}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={list.open}
         aria-label={unread > 0 ? `Avisos, ${unread} sin ver` : "Avisos"}
         className={cn(
-          "relative grid place-items-center transition-colors duration-150",
-          placement === "floating"
-            ? "fixed top-3 right-3 z-40 size-11 rounded-full border border-line bg-surface/90 text-muted shadow-lg backdrop-blur hover:text-text lg:hidden"
-            : "size-9 rounded-xl text-muted hover:bg-surface-raised hover:text-text",
+          "press grid size-11 place-items-center",
+          placement === "title"
+            ? "absolute top-0 right-0 z-10 rounded-full border border-line bg-surface text-muted hover:text-text lg:hidden"
+            : "relative rounded-xl text-muted hover:bg-surface-raised hover:text-text",
         )}
       >
         <Bell className="size-[18px]" aria-hidden />
@@ -217,98 +214,71 @@ export function AlertsBell({ placement }: { placement: "rail" | "floating" }) {
           </span>
         ) : null}
       </button>
-      {open
-        ? createPortal(
-            <AlertsPanel
-              entries={entries}
-              placement={placement}
-              onClose={() => setOpen(false)}
-            />,
-            document.body,
-          )
-        : null}
+      <Sheet open={list.open} onClose={list.close} title="Avisos recientes">
+        <AlertsList entries={entries} onNavigate={list.leave} />
+      </Sheet>
     </>
   );
 }
 
-function AlertsPanel({
+function AlertsList({
   entries,
-  placement,
-  onClose,
+  onNavigate,
 }: {
   entries: readonly AlertsInboxEntry[];
-  placement: "rail" | "floating";
-  onClose: () => void;
+  onNavigate: () => void;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
   const dismiss = useDismissAlert();
   const dismissAll = useDismissAllAlerts();
-  useDismissOnEscape(onClose, true);
 
-  useEffect(() => {
-    function onPointer(event: PointerEvent) {
-      const target = event.target as Node;
-      // The bell itself toggles; anywhere else outside the panel closes it.
-      if (panel.current?.contains(target)) return;
-      if ((target as Element).closest?.("[data-alerts-bell]")) return;
-      onClose();
-    }
+  /** The row takes its button with it, so the focus moves on before it goes. */
+  function passFocus(button: HTMLElement) {
+    const row = button.closest("li");
+    const next = row?.nextElementSibling ?? row?.previousElementSibling;
+    const target =
+      next?.querySelector<HTMLElement>("button") ??
+      button.closest<HTMLElement>("[role=dialog]");
+    target?.focus({ preventScroll: true });
+  }
 
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [onClose]);
+  if (entries.length === 0) {
+    return (
+      <p className="py-8 text-center text-muted text-sm">
+        Aquí aparece cada movimiento en cuanto llega, y el resumen de tu semana los
+        lunes.
+      </p>
+    );
+  }
 
   return (
-    <div
-      ref={panel}
-      role="dialog"
-      aria-label="Avisos recientes"
-      className={cn(
-        "rise fixed z-50 flex max-h-[min(70dvh,560px)] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-2xl",
-        placement === "floating" ? "top-16 right-3" : "top-4 left-64",
-      )}
-    >
-      <header className="flex items-center gap-2 border-line border-b px-4 py-3">
-        <h2 className="flex-1 font-semibold text-sm">Avisos recientes</h2>
-        {entries.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => dismissAll.mutate()}
-            disabled={dismissAll.isPending}
-            className="rounded-lg px-2 py-1.5 text-muted text-xs transition-colors hover:bg-surface-raised hover:text-text disabled:opacity-50"
-          >
-            Borrar todo
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar avisos"
-          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-surface-raised hover:text-text"
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-      </header>
-
-      {entries.length === 0 ? (
-        <p className="px-4 py-8 text-center text-muted text-sm">
-          Aquí aparece cada movimiento en cuanto llega, y el resumen de tu semana los
-          lunes.
-        </p>
-      ) : (
-        <ul className="flex flex-col overflow-y-auto">
-          {entries.map((entry) => (
-            <li key={entry.id} className="border-line border-b last:border-b-0">
-              <Row
-                entry={entry}
-                onNavigate={onClose}
-                onDismiss={() => dismiss.mutate(entry.id)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <ul className="-mx-5 flex flex-col border-line border-t">
+        {entries.map((entry) => (
+          <li key={entry.id} className="border-line border-b">
+            <Row
+              entry={entry}
+              onNavigate={onNavigate}
+              onDismiss={(button) => {
+                passFocus(button);
+                dismiss.mutate(entry.id);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+      <Button
+        variant="ghost"
+        full
+        className="mt-4"
+        busy={dismissAll.isPending && "Borrando…"}
+        onClick={(event) => {
+          event.currentTarget.closest<HTMLElement>("[role=dialog]")?.focus();
+          dismissAll.mutate();
+        }}
+      >
+        Borrar todo
+      </Button>
+    </>
   );
 }
 
@@ -319,11 +289,11 @@ function Row({
 }: {
   entry: AlertsInboxEntry;
   onNavigate: () => void;
-  onDismiss: () => void;
+  onDismiss: (button: HTMLElement) => void;
 }) {
   const described = describeEntry(entry);
   const body = (
-    <div className="flex gap-3 py-3 pr-12 pl-4">
+    <div className="flex gap-3 py-3 pr-14 pl-5">
       <ToneIcon tone={described.tone} />
       <div className="min-w-0 flex-1">
         <p className="font-medium text-sm">{described.title}</p>
@@ -344,7 +314,7 @@ function Row({
           to="/transacciones/$transactionId"
           params={{ transactionId: described.movementId }}
           onClick={onNavigate}
-          className="block transition-colors duration-150 hover:bg-surface-raised"
+          className="press press-wide block hover:bg-surface-raised"
         >
           {body}
         </Link>
@@ -353,9 +323,9 @@ function Row({
       )}
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={(event) => onDismiss(event.currentTarget)}
         aria-label={`Borrar aviso: ${described.title}`}
-        className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-lg text-faint transition-colors hover:bg-surface-raised hover:text-outgoing"
+        className="press absolute top-1.5 right-2 grid size-11 place-items-center rounded-xl text-faint hover:bg-surface-raised hover:text-outgoing"
       >
         <Trash2 className="size-4" aria-hidden />
       </button>

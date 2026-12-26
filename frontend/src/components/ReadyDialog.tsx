@@ -57,7 +57,8 @@ export function ReadyDialog() {
       aria-modal
       aria-labelledby="ready-title"
       aria-describedby="ready-body"
-      className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-5 backdrop-blur-sm"
+      // Over `Sheet`: hidden behind one, Escape would dismiss it unread.
+      className="fixed inset-0 z-[70] grid place-items-center bg-ink/80 p-5 backdrop-blur-sm"
     >
       <div className="rise surface w-full max-w-md rounded-card border border-incoming/30 bg-surface p-7 text-center">
         <SuccessMark celebrate className="mx-auto" />

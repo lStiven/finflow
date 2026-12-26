@@ -12,9 +12,8 @@ export type RouterContext = {
 
 /**
  * The in-app alerts live here, above every screen, rather than in `AppShell`:
- * each screen draws its own shell, so a toaster there was unmounted on every
- * navigation — a notification disappeared the moment somebody moved — and the
- * poll restarted from scratch. Signed in only: there is nobody to alert on
+ * the shell goes away with an address that matches no screen, and a
+ * notification would go with it. Signed in only: there is nobody to alert on
  * the login screen, and the inbox would answer 401.
  */
 function Root() {

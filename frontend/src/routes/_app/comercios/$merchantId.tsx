@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -32,7 +32,6 @@ import {
   useMoveAlias,
   useSplitAlias,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -63,10 +62,7 @@ export type MerchantDetailSearch = {
   movement?: string;
 };
 
-export const Route = createFileRoute("/comercios/$merchantId")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/comercios/$merchantId")({
   validateSearch: (raw: Record<string, unknown>): MerchantDetailSearch => ({
     movement:
       typeof raw.movement === "string" && raw.movement.trim() !== ""
@@ -103,7 +99,7 @@ function MerchantScreen() {
   const labels = categoryLabels(categories.categories);
 
   return (
-    <AppShell>
+    <>
       {/*
         Keyed on the merchant, not just rendered with it. Every form below is
         seeded from the merchant it opened on, and the router matches this
@@ -129,7 +125,7 @@ function MerchantScreen() {
           {movement ? "Volver al movimiento" : "Comercios"}
         </Button>
 
-        <header className="flex items-start gap-4">
+        <header className="flex items-start gap-4 pr-14 lg:pr-0">
           <span
             aria-hidden
             className={cn(
@@ -184,7 +180,7 @@ function MerchantScreen() {
         <AliasSection merchant={merchant} />
         <MergeSection merchant={merchant} />
       </div>
-    </AppShell>
+    </>
   );
 }
 

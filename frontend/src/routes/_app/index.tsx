@@ -1,12 +1,6 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import {
-  ArrowLeftRight,
-  CalendarDays,
-  Landmark,
-  MousePointerClick,
-  Wallet,
-} from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeftRight, Landmark } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   type Account,
@@ -26,7 +20,6 @@ import {
   transactionsQuery,
 } from "@/api/queries";
 import { BudgetSummaryCard } from "@/budgets/BudgetSummaryCard";
-import { AppShell } from "@/components/AppShell";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { CategoryBar, type Part } from "@/components/charts/CategoryBar";
 import { NetWorthChart, type NetWorthPoint } from "@/components/charts/NetWorthChart";
@@ -108,10 +101,7 @@ function currentPeriod() {
   };
 }
 
-export const Route = createFileRoute("/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/")({
   loader: ({ context }) => {
     const { range, previousToDate } = currentPeriod();
     // `staleTime: "static"` so coming back to the dashboard paints from cache
@@ -210,74 +200,72 @@ function Dashboard() {
   const previousName = formatMonthKey(previousMonthKey(month)).split(" ")[0] ?? "";
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-4 sm:gap-5">
-        <PageHeader
-          title="Resumen"
-          lead="Cuánto tienes, cuánto entró, cuánto gastaste y cuánto debes."
-          help={HELP}
-          actions={
-            <p className="rounded-lg border border-line bg-surface px-3 py-1.5 text-muted text-xs first-letter:uppercase">
-              {formatMonthKey(month)}
-            </p>
-          }
-        />
+    <div className="flex flex-col gap-4 sm:gap-5">
+      <PageHeader
+        title="Resumen"
+        lead="Cuánto tienes, cuánto entró, cuánto gastaste y cuánto debes."
+        help={HELP}
+        actions={
+          <p className="rounded-lg border border-line bg-surface px-3 py-1.5 text-muted text-xs first-letter:uppercase">
+            {formatMonthKey(month)}
+          </p>
+        }
+      />
 
-        <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          <NetWorthPanel primary={primary} currency={currency} />
-          {/* Both halves of this column are "how the month is going": what came
+      <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <NetWorthPanel primary={primary} currency={currency} />
+        {/* Both halves of this column are "how the month is going": what came
               in and went out, then how that stands against the caps. Together
               they also fill the height the net worth sets, instead of leaving
               a hole under the shorter card. The caps draw nothing until one is
               declared. */}
-          <div className="flex flex-col gap-4">
-            <MonthFlow
-              thisMonth={thisMonth}
-              lastMonth={lastMonth}
-              previousName={previousName}
-              monthSearch={monthSearch}
-              currency={currency}
-            />
-            <BudgetSummaryCard />
-          </div>
+        <div className="flex flex-col gap-4">
+          <MonthFlow
+            thisMonth={thisMonth}
+            lastMonth={lastMonth}
+            previousName={previousName}
+            monthSearch={monthSearch}
+            currency={currency}
+          />
+          <BudgetSummaryCard />
         </div>
+      </div>
 
-        {otherCurrencies.length > 0 ? (
-          <p className="text-faint text-xs">
-            Además tienes saldos en{" "}
-            {otherCurrencies.map((entry) => entry.currency).join(", ")}. Se muestran
-            aparte porque no existe una tasa de cambio para sumarlos.
-          </p>
-        ) : null}
+      {otherCurrencies.length > 0 ? (
+        <p className="text-faint text-xs">
+          Además tienes saldos en{" "}
+          {otherCurrencies.map((entry) => entry.currency).join(", ")}. Se muestran
+          aparte porque no existe una tasa de cambio para sumarlos.
+        </p>
+      ) : null}
 
-        {/* `[&>*]:min-w-0` is load-bearing, not tidiness: a grid track is at
+      {/* `[&>*]:min-w-0` is load-bearing, not tidiness: a grid track is at
             least its item's min-content, and a movement's title never wraps
             (`truncate`), so the recent-movements card demanded ~440px and the
             whole dashboard scrolled sideways on any phone. */}
-        <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-          <CategoryCard
-            groups={byCategory.groups}
-            previousGroups={byCategoryPrevious?.groups}
-            previousName={previousName}
-            currency={currency}
-            monthSearch={monthSearch}
-            labels={categoryLabels(categories.categories)}
-          />
-          <RecentCard transactions={recent.transactions} />
-        </div>
+      <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2">
+        <CategoryCard
+          groups={byCategory.groups}
+          previousGroups={byCategoryPrevious?.groups}
+          previousName={previousName}
+          currency={currency}
+          monthSearch={monthSearch}
+          labels={categoryLabels(categories.categories)}
+        />
+        <RecentCard transactions={recent.transactions} />
+      </div>
 
-        <AccountList accounts={accounts.accounts} currency={currency} />
+      <AccountList accounts={accounts.accounts} currency={currency} />
 
-        {/* Below the accounts, and that is a correction rather than a tidy-up.
+      {/* Below the accounts, and that is a correction rather than a tidy-up.
             This card used to sit above the tiles, on the argument that «qué me
             queda» is the question somebody opens this screen with. Watching it
             get used said otherwise: what this screen is first asked is the four
             plain facts (cuánto tengo, cuánto entró, cuánto gasté, cuánto debo)
             and a card that starts as a form asking for two figures nobody has
             typed yet is a wall in front of them. */}
-        <AllowanceCard />
-      </div>
-    </AppShell>
+      <AllowanceCard />
+    </div>
   );
 }
 
@@ -287,28 +275,10 @@ function Dashboard() {
  */
 const HELP: PageHelp = {
   id: "resumen",
-  openFirstTime: false,
   points: [
-    {
-      icon: Wallet,
-      title: "Patrimonio",
-      body: "Lo que tienen tus cuentas menos lo que debes. Los préstamos que solo vigilas no cuentan.",
-    },
-    {
-      icon: ArrowLeftRight,
-      title: "Traslados aparte",
-      body: "Pagar tu tarjeta desde tu cuenta no es un gasto: no suma ni resta en estas cifras.",
-    },
-    {
-      icon: CalendarDays,
-      title: "Contra el mes pasado",
-      body: "La comparación llega hasta el mismo día del mes anterior, no al mes entero.",
-    },
-    {
-      icon: MousePointerClick,
-      title: "Toca para ver",
-      body: "Cada cifra, categoría y cuenta abre lo que la forma. La línea del patrimonio se recorre mes a mes.",
-    },
+    "Patrimonio es lo que tienes menos lo que debes; los préstamos que solo vigilas no cuentan.",
+    "Pasar plata entre tus cuentas no suma como gasto ni como ingreso.",
+    "La comparación con el mes pasado llega hasta el mismo día, no al mes entero.",
   ],
 };
 

@@ -848,7 +848,7 @@ e2e-cuentas *args:
     cd {{frontend_dir}} && node scripts/e2e-accounts.mjs {{args}}
 
 # A movement's detail, in a real browser and against the real stack: «Cómo
-# funciona» opens once and stays closed; «sin asignar» offers exactly the
+# funciona» opens only when asked; «sin asignar» offers exactly the
 # accounts the API would take and assigning moves that balance by the amount;
 # the category changes on the merchant. Cleans up after itself. Needs
 # `just up` and `just web`.

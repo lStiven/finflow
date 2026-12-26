@@ -90,7 +90,7 @@ export function ConnectionSummary({
           <p className="text-faint text-xs uppercase tracking-wider">
             Conexión con tu banco
           </p>
-          <h1 className="mt-1 text-balance font-semibold text-2xl tracking-tight">
+          <h1 className="mt-1 pr-14 text-balance lg:pr-0 font-semibold text-2xl tracking-tight">
             {headline.title}
           </h1>
           <p className="mt-1.5 max-w-xl text-pretty text-muted text-sm leading-relaxed">

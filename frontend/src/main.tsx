@@ -4,6 +4,7 @@ import { StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "@/auth/AuthContext";
 import { NotFoundScreen, RouteError } from "@/components/ErrorScreen";
+import { FirstScreen, SLOW_MS } from "@/components/Screen";
 import { routeTree } from "@/routeTree.gen";
 import "@/index.css";
 
@@ -45,6 +46,16 @@ const router = createRouter({
   scrollRestoration: true,
   defaultErrorComponent: RouteError,
   defaultNotFoundComponent: NotFoundScreen,
+  defaultPendingMs: SLOW_MS,
+  defaultPendingComponent: FirstScreen,
+});
+
+// The router draws the wait of the first load and only that one. Afterwards the
+// frame does it (`Screen`), because the router would also swap a whole list for
+// a skeleton every time a filter on it was slow.
+const stopWaiting = router.subscribe("onResolved", () => {
+  stopWaiting();
+  router.options.defaultPendingMs = Number.POSITIVE_INFINITY;
 });
 
 declare module "@tanstack/react-router" {

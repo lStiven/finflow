@@ -201,7 +201,7 @@ async function main() {
         `finflow.onboarding.${userId}`,
         JSON.stringify({ welcomeSeen: true, introSeen: true, readyCelebrated: true }),
       );
-      // The help panels are UX-01's, checked elsewhere.
+      // The hint on each help is e2e-transacciones' to check.
       window.localStorage.setItem(
         `finflow.help.${userId}`,
         JSON.stringify(["transacciones", "resumen"]),
@@ -316,7 +316,8 @@ async function main() {
     // -------------------------------------- every link leads somewhere real
     // One topic opens at a time, so each is opened in turn and its links
     // gathered while it is the open one.
-    const topics = page.locator("main button[aria-expanded]");
+    // `aria-controls` is what a topic has and the bell on the title's line has not.
+    const topics = page.locator("main button[aria-expanded][aria-controls]");
     const gathered = [];
     for (let index = 0; index < (await topics.count()); index += 1) {
       const topic = topics.nth(index);

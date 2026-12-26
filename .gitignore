@@ -104,3 +104,6 @@ frontend/.vite/
 # local working state, regenerated on every pass and stale the moment a screen
 # changes.
 .hallmark/
+
+
+.tanstack/

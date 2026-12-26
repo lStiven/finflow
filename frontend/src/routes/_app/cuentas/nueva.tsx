@@ -1,11 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  redirect,
-  useNavigate,
-  useRouter,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +24,6 @@ import {
 import { canLinkAlerts, instrumentLabel, kindCopy } from "@/accounts/kinds";
 import { ApiError } from "@/api/client";
 import { type Account, financialCatalogQuery, useCreateAccount } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -39,10 +32,7 @@ import { Select } from "@/components/ui/Select";
 import { SuccessMark } from "@/components/ui/SuccessMark";
 import { cn } from "@/lib/cn";
 
-export const Route = createFileRoute("/cuentas/nueva")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/cuentas/nueva")({
   validateSearch: (raw: Record<string, unknown>): NewAccountSearch => {
     const paso = Number(raw.paso);
     return paso === 2 || paso === 3 ? { paso } : {};
@@ -163,91 +153,87 @@ function NewAccountScreen() {
 
   if (created) {
     return (
-      <AppShell>
-        <Done
-          account={created}
-          onAgain={() => {
-            setCreated(null);
-            setDraft(emptyDraft());
-            setNamedByHand(false);
-            setChecked(false);
-            setStep(0, true);
-          }}
-        />
-      </AppShell>
+      <Done
+        account={created}
+        onAgain={() => {
+          setCreated(null);
+          setDraft(emptyDraft());
+          setNamedByHand(false);
+          setChecked(false);
+          setStep(0, true);
+        }}
+      />
     );
   }
 
   return (
-    <AppShell>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-        <header className="flex flex-col gap-4">
-          <Button
-            variant="quiet"
-            className="self-start px-0 py-0 text-xs"
-            onClick={() =>
-              step === 0 ? void navigate({ to: "/cuentas" }) : router.history.back()
-            }
-          >
-            <ArrowLeft className="size-3.5" />
-            {step === 0 ? "Cuentas" : STEPS[step - 1]}
-          </Button>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <header className="flex flex-col gap-4">
+        <Button
+          variant="quiet"
+          className="self-start px-0 py-0 text-xs"
+          onClick={() =>
+            step === 0 ? void navigate({ to: "/cuentas" }) : router.history.back()
+          }
+        >
+          <ArrowLeft className="size-3.5" />
+          {step === 0 ? "Cuentas" : STEPS[step - 1]}
+        </Button>
 
-          <div>
-            <h1 className="font-semibold text-2xl tracking-tight">Nueva cuenta</h1>
-            <p className="mt-1.5 text-muted text-sm">
-              {step === 0
-                ? "Empieza por lo único obligatorio: qué tipo de cuenta es."
-                : step === 1
-                  ? "Ponle nombre. Lo demás es opcional y se puede cambiar después."
-                  : "Mira que esté bien y te contamos qué pasa al crearla."}
-            </p>
-          </div>
-
-          <Stepper step={step} />
-        </header>
-
-        {/* Keyed on the step so each one plays its entrance instead of the
-            words swapping in place under a heading that did not move. */}
-        <div key={step} className="rise">
-          {step === 0 ? (
-            <KindStep
-              kinds={catalog.account_kinds}
-              selected={draft.kind}
-              onChoose={chooseKind}
-            />
-          ) : null}
-
-          {step === 1 ? (
-            <DetailsStep
-              draft={draft}
-              kindLabel={kindLabel}
-              issues={shown}
-              currencies={catalog.currencies}
-              instruments={catalog.instrument_kinds}
-              onEdit={edit}
-              onName={(name) => {
-                setNamedByHand(true);
-                edit({ name });
-              }}
-              onNext={next}
-            />
-          ) : null}
-
-          {step === 2 ? (
-            <ConfirmStep
-              draft={draft}
-              kindLabel={kindLabel}
-              watched={watched}
-              pending={create.isPending}
-              error={create.error}
-              onBack={() => router.history.back()}
-              onConfirm={submit}
-            />
-          ) : null}
+        <div>
+          <h1 className="font-semibold text-2xl tracking-tight">Nueva cuenta</h1>
+          <p className="mt-1.5 text-muted text-sm">
+            {step === 0
+              ? "Empieza por lo único obligatorio: qué tipo de cuenta es."
+              : step === 1
+                ? "Ponle nombre. Lo demás es opcional y se puede cambiar después."
+                : "Mira que esté bien y te contamos qué pasa al crearla."}
+          </p>
         </div>
+
+        <Stepper step={step} />
+      </header>
+
+      {/* Keyed on the step so each one plays its entrance instead of the
+            words swapping in place under a heading that did not move. */}
+      <div key={step} className="rise">
+        {step === 0 ? (
+          <KindStep
+            kinds={catalog.account_kinds}
+            selected={draft.kind}
+            onChoose={chooseKind}
+          />
+        ) : null}
+
+        {step === 1 ? (
+          <DetailsStep
+            draft={draft}
+            kindLabel={kindLabel}
+            issues={shown}
+            currencies={catalog.currencies}
+            instruments={catalog.instrument_kinds}
+            onEdit={edit}
+            onName={(name) => {
+              setNamedByHand(true);
+              edit({ name });
+            }}
+            onNext={next}
+          />
+        ) : null}
+
+        {step === 2 ? (
+          <ConfirmStep
+            draft={draft}
+            kindLabel={kindLabel}
+            watched={watched}
+            pending={create.isPending}
+            error={create.error}
+            onBack={() => router.history.back()}
+            onConfirm={submit}
+          />
+        ) : null}
       </div>
-    </AppShell>
+    </div>
   );
 }
 

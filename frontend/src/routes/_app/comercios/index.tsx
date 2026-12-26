@@ -1,10 +1,9 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Combine,
   ChevronRight as Enter,
   Loader2,
   Search,
@@ -26,7 +25,6 @@ import {
   useCreateCategory,
   useEditMerchant,
 } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -72,10 +70,7 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-export const Route = createFileRoute("/comercios/")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/comercios/")({
   validateSearch: (raw: Record<string, unknown>): MerchantSearch => ({
     search: text(raw.search),
     category: text(raw.category),
@@ -144,202 +139,181 @@ function MerchantsScreen() {
   const [reviewed, setReviewed] = useState<string | null>(null);
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          title="Comercios"
-          lead="El negocio real detrás del texto que escribe tu banco."
-          // Before any merchant exists, the first-run card is the explanation.
-          help={{ ...HELP, openFirstTime: !nothingYet }}
-        />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Comercios"
+        lead="El negocio real detrás del texto que escribe tu banco."
+        // Before any merchant exists, the first-run card is the explanation.
+        help={HELP}
+      />
 
-        {nothingYet ? (
-          <FirstRun />
-        ) : (
-          <>
-            <ReviewBanner
-              pending={page.needs_review}
-              inQueue={search.review === true}
-              onOpenQueue={() => apply({ review: true })}
-            />
+      {nothingYet ? (
+        <FirstRun />
+      ) : (
+        <>
+          <ReviewBanner
+            pending={page.needs_review}
+            inQueue={search.review === true}
+            onOpenQueue={() => apply({ review: true })}
+          />
 
-            <ReviewTabs
-              review={search.review === true}
-              pending={page.needs_review}
-              onChange={(review) => apply({ review })}
-            />
+          <ReviewTabs
+            review={search.review === true}
+            pending={page.needs_review}
+            onChange={(review) => apply({ review })}
+          />
 
-            {/*
+          {/*
               Keyed on the URL: the box holds a local draft until submitted,
               and without this "Limpiar" or the back button would clear the
               filter while leaving the old text in the field.
             */}
-            <SearchBar
-              key={search.search ?? ""}
-              value={search.search ?? ""}
-              onSubmit={(value) => apply({ search: value })}
+          <SearchBar
+            key={search.search ?? ""}
+            value={search.search ?? ""}
+            onSubmit={(value) => apply({ search: value })}
+          />
+
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <Select
+              label="Categoría"
+              placeholder="Todas"
+              value={search.category ?? ""}
+              onChange={(event) => apply({ category: event.target.value || undefined })}
+              options={categories.categories.map((option) => ({
+                value: option.value,
+                label: categoryLabel(option.value, option.label),
+              }))}
             />
+            <Select
+              label="Orden"
+              value={search.sort ?? "last_seen"}
+              onChange={(event) =>
+                apply({
+                  sort: isSort(event.target.value) ? event.target.value : undefined,
+                })
+              }
+              options={catalog.sorts.map((option) => ({
+                value: option.value,
+                label: sortLabel(option.value, option.label),
+              }))}
+            />
+            {filtering ? (
+              <Button
+                variant="quiet"
+                className="justify-self-start px-2 py-3 text-xs"
+                onClick={() => void navigate({ search: {} })}
+              >
+                <X className="size-3.5" />
+                Limpiar
+              </Button>
+            ) : null}
+          </div>
 
-            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-              <Select
-                label="Categoría"
-                placeholder="Todas"
-                value={search.category ?? ""}
-                onChange={(event) =>
-                  apply({ category: event.target.value || undefined })
-                }
-                options={categories.categories.map((option) => ({
-                  value: option.value,
-                  label: categoryLabel(option.value, option.label),
-                }))}
-              />
-              <Select
-                label="Orden"
-                value={search.sort ?? "last_seen"}
-                onChange={(event) =>
-                  apply({
-                    sort: isSort(event.target.value) ? event.target.value : undefined,
-                  })
-                }
-                options={catalog.sorts.map((option) => ({
-                  value: option.value,
-                  label: sortLabel(option.value, option.label),
-                }))}
-              />
-              {filtering ? (
-                <Button
-                  variant="quiet"
-                  className="justify-self-start px-2 py-3 text-xs"
-                  onClick={() => void navigate({ search: {} })}
-                >
-                  <X className="size-3.5" />
-                  Limpiar
-                </Button>
-              ) : null}
-            </div>
-
-            {/* Under the filters, not above them: the list is what this
+          {/* Under the filters, not above them: the list is what this
                 screen is about, and the categories are the buckets it is
                 filtered by — near enough to be found, far enough not to be
                 in the way. */}
-            <CategoryManager />
+          <CategoryManager />
 
-            <p className="text-faint text-xs">
-              {page.total === 0
-                ? "Ningún comercio coincide"
-                : `${page.total} ${page.total === 1 ? "comercio" : "comercios"}`}
-              {search.review ? " sin revisar" : ""}
-              {search.search || search.category ? " con estos filtros" : ""}
+          <p className="text-faint text-xs">
+            {page.total === 0
+              ? "Ningún comercio coincide"
+              : `${page.total} ${page.total === 1 ? "comercio" : "comercios"}`}
+            {search.review ? " sin revisar" : ""}
+            {search.search || search.category ? " con estos filtros" : ""}
+          </p>
+
+          {reviewed ? (
+            <p
+              role="status"
+              className="rise flex items-center gap-2 text-incoming text-sm"
+            >
+              <Check className="size-4 shrink-0" aria-hidden />
+              Listo: {reviewed}
             </p>
+          ) : null}
 
-            {reviewed ? (
-              <p
-                role="status"
-                className="rise flex items-center gap-2 text-incoming text-sm"
-              >
-                <Check className="size-4 shrink-0" aria-hidden />
-                Listo: {reviewed}
-              </p>
-            ) : null}
+          {page.merchants.length === 0 ? (
+            <Empty inQueue={search.review === true} />
+          ) : (
+            <Card lift={false} className="p-0">
+              <ul>
+                {page.merchants.map((merchant, index) => (
+                  <li key={merchant.id}>
+                    <Row
+                      merchant={merchant}
+                      index={index}
+                      inQueue={search.review === true}
+                      labels={labels}
+                      onReviewed={setReviewed}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
-            {page.merchants.length === 0 ? (
-              <Empty inQueue={search.review === true} />
-            ) : (
-              <Card lift={false} className="p-0">
-                <ul>
-                  {page.merchants.map((merchant, index) => (
-                    <li key={merchant.id}>
-                      <Row
-                        merchant={merchant}
-                        index={index}
-                        inQueue={search.review === true}
-                        labels={labels}
-                        onReviewed={setReviewed}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            )}
-
-            {/*
+          {/*
               `current > 1` and not just a long list: confirming the last
               pending merchant on page 2 drops the total below one page, and a
               pager that vanished then would strand the reader on an empty
               page with no control to leave it.
             */}
-            {page.total > PAGE_SIZE || current > 1 ? (
-              <nav
-                className="flex items-center justify-between gap-3"
-                aria-label="Paginación"
+          {page.total > PAGE_SIZE || current > 1 ? (
+            <nav
+              className="flex items-center justify-between gap-3"
+              aria-label="Paginación"
+            >
+              <Button
+                variant="ghost"
+                className="px-3 py-2 text-xs"
+                disabled={current <= 1}
+                onClick={() =>
+                  void navigate({
+                    search: (previous) => ({
+                      ...previous,
+                      page: pageOf(previous) - 1,
+                    }),
+                  })
+                }
               >
-                <Button
-                  variant="ghost"
-                  className="px-3 py-2 text-xs"
-                  disabled={current <= 1}
-                  onClick={() =>
-                    void navigate({
-                      search: (previous) => ({
-                        ...previous,
-                        page: pageOf(previous) - 1,
-                      }),
-                    })
-                  }
-                >
-                  <ChevronLeft className="size-4" />
-                  Anterior
-                </Button>
-                <p className="text-faint text-xs tabular">
-                  Página {current} de {lastPage}
-                </p>
-                <Button
-                  variant="ghost"
-                  className="px-3 py-2 text-xs"
-                  disabled={current >= lastPage}
-                  onClick={() =>
-                    void navigate({
-                      search: (previous) => ({
-                        ...previous,
-                        page: pageOf(previous) + 1,
-                      }),
-                    })
-                  }
-                >
-                  Siguiente
-                  <ChevronRight className="size-4" />
-                </Button>
-              </nav>
-            ) : null}
-          </>
-        )}
-      </div>
-    </AppShell>
+                <ChevronLeft className="size-4" />
+                Anterior
+              </Button>
+              <p className="text-faint text-xs tabular">
+                Página {current} de {lastPage}
+              </p>
+              <Button
+                variant="ghost"
+                className="px-3 py-2 text-xs"
+                disabled={current >= lastPage}
+                onClick={() =>
+                  void navigate({
+                    search: (previous) => ({
+                      ...previous,
+                      page: pageOf(previous) + 1,
+                    }),
+                  })
+                }
+              >
+                Siguiente
+                <ChevronRight className="size-4" />
+              </Button>
+            </nav>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }
 
 const HELP: PageHelp = {
   id: "comercios",
   points: [
-    {
-      icon: Store,
-      title: "Aparecen solos",
-      body: "Cada alerta trae el texto del negocio. Finflow lo limpia y lo junta con sus otras formas.",
-    },
-    {
-      icon: Combine,
-      title: "Uno solo, muchos nombres",
-      body: "«TIENDAS ARA 123» y «ARA 900» son el mismo sitio. Unirlos hace que tus categorías cuadren.",
-    },
-    {
-      icon: Tag,
-      title: "La categoría es del comercio",
-      body: "Cámbiala en el comercio y todos sus movimientos, los de antes también, la toman.",
-    },
-    {
-      icon: Sparkles,
-      title: "Pendientes de revisar",
-      body: "Los que Finflow dedujo solo. «Está bien» u «Otra categoría», sin salir de la lista.",
-    },
+    "Aparecen solos: Finflow limpia el texto que escribe tu banco.",
+    "Si un negocio salió dos veces, únelos y sus gastos se juntan.",
+    "La categoría es del comercio: al cambiarla, cambian todos sus movimientos.",
   ],
 };
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BAR, BAR_SIZE, DESTINATIONS, inSheet, OVERFLOW } from "./destinations";
+import {
+  BAR,
+  BAR_SIZE,
+  barCell,
+  DESTINATIONS,
+  inSheet,
+  OVERFLOW,
+  railRow,
+} from "./destinations";
 
 describe("las secciones del teléfono", () => {
   it("reparte todas las secciones entre la barra y la hoja", () => {
@@ -73,5 +81,31 @@ describe("dónde estoy, según la barra", () => {
 
   it("no confunde una ruta que solo empieza igual", () => {
     expect(inSheet("/comercios-de-alguien")).toBe(false);
+  });
+});
+
+describe("la única marca de dónde estoy", () => {
+  it("sigue a una sección dentro de sus detalles", () => {
+    expect(railRow("/", false)).toBe(0);
+    expect(railRow("/cuentas/nueva", false)).toBe(2);
+    expect(barCell("/transacciones/abc")).toBe(1);
+  });
+
+  it("cae en «Más» para todo lo que la barra no muestra", () => {
+    for (const { to } of OVERFLOW) expect(barCell(to)).toBe(BAR_SIZE);
+    expect(barCell("/perfil")).toBe(BAR_SIZE);
+  });
+
+  it("enciende la entrada de la guía solo por lo que dice llamarse", () => {
+    const guide = DESTINATIONS.length;
+    expect(railRow("/guias/avisos", false)).toBe(guide);
+    expect(railRow("/conectar", false)).toBe(guide);
+    expect(railRow("/conectar", true)).toBe(guide);
+    expect(railRow("/guias", true)).toBe(-1);
+  });
+
+  it("no marca nada donde el panel no tiene fila", () => {
+    expect(railRow("/perfil", false)).toBe(-1);
+    expect(railRow("/cuentas-de-alguien", false)).toBe(-1);
   });
 });

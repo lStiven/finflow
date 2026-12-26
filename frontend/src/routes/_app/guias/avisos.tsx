@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,17 +13,13 @@ import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 
 import { ConnectTelegram } from "@/alerts/ConnectTelegram";
 import { channelState, describeChat, linkedChannel } from "@/alerts/channels";
 import { alertChannelsQuery } from "@/api/queries";
-import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { SuccessMark } from "@/components/ui/SuccessMark";
 import { cn } from "@/lib/cn";
 import { WaitingDot } from "@/onboarding/parts";
 
-export const Route = createFileRoute("/guias/avisos")({
-  beforeLoad: ({ context }) => {
-    if (!context.session) throw redirect({ to: "/login" });
-  },
+export const Route = createFileRoute("/_app/guias/avisos")({
   component: AlertsGuide,
 });
 
@@ -39,86 +35,84 @@ export const Route = createFileRoute("/guias/avisos")({
  */
 function AlertsGuide() {
   return (
-    <AppShell>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <Link
+        to="/guias"
+        className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+      >
+        <ArrowLeft className="size-3.5" />
+        Guías
+      </Link>
+
+      <PageHeader
+        title="Avisos en tu teléfono"
+        lead="Finflow te escribe por Telegram cada vez que se mueve plata."
+      />
+
+      <Status />
+
+      <Section icon={Bell} title="Qué te llega">
+        <pre className="overflow-x-auto rounded-xl border border-line bg-ink p-3.5 font-mono text-text text-xs leading-relaxed">
+          {
+            "Gasto $84.300\nCOMPRA EN *PAYU*COL\nBancolombia · 13/09 04:46 p. m.\nSin cuenta asignada"
+          }
+        </pre>
+        <Line>
+          Cada gasto e ingreso que Finflow registra, del correo del banco o escrito a
+          mano, segundos después. Y los lunes, el resumen de tu semana.
+        </Line>
+        <Line>
+          El nombre es el texto del banco tal cual: el aviso no espera a que Finflow
+          ordene nada.
+        </Line>
+        <Line icon={Ban}>
+          Nunca los intereses que Finflow calcula de tus créditos: llegarían de a varios
+          mientras los estás mirando.
+        </Line>
+      </Section>
+
+      <Section icon={BellOff} title="Si te molesta">
+        <Line>
+          <strong className="text-text">Monto mínimo:</strong> no te avisa por debajo de
+          esa cifra.
+        </Line>
+        <Line>
+          <strong className="text-text">Movimientos apagado:</strong> el canal sigue
+          conectado, en silencio.
+        </Line>
+        <Line>
+          <strong className="text-text">Desvincular:</strong> no llega nada más, y ese
+          Telegram queda libre.
+        </Line>
         <Link
-          to="/guias"
-          className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+          to="/perfil"
+          className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-sm hover:text-text"
         >
-          <ArrowLeft className="size-3.5" />
-          Guías
+          Todo eso está en Perfil
+          <ArrowRight className="size-3.5" aria-hidden />
         </Link>
+      </Section>
 
-        <PageHeader
-          title="Avisos en tu teléfono"
-          lead="Finflow te escribe por Telegram cada vez que se mueve plata."
-        />
+      <Section icon={ShieldCheck} title="Lo que nunca pasa">
+        <Line>
+          Un Telegram no se conecta a dos cuentas de Finflow: el bot lo rechaza ahí
+          mismo, porque un mensaje que llegó no se puede deshacer.
+        </Line>
+        <Line>
+          En el aviso viajan el monto, la descripción y la hora. Nunca un saldo ni el
+          número de una tarjeta.
+        </Line>
+        <Line>
+          No pedimos tu número ni tu usuario; del chat guardamos solo el final.
+        </Line>
+      </Section>
 
-        <Status />
-
-        <Section icon={Bell} title="Qué te llega">
-          <pre className="overflow-x-auto rounded-xl border border-line bg-ink p-3.5 font-mono text-text text-xs leading-relaxed">
-            {
-              "Gasto $84.300\nCOMPRA EN *PAYU*COL\nBancolombia · 13/09 04:46 p. m.\nSin cuenta asignada"
-            }
-          </pre>
-          <Line>
-            Cada gasto e ingreso que Finflow registra, del correo del banco o escrito a
-            mano, segundos después. Y los lunes, el resumen de tu semana.
-          </Line>
-          <Line>
-            El nombre es el texto del banco tal cual: el aviso no espera a que Finflow
-            ordene nada.
-          </Line>
-          <Line icon={Ban}>
-            Nunca los intereses que Finflow calcula de tus créditos: llegarían de a
-            varios mientras los estás mirando.
-          </Line>
-        </Section>
-
-        <Section icon={BellOff} title="Si te molesta">
-          <Line>
-            <strong className="text-text">Monto mínimo:</strong> no te avisa por debajo
-            de esa cifra.
-          </Line>
-          <Line>
-            <strong className="text-text">Movimientos apagado:</strong> el canal sigue
-            conectado, en silencio.
-          </Line>
-          <Line>
-            <strong className="text-text">Desvincular:</strong> no llega nada más, y ese
-            Telegram queda libre.
-          </Line>
-          <Link
-            to="/perfil"
-            className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-sm hover:text-text"
-          >
-            Todo eso está en Perfil
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-        </Section>
-
-        <Section icon={ShieldCheck} title="Lo que nunca pasa">
-          <Line>
-            Un Telegram no se conecta a dos cuentas de Finflow: el bot lo rechaza ahí
-            mismo, porque un mensaje que llegó no se puede deshacer.
-          </Line>
-          <Line>
-            En el aviso viajan el monto, la descripción y la hora. Nunca un saldo ni el
-            número de una tarjeta.
-          </Line>
-          <Line>
-            No pedimos tu número ni tu usuario; del chat guardamos solo el final.
-          </Line>
-        </Section>
-
-        <p className="text-faint text-xs leading-relaxed">
-          ¿Conectaste y no te llega nada? Escríbele{" "}
-          <code className="rounded bg-ink px-1.5 py-0.5 font-mono">/start</code> al bot:
-          si responde, el canal está vivo y falta que entre un movimiento nuevo.
-        </p>
-      </div>
-    </AppShell>
+      <p className="text-faint text-xs leading-relaxed">
+        ¿Conectaste y no te llega nada? Escríbele{" "}
+        <code className="rounded bg-ink px-1.5 py-0.5 font-mono">/start</code> al bot:
+        si responde, el canal está vivo y falta que entre un movimiento nuevo.
+      </p>
+    </div>
   );
 }
 

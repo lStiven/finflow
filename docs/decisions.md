@@ -1971,12 +1971,13 @@ way out, and still stores nothing.
   real-time answer and neither is worth a second piece of infrastructure for
   a handful of users: a visible tab asks every 15 s, a hidden one does not ask
   at all. What the page had when it opened is history and never toasted.
-- **Toasts at the bottom.** On a phone the bell floats top-right and a toast
+- **Toasts at the bottom.** On a phone the bell is top-right and a toast
   across the top covered it — the control listing what the toast was about
   was untappable while it showed. Found by the e2e, not by looking.
 - **The watcher and the toaster live in the root route, not in `AppShell`.**
-  Every screen draws its own shell, so a toaster there was unmounted on each
-  navigation and a notification vanished mid-read.
+  When every screen drew its own shell, a toaster there was unmounted on each
+  navigation and a notification vanished mid-read. The shell is shared now, and
+  the root still holds: it outlives an address that matches no screen.
 - **Monday's summary walks Alerts' own recipients.** Walking users was the
   blocker for the credits' monthly charge and the per-category budget alert;
   it is not solved in general. Alerts keeps a `RECIPIENTS` partition, written
@@ -3016,6 +3017,23 @@ to whatever ends up serving the bundle, which the bundle is not told.
   - *No DOM-bound tours.* They break with every layout change; each screen
     carries its own «Cómo funciona», and the four animated walk-throughs
     (`guides/stories/`) are self-contained slides, not overlays.
+  - *A help never opens by itself* (2026-12-26). It used to, on every first
+    visit, and pushed the screen it explained below the fold: 430–630 px of an
+    844 px phone. A dot and one ring point at it instead, and both give up.
+    Rejected: offering the help after somebody fails twice, which reads as a
+    scolding when the error already explains itself beside the field.
+
+- **The signed-in screens share one layout route, `routes/_app.tsx`**
+  (2026-12-26). Each used to mount its own `AppShell`, so nothing in the panel
+  could move from one section to the next, and a screen that failed took the
+  navigation with it. The session guard lives there too, once. Two things it
+  does not look like it needs:
+  - *The wait is drawn by the frame (`Screen`), not by the router's pending
+    component*, except on the first load. The router cannot tell a new screen
+    from a slow filter on the same one, and would replace the list with a
+    skeleton every time.
+  - *The frame is not code-split.* Split, a reload on a slow network shows the
+    skeleton with no panel around it.
   - *No UX analytics yet* — too few users to measure anything.
 
 - **A screen whose figures change with a choice keeps the old ones on screen
