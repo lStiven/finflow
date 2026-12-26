@@ -2010,6 +2010,27 @@ way out, and still stores nothing.
   and nobody noticed because nothing ran it. Putting it in the gate is what
   found it.
 
+### Running only what a change reaches (2026-12-26)
+
+- **The graph is of files, not of bounded contexts.** Every context's router
+  imports `identity`, and `identity` and `ingestion` need each other, so by
+  context a change reached 63-87 % of the suite's running time; by file the
+  median is 6-30 %. An integration test still pulls in every context's tables
+  through its conftest and `provisioning.py`: that dependency is real, and it
+  is why a persistence change selects the whole integration suite.
+- **Only Python tests are selected.** The web's 633 take two seconds, less than
+  a selection would risk. No coverage floor either: `pytest-cov` was not
+  installed and nobody had a figure to start from.
+- **A push to `dev` or `master` proves both halves whole, not just the one it
+  touched**, because it deploys both and an earlier red push may have left the
+  other unproven.
+- **Audits run when a lockfile changes and at no other time**, a manual run
+  included. On the day this was written both failed on advisories published
+  after the dependencies were last touched; tying them to every run would have
+  blocked every deploy on something no change had caused.
+- **`lint` passes `--no-fix`.** `fix = true` in pyproject made `ruff check .`
+  repair the file and exit 0, so CI passed on code that was never fixed.
+
 ### Operations
 
 - **CORS is configuration, not code** (2026-08-24). `API_CORS_ORIGINS` is a
@@ -2546,13 +2567,26 @@ to whatever ends up serving the bundle, which the bundle is not told.
   a contact shadow that reads as a seam, because a heavy drop shadow on a
   ground this dark reads as dirt.
 
-- **A figure may count up; a figure at rest may not be a float.**
-  `CountUpMoney` interpolates through a float for the frames in between and
-  only those — the moment it lands, and for anyone who asked for reduced
-  motion, it renders the original decimal string through `Money`. It also
-  seeds its state at zero rather than null: the effect runs after the first
-  paint, so starting from the real amount would show the final figure, snap
-  to zero and count up to it again.
+- **A figure may roll into place; it is never a float, not even in between.**
+  `CountUpMoney` formats the decimal string with `formatMoney` and shifts one
+  CSS column of 0-9 per digit. The first version interpolated a `Number` for
+  the in-between frames; it was replaced because an amount must never pass
+  through a JavaScript number. The columns first paint at the `from` digits and
+  an effect arms them two frames later — arming in the first effect would show
+  the final figure, snap back and roll. Assistive technology reads an
+  `sr-only` copy of the final text; the columns are `aria-hidden`. A column has
+  no width of its own: `1ch` ignores the letter-spacing, and with it the large
+  figure pushed Resumen sideways at 320 px.
+
+- **The `prefers-reduced-motion: reduce` reset stays; new motion goes in
+  `no-preference`.** The brief was to put all motion under `no-preference`,
+  but the old classes cannot simply move there: `draw-check` rests at
+  `stroke-dashoffset: 1` (invisible) unless its animation ends, and the exit
+  classes (`menu-out`, `sheet-out`, `fade-out`) unmount on `animationend`,
+  which never fires if the animation never runs. The reset's 0.01 ms is what
+  keeps those firing. New motion (digit columns, and what follows) is declared
+  inside `no-preference`. Card lift needs `(hover: hover) and (pointer: fine)`,
+  so a touch screen no longer leaves a card lifted after a tap.
 
 - **A KPI that opens a list must bound it the same way.** The tiles report
   month to date, so the link they carry passes that month's date range.

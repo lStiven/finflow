@@ -249,8 +249,9 @@ juntos son una línea del historial de gastos de alguien.
 ### 6. Antes de dar por terminado un cambio
 
 ```bash
-just prepare   # formato + lint + tipos + tests
-just fix       # arregla formato y lint
+just check-changed   # lo que toca este cambio (lo mismo que corre el pre-push)
+just prepare         # todo el backend: formato + lint + tipos + tests
+just fix             # arregla formato y lint
 ```
 
 ## Development: AWS real, todo con prefijo `dev-`

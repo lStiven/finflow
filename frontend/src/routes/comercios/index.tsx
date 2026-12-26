@@ -31,6 +31,7 @@ import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
+import { Tabs } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
 import { aliasCountLabel, sortLabel, timesSeenLabel } from "@/merchants/aliases";
 import { CategoryManager } from "@/merchants/CategoryManager";
@@ -162,7 +163,7 @@ function MerchantsScreen() {
               onOpenQueue={() => apply({ review: true })}
             />
 
-            <Tabs
+            <ReviewTabs
               review={search.review === true}
               pending={page.needs_review}
               onChange={(review) => apply({ review })}
@@ -406,7 +407,7 @@ function ReviewBanner({
   );
 }
 
-function Tabs({
+function ReviewTabs({
   review,
   pending,
   onChange,
@@ -415,38 +416,20 @@ function Tabs({
   pending: number;
   onChange: (review: boolean | undefined) => void;
 }) {
-  const tabs = [
-    { label: "Todos", active: !review, value: undefined },
-    {
-      label: pending > 0 ? `Por revisar · ${pending}` : "Por revisar",
-      active: review,
-      value: true as const,
-    },
-  ];
-
   return (
-    <div
-      role="tablist"
-      aria-label="Qué comercios ver"
-      className="flex gap-1 rounded-xl border border-line bg-surface p-1 sm:max-w-sm"
-    >
-      {tabs.map((tab) => (
-        <button
-          key={tab.label}
-          type="button"
-          role="tab"
-          aria-selected={tab.active}
-          onClick={() => onChange(tab.value)}
-          className={
-            tab.active
-              ? "flex-1 rounded-lg bg-accent-soft py-2 font-medium text-sm text-text transition-colors"
-              : "flex-1 rounded-lg py-2 text-muted text-sm transition-colors hover:text-text"
-          }
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <Tabs
+      label="Qué comercios ver"
+      value={review ? "review" : "all"}
+      options={[
+        { value: "all", label: "Todos" },
+        {
+          value: "review",
+          label: pending > 0 ? `Por revisar · ${pending}` : "Por revisar",
+        },
+      ]}
+      onChange={(next) => onChange(next === "review" ? true : undefined)}
+      className="sm:max-w-sm"
+    />
   );
 }
 

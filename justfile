@@ -14,11 +14,18 @@ moto_endpoint := "http://localhost:" + moto_port
 default:
     just --list
 
-prepare:
-    uv run ruff format --check .
-    uv run ruff check .
-    uv run pyright
-    uv run pytest
+# The whole backend: formatting, lint, types and every test.
+prepare: check-static test
+
+# Every cheap check of the backend, whole.
+check-static: format-check lint typecheck
+
+# Cheap checks whole, tests only for what changed. The pre-push hook and CI run
+# this same script; `check-all` is still the one that proves everything.
+#
+# Prove what changed since `base`: by default, whatever is not pushed yet.
+check-changed base="auto" *args:
+    scripts/check-changed.sh "{{base}}" {{args}}
 
 fix:
     uv run ruff format .
@@ -30,8 +37,12 @@ format:
 format-check:
     uv run ruff format --check .
 
+# `--no-fix` because pyproject sets `fix = true`: without it this repairs the
+# file and passes, and in CI the repair is thrown away with the runner.
+#
+# Lint without touching anything.
 lint:
-    uv run ruff check .
+    uv run ruff check --no-fix .
 
 typecheck:
     uv run pyright
@@ -597,6 +608,13 @@ web-types: openapi
     cd {{frontend_dir}} && npx openapi-typescript ../docs/openapi.json \
         -o src/api/schema.d.ts
 
+# Fail if the committed types are not what the committed contract generates.
+# Needs only Node: it reads docs/openapi.json, never the running API.
+web-types-check:
+    cd {{frontend_dir}} && npx openapi-typescript ../docs/openapi.json \
+        -o src/api/schema.d.ts
+    git diff --exit-code -- frontend/src/api/schema.d.ts
+
 web-install:
     cd {{frontend_dir}} && npm install
 
@@ -894,16 +912,26 @@ web-check:
 web-fix:
     cd {{frontend_dir}} && npm run fix
 
+# What ships, not what only the tests or the editor use: a flaw in a dev tool
+# is not one in the deployed function. The frontend fails at `high`; Python has
+# no severity to filter by, so any known flaw in a runtime dependency fails.
+# CI runs each one only when its dependency files change.
+#
+# Audit the dependencies that are deployed, in both halves.
+audit: py-audit web-audit
+
+py-audit:
+    uv export --frozen --no-emit-project --no-dev --no-hashes -o /tmp/finflow-requirements.txt > /dev/null
+    uvx pip-audit -r /tmp/finflow-requirements.txt --no-deps --disable-pip
+
 # `npm audit` for vulnerabilities, plus the import-aware deprecation check
 # that `web-check` already runs. The `frontend-auditor` subagent does the
 # reading around these; this is the part that is just a command.
-#
-# Audit the frontend's dependencies.
 web-audit:
-    cd {{frontend_dir}} && npm audit && npm run check:deprecated
+    cd {{frontend_dir}} && npm audit --omit=dev --audit-level=high && npm run check:deprecated
 
 # Both halves, for a commit that touches the seam.
-check-all: prepare openapi-check web-check
+check-all: prepare openapi-check web-types-check web-check
 
 _require-env env_file:
     @test -f {{env_file}} || { \
@@ -911,8 +939,12 @@ _require-env env_file:
         exit 1; \
     }
 
-sync:
+sync: hooks
     uv sync
+
+# Point git at the versioned hooks (`pre-push` runs `check-changed`).
+hooks:
+    git config core.hooksPath .githooks
 
 deps-update:
     uv lock --upgrade

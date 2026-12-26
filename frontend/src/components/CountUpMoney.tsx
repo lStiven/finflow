@@ -1,24 +1,29 @@
 /**
- * A figure that counts up once, on arrival.
+ * A figure whose digits roll into place once, on arrival, and again whenever
+ * the amount changes.
  *
- * The rule everywhere else is that money stays the decimal string the API
- * sent, because a float loses cents. This bends it for the frames in between
- * and only those: the animation interpolates a float, but the moment it lands
- * — and every frame after, and every frame for anyone who asked for reduced
- * motion — the component renders the original string through `Money`. Nothing
- * anybody reads at rest has been through a float.
+ * Money stays the decimal string the API sent: the text is formatted by the
+ * same `formatMoney` as everywhere else and then read character by character.
+ * Each digit is a column of 0-9 shifted with a CSS transition, so there is no
+ * JavaScript number between the API and the screen — nothing here can lose a
+ * cent. Assistive technology gets the final text at once; the columns are
+ * decoration. Under reduced motion each column simply sits on its digit.
  */
 
 import { useEffect, useState } from "react";
-import { Money } from "@/components/Money";
+import { sizes, tones } from "@/components/Money";
+import { cn } from "@/lib/cn";
+import { formatMoney, formatSignedMoney } from "@/lib/money";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
-const DURATION = 620;
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const STAGGER_MS = 30;
+const MAX_STAGGER_MS = 240;
 
 type Props = {
   amount: string;
   /**
-   * Where the count starts — a balance before a movement, so the figure is
+   * Where the digits start — a balance before a movement, so the figure is
    * seen to move from one to the other. Zero by default: a figure arriving.
    */
   from?: string;
@@ -29,44 +34,86 @@ type Props = {
   className?: string;
 };
 
-export function CountUpMoney({ amount, from = "0", ...rest }: Props) {
-  const target = Number(amount);
-  const start = Number(from) || 0;
+export function CountUpMoney({
+  amount,
+  from = "0",
+  currency,
+  signed = false,
+  tone = "plain",
+  size = "md",
+  className,
+}: Props) {
   const reduced = useReducedMotion();
-  const animatable = Number.isFinite(target) && !reduced;
+  const [armed, setArmed] = useState(false);
 
-  /*
-   * Starts at zero rather than null. The effect only runs after the first
-   * paint, so seeding this with the real amount would show the final figure,
-   * snap back to zero and count up to it again.
-   */
-  const [shown, setShown] = useState<string | null>(animatable ? from : null);
-
+  // Two frames: the columns must paint at their starting digit before the
+  // transition has anything to travel from.
   useEffect(() => {
-    if (!animatable) {
-      setShown(null);
-      return;
-    }
-
-    let frame = 0;
-    const started = performance.now();
-
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / DURATION);
-      // Ease out cubic: fast at first, so the figure is readable early and
-      // only the last digits settle.
-      const eased = 1 - (1 - progress) ** 3;
-      if (progress < 1) {
-        setShown((start + (target - start) * eased).toFixed(2));
-        frame = requestAnimationFrame(tick);
-      } else {
-        setShown(null);
-      }
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setArmed(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
     };
+  }, []);
 
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, start, animatable]);
+  const format = signed ? formatSignedMoney : formatMoney;
+  const text = format(amount, currency);
+  const endDigits = text.replace(/\D/g, "");
+  const startDigits = format(from, currency)
+    .replace(/\D/g, "")
+    .padStart(endDigits.length, "0")
+    .slice(-endDigits.length || undefined);
+  const settled = reduced || armed;
 
-  return <Money amount={shown ?? amount} {...rest} />;
+  let digitIndex = 0;
+  const parts = Array.from(text).map((char, position) => {
+    if (!/\d/.test(char)) {
+      return (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a character's place in the figure is its identity
+        <span key={position} className="block h-[1lh] whitespace-pre">
+          {char}
+        </span>
+      );
+    }
+    const index = digitIndex;
+    digitIndex += 1;
+    const shown = settled ? Number(char) : Number(startDigits[index] ?? char);
+    const delay = Math.min(index * STAGGER_MS, MAX_STAGGER_MS);
+    // No width of its own: tabular digits all measure the same, and `1ch` leaves
+    // out the letter-spacing, which made the large figure overflow at 320 px.
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: a character's place in the figure is its identity
+      <span key={position} className="block h-[1lh] overflow-hidden">
+        <span
+          className="digit-col"
+          style={{ "--d": shown, "--delay": `${delay}ms` } as React.CSSProperties}
+        >
+          {DIGITS.map((digit) => (
+            <span key={digit} className="block h-[1lh] text-center">
+              {digit}
+            </span>
+          ))}
+        </span>
+      </span>
+    );
+  });
+
+  return (
+    <span
+      className={cn(
+        "tabular inline-flex whitespace-nowrap",
+        tones[tone],
+        sizes[size],
+        className,
+      )}
+    >
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true" className="inline-flex">
+        {parts}
+      </span>
+    </span>
+  );
 }

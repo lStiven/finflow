@@ -13,7 +13,7 @@ import {
   Unlink,
   X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { originLabel } from "@/accounts/kinds";
 import {
   type Account,
@@ -51,6 +51,7 @@ import {
   previousMonthKey,
 } from "@/lib/dates";
 import { transferTitle } from "@/lib/transfers";
+import { useFlip } from "@/lib/useFlip";
 import {
   categoryLabel,
   categoryLabels,
@@ -838,8 +839,13 @@ function MovementList({
     }
   }
 
+  // Switching the order is the one thing that moves rows: slide them to where
+  // they went rather than swapping the list under somebody's eyes.
+  const listRef = useRef<HTMLDivElement>(null);
+  useFlip(listRef, byLargest);
+
   return (
-    <div className="flex flex-col gap-8">
+    <div ref={listRef} className="flex flex-col gap-8">
       {sections.map((section, sectionIndex) => {
         const monthTotals = totals
           ?.find((group) => group.key === section.key)
@@ -869,6 +875,7 @@ function MovementList({
                 {section.movements.map((movement, index) => (
                   <li
                     key={movement.id}
+                    data-flip={movement.id}
                     className="border-line/40 border-b last:border-b-0"
                   >
                     <MovementRow

@@ -80,7 +80,7 @@ exclude = [
     "**/.*",
     "**/.git",
 ]
-extraPaths = ["src"]
+extraPaths = ["src", "scripts"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 reportMissingImports = "error"
@@ -91,7 +91,7 @@ reportUnnecessaryTypeIgnoreComment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 addopts = ["-ra", "-q"]
 
 [tool.poe.tasks]
