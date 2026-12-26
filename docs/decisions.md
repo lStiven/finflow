@@ -3084,6 +3084,13 @@ to whatever ends up serving the bundle, which the bundle is not told.
   settle, so the sheet closes onto the card already changed and never onto the
   old one.
 
+**A merchant's page tells one thing at a time (2026-12-26).** Moving a
+spelling, splitting it and merging another merchant in share one notice. Two,
+one per section, ended up contradicting each other: merge B into A, take B's
+spelling back out, and «B ya es parte de A» was still on screen. The figure
+card holds only money for the same reason `times_seen` was once read as an
+amount: next to an amount, a count looks like one.
+
 ### Billing (2026-08-25)
 
 - **DynamoDB runs on-demand, and the free tier was the thing costing money.**

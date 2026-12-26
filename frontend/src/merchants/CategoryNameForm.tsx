@@ -81,23 +81,19 @@ export function CategoryNameForm({
         value={name}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={onEnter}
+        error={taken ? "Ya tienes una categoría que se llama así." : error}
       />
-      {taken ? (
-        <p role="alert" className="text-outgoing text-sm">
-          Ya tienes una categoría que se llama así.
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-outgoing text-sm">
-          {error}
-        </p>
-      ) : null}
       <div className="flex gap-3">
-        <Button variant="ghost" full onClick={onCancel}>
+        <Button variant="ghost" full disabled={pending} onClick={onCancel}>
           Cancelar
         </Button>
-        <Button full disabled={!canSubmit} onClick={() => onSubmit(trimmed)}>
-          {pending ? pendingLabel : submitLabel}
+        <Button
+          full
+          disabled={!pending && !canSubmit}
+          busy={pending ? pendingLabel : false}
+          onClick={() => onSubmit(trimmed)}
+        >
+          {submitLabel}
         </Button>
       </div>
     </div>

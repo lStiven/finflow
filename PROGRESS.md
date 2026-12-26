@@ -67,7 +67,7 @@ Todo el backend de la versión 1 está terminado y probado:
 - **Las categorías se pueden inventar, corregir y borrar.** Las dieciséis que
   trae la aplicación las ve todo el mundo; encima de esas, cada quien escribe
   las suyas (corto: máximo 24 caracteres, porque se leen en una lista y en una
-  gráfica). Se administran en un panel plegable dentro de Comercios. Cambiarle
+  gráfica). Se administran en una hoja dentro de Comercios. Cambiarle
   el nombre a una no mueve nada —el nombre y la identidad son cosas distintas—
   y borrarla devuelve sus comercios a «Sin categoría», diciendo antes cuántos
   son. Al escribir un movimiento a mano se le puede poner la categoría ahí
@@ -345,6 +345,10 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
+  (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
+  hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.
+  Sigue el lote 6: Perfil, Conectar, Guías y acceso.
 - 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
   se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
   se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.
@@ -360,7 +364,3 @@ AWS (ver Trabas).
   para todas las pantallas, «Más» y avisos en la hoja común, y «Cómo funciona»
   cerrada hasta que alguien la pida. Solo frontend. Reportes
   queda fuera de los seis lotes, salvo su ayuda.
-- 2026-12-26 — **Facturas, rediseñada.** Dos vistas («Este mes» y «Mis facturas»),
-  cada cobro en un solo sitio, flechas de mes y una respuesta animada por cada
-  acción. Solo frontend, sin cambios de API. Revisada a 390 y 1280 px, con teclado
-  y con movimiento reducido. Falta que Stiven la vea en desarrollo.

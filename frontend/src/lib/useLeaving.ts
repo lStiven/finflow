@@ -10,23 +10,27 @@ const LEAVE_MS = 380;
  *
  * Give each row a `Collapse open={!row.leaving}` and what is under it closes
  * the gap by itself. `items` must keep its identity while it is the same list,
- * and `keyOf` for good.
+ * and `keyOf` for good. `within` names what is being listed: under another
+ * filter nothing has left, it is a different question.
  */
 export function useLeaving<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
+  within = "",
 ): readonly Row<T>[] {
   const reduced = useReducedMotion();
   const fresh = () => items.map((item) => ({ item, leaving: false }));
-  const [state, setState] = useState<{ items: readonly T[]; rows: Row<T>[] }>(() => ({
-    items,
-    rows: fresh(),
-  }));
+  const [state, setState] = useState<{
+    items: readonly T[];
+    within: string;
+    rows: Row<T>[];
+  }>(() => ({ items, within, rows: fresh() }));
 
   let { rows } = state;
   if (state.items !== items) {
-    rows = reduced ? fresh() : withLeavers(rows, items, keyOf);
-    setState({ items, rows });
+    rows =
+      reduced || state.within !== within ? fresh() : withLeavers(rows, items, keyOf);
+    setState({ items, within, rows });
   }
 
   useEffect(() => {

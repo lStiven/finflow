@@ -886,6 +886,8 @@
   /* A panel that opens in place: the row's own height, never a measured one. */
   .collapse-panel {
     display: grid;
+    /* Not `auto`: a line that truncates would widen the panel instead. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 0fr;
   }
 

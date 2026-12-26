@@ -1,16 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  Unlink,
-  X,
-} from "lucide-react";
+import { CalendarDays, Check, Plus, SlidersHorizontal, Unlink, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { originLabel } from "@/accounts/kinds";
 import {
@@ -35,6 +25,8 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { Notice } from "@/components/ui/Notice";
+import { Pager } from "@/components/ui/Pager";
+import { SearchBar } from "@/components/ui/SearchBar";
 import { type Option, Select } from "@/components/ui/Select";
 import { storyOf } from "@/guides/stories";
 import { cn } from "@/lib/cn";
@@ -49,6 +41,7 @@ import {
   previousMonthKey,
 } from "@/lib/dates";
 import { useFlip } from "@/lib/useFlip";
+import { useTurn } from "@/lib/useTurn";
 import {
   categoryLabel,
   categoryLabels,
@@ -58,7 +51,6 @@ import {
 import { categoryIcon, TRANSFER_ICON } from "@/merchants/categoryIcons";
 import { movementName } from "@/movements/naming";
 import { forgetOutcome, readOutcome } from "@/movements/outcome";
-import { type Turn, turned } from "@/movements/turn";
 import { useAskedSearch } from "@/navigation/useAskedSearch";
 import { EmptyDiagnosis } from "@/onboarding/EmptyDiagnosis";
 
@@ -384,20 +376,8 @@ function TransactionsScreen() {
   const askedActive = countActive(asked);
   const current = pageOf(search);
   const filters = JSON.stringify({ ...search, page: undefined });
-  const [turn, setTurn] = useState<Turn>({
-    filters,
-    page: current,
-    count: 0,
-    from: "",
-  });
-  const next = turned(turn, filters, current);
-  if (next !== turn) setTurn(next);
-
-  // The button that turned the page is a screen below what it brought.
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (turn.count > 0) list.current?.focus({ preventScroll: true });
-  }, [turn.count]);
+  const turn = useTurn(filters, current, list);
 
   function turnTo(step: 1 | -1) {
     void navigate({
@@ -469,6 +449,8 @@ function TransactionsScreen() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-full min-w-0 lg:w-auto lg:flex-1">
             <SearchBar
+              label="Buscar movimientos"
+              placeholder="Buscar por comercio o descripción…"
               value={asked.search ?? ""}
               onSubmit={(value) => apply({ search: value })}
             />
@@ -661,35 +643,7 @@ function TransactionsScreen() {
         </div>
       )}
 
-      {page.total > PAGE_SIZE ? (
-        <nav
-          className="flex items-center justify-between gap-3"
-          aria-label="Paginación"
-        >
-          <Button
-            variant="ghost"
-            className="min-h-11 px-3 py-2 text-xs"
-            disabled={current <= 1}
-            onClick={() => turnTo(-1)}
-          >
-            <ChevronLeft className="size-4" />
-            Anterior
-          </Button>
-          <p className="text-faint text-xs tabular">
-            {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, page.total)}{" "}
-            de {page.total}
-          </p>
-          <Button
-            variant="ghost"
-            className="min-h-11 px-3 py-2 text-xs"
-            disabled={current >= lastPage}
-            onClick={() => turnTo(1)}
-          >
-            Siguiente
-            <ChevronRight className="size-4" />
-          </Button>
-        </nav>
-      ) : null}
+      <Pager page={current} size={PAGE_SIZE} total={page.total} onTurn={turnTo} />
     </div>
   );
 }
@@ -743,48 +697,6 @@ function countActive(search: TransactionSearch): number {
       ? [search.from, search.to]
       : [monthOf(search) || undefined]),
   ].filter((value) => value !== undefined).length;
-}
-
-function SearchBar({
-  value,
-  onSubmit,
-}: {
-  value: string;
-  onSubmit: (value: string | undefined) => void;
-}) {
-  // Local until submitted: filtering on every keystroke would fire a request
-  // per letter against an endpoint that reads a whole partition.
-  const [draft, setDraft] = useState(value);
-  // «Limpiar» and the back button change the filter from outside, and the box
-  // follows. Without being remade, which would drop the focus of whoever typed.
-  const [was, setWas] = useState(value);
-  if (was !== value) {
-    setWas(value);
-    setDraft(value);
-  }
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit(draft.trim() || undefined);
-      }}
-      className="relative"
-    >
-      <Search
-        className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-4 size-4 text-faint"
-        aria-hidden
-      />
-      <input
-        type="search"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        placeholder="Buscar por comercio o descripción…"
-        aria-label="Buscar movimientos"
-        className="w-full rounded-xl border border-line bg-surface py-2.5 pr-4 pl-11 text-base text-text placeholder:text-faint focus:border-accent focus:outline-none"
-      />
-    </form>
-  );
 }
 
 function DateFilter({

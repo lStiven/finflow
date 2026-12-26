@@ -40,6 +40,7 @@ export function AskFirst({
   name,
   variant = "quiet",
   full = false,
+  disabled = false,
   className,
   ...asked
 }: Asked & {
@@ -49,6 +50,8 @@ export function AskFirst({
   name?: string;
   variant?: "ghost" | "quiet";
   full?: boolean;
+  /** While there is nothing to ask about yet. */
+  disabled?: boolean;
   className?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -61,6 +64,7 @@ export function AskFirst({
           ref={trigger}
           variant={variant}
           full={full}
+          disabled={disabled}
           aria-label={name}
           aria-expanded={asking}
           className={cn("min-h-11 text-xs", className)}
@@ -94,6 +98,7 @@ export function AskFirst({
 export function Question({
   asking,
   onDone,
+  className,
   tone = "danger",
   question,
   children,
@@ -101,7 +106,11 @@ export function Question({
   working,
   ready = true,
   onYes,
-}: Asked & { asking: boolean; onDone: (answered: boolean) => void }) {
+}: Asked & {
+  asking: boolean;
+  onDone: (answered: boolean) => void;
+  className?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
@@ -159,6 +168,7 @@ export function Question({
         className={cn(
           "flex flex-col gap-3 rounded-xl border p-4 text-sm focus:outline-none",
           TONES[tone],
+          className,
         )}
       >
         <p className="font-medium">{question}</p>
