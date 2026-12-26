@@ -219,6 +219,11 @@ async function main() {
       features: [{ name: "pointer", value: "coarse" }],
     });
     await code.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+    // It says «Enlace copiado» for a moment after the copy above.
+    await page
+      .getByRole("button", { name: "Copiar enlace" })
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
     check(
       "en un teléfono no: no puede escanear su propia pantalla",
       [

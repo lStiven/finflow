@@ -347,8 +347,8 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
-- 2026-12-26 — **Reportes, rediseñado en cinco entregas.** Falta subirlo: espera
-  el visto bueno del dueño. Solo frontend.
+- 2026-12-26 — **Reportes, rediseñado en cinco entregas.** En el PR #25. Solo
+  frontend.
 - 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
   muestra un código QR para el teléfono y un botón «Copiar enlace». Solo frontend.
 - 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
