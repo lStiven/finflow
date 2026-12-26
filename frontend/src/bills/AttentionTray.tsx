@@ -16,7 +16,6 @@ import {
   useSettleCharge,
 } from "@/api/queries";
 import { ConfirmCharge } from "@/bills/ConfirmCharge";
-import { Failure } from "@/bills/Failure";
 import { type AttentionItem, capitalized, keyOf } from "@/bills/month";
 import { chargedAmount, chargeVerbs, dueLabel, paymentMode } from "@/bills/schedule";
 import { useAnswerCharge } from "@/bills/useAnswerCharge";
@@ -24,6 +23,7 @@ import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";

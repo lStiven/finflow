@@ -26,6 +26,7 @@ import { NetWorthChart, type NetWorthPoint } from "@/components/charts/NetWorthC
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
+import { Explain } from "@/components/ui/Explain";
 import { cn } from "@/lib/cn";
 import {
   currentMonthKey,
@@ -40,6 +41,7 @@ import {
   describeBalance,
   differenceOf,
   formatMoney,
+  isZero,
   percentChange,
   signOf,
   toChartValue,
@@ -66,7 +68,7 @@ const LIVE_MS = 60_000;
 const FRESH_MS = 2400;
 
 const QUIET_LINK =
-  "inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-muted text-xs transition-colors duration-150 hover:border-accent/40 hover:text-text";
+  "press inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-muted text-xs hover:border-accent/40 hover:text-text sm:min-h-9";
 
 /**
  * The window the screen reports on, resolved per render.
@@ -257,13 +259,9 @@ function Dashboard() {
 
       <AccountList accounts={accounts.accounts} currency={currency} />
 
-      {/* Below the accounts, and that is a correction rather than a tidy-up.
-            This card used to sit above the tiles, on the argument that «qué me
-            queda» is the question somebody opens this screen with. Watching it
-            get used said otherwise: what this screen is first asked is the four
-            plain facts (cuánto tengo, cuánto entró, cuánto gasté, cuánto debo)
-            and a card that starts as a form asking for two figures nobody has
-            typed yet is a wall in front of them. */}
+      {/* Below the accounts: what this screen is first asked is the four plain
+            facts (cuánto tengo, cuánto entró, cuánto gasté, cuánto debo), and
+            this one needs two figures nobody has typed yet. */}
       <AllowanceCard />
     </div>
   );
@@ -381,8 +379,14 @@ function NetWorthPanel({
 
   return (
     <Card lift={false} className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-medium">Patrimonio</h2>
+      <div className="flex items-start justify-between gap-3">
+        <Explain
+          className="pt-2.5 sm:pt-1.5"
+          about="Patrimonio"
+          title={<h2 className="font-medium">Patrimonio</h2>}
+        >
+          Lo que tienes menos lo que debes. Los préstamos que solo vigilas no cuentan.
+        </Explain>
         <Link
           to="/cuentas"
           aria-label="Patrimonio: ver tus cuentas"
@@ -557,6 +561,7 @@ function MonthFlow({
   // One scale for both bars, so their lengths are the comparison.
   const scale = Math.max(toChartValue(incoming), toChartValue(outgoing));
   const net = differenceOf(incoming, outgoing);
+  const oneSided = isZero(incoming) || isZero(outgoing);
 
   return (
     <Card lift={false} className="flex flex-col gap-4">
@@ -592,7 +597,8 @@ function MonthFlow({
         search={{ ...monthSearch, direction: "outgoing", transfers: "exclude" }}
       />
 
-      {net !== null ? (
+      {/* With nothing on one side, this would only repeat the other's figure. */}
+      {net !== null && !oneSided ? (
         <p className="mt-auto border-line border-t pt-3 text-muted text-sm">
           {signOf(net) === 0 ? (
             "Entró lo mismo que gastaste."

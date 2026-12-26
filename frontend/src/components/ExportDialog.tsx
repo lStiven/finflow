@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, LoaderCircle, X } from "lucide-react";
-import { useCallback, useId, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { Download, X } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
 import { downloadExport } from "@/api/export";
 import { type Account, type CategoryOption, transactionsQuery } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
+import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import {
   EXPORT_DIRECTIONS,
@@ -20,8 +20,6 @@ import {
   type ListSelection,
   MAX_EXPORT_ROWS,
 } from "@/lib/exporting";
-import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
-import { useScrollLock } from "@/lib/useScrollLock";
 import { categoryLabel } from "@/merchants/categories";
 
 type Props = {
@@ -42,50 +40,59 @@ type Props = {
  */
 export function ExportButton(props: Props) {
   const [open, setOpen] = useState(false);
+  // Each opening starts again from what the list has selected by then.
+  const [opening, setOpening] = useState(0);
+  // The file is on its way: closing over it would leave nothing to say it.
+  const working = useRef(false);
 
   return (
     <>
-      <Button variant="ghost" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpening((count) => count + 1);
+          setOpen(true);
+        }}
+      >
         <Download className="size-4" aria-hidden />
         Exportar
       </Button>
-      {/*
-        Portalled to <body>: the screen's content sits inside an animated
-        container, and a transformed ancestor turns `position: fixed` into
-        "fixed to that container" — the dialog would open a page below.
-      */}
-      {open
-        ? createPortal(
-            <ExportDialog {...props} onClose={() => setOpen(false)} />,
-            document.body,
-          )
-        : null}
+      <Sheet
+        open={open}
+        onClose={() => {
+          if (!working.current) setOpen(false);
+        }}
+        title="Exportar movimientos"
+      >
+        <ExportForm
+          key={opening}
+          {...props}
+          onWorking={(is) => {
+            working.current = is;
+          }}
+          onDone={() => setOpen(false)}
+        />
+      </Sheet>
     </>
   );
 }
 
-function ExportDialog({
+function ExportForm({
   selection,
   accounts,
   categories,
   merchantName,
   originName,
-  onClose,
-}: Props & { onClose: () => void }) {
+  onWorking,
+  onDone,
+}: Props & { onWorking: (is: boolean) => void; onDone: () => void }) {
   const [options, setOptions] = useState<ExportOptions>(() =>
     initialExportOptions(selection),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const titleId = useId();
   const transfersId = useId();
-
-  const close = useCallback(() => {
-    if (!busy) onClose();
-  }, [busy, onClose]);
-
-  useScrollLock(true);
-  useDismissOnEscape(close, true);
 
   const set = (patch: Partial<ExportOptions>) => {
     setError(null);
@@ -105,16 +112,19 @@ function ExportDialog({
   const empty = total === 0;
 
   async function download() {
+    if (busy) return;
     setBusy(true);
+    onWorking(true);
     setError(null);
 
     try {
       await downloadExport(filters, options.format);
-      onClose();
+      onDone();
     } catch (cause) {
       setError(exportErrorMessage(cause));
     } finally {
       setBusy(false);
+      onWorking(false);
     }
   }
 
@@ -150,177 +160,144 @@ function ExportDialog({
   ].filter((chip) => chip !== null);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/80 backdrop-blur-sm sm:items-center sm:p-5"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal
-        aria-labelledby={titleId}
-        className="rise surface flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-card border border-line bg-surface sm:rounded-card"
-      >
-        <header className="flex items-start justify-between gap-3 border-line border-b px-5 pt-5 pb-4">
-          <div>
-            <h2 id={titleId} className="font-semibold text-lg tracking-tight">
-              Exportar movimientos
-            </h2>
-            <p className="mt-1 text-muted text-sm">
-              Elige qué entra en el archivo. Se exportan todos, no solo la página.
-            </p>
-          </div>
-          <Button
-            variant="quiet"
-            className="-mr-2 px-2 py-2"
-            aria-label="Cerrar"
-            onClick={close}
-            disabled={busy}
-          >
-            <X className="size-5" aria-hidden />
-          </Button>
-        </header>
+    <div className="-mx-5 -mb-5 flex flex-col">
+      <div className="flex flex-col gap-5 px-5 pt-1 pb-5">
+        <p className="text-muted text-sm">
+          Elige qué entra en el archivo. Se exportan todos, no solo la página.
+        </p>
+        <Choice
+          legend="Periodo"
+          options={EXPORT_PERIODS}
+          value={options.period}
+          onChange={(period) => set({ period })}
+        />
 
-        <div className="flex flex-col gap-5 overflow-y-auto px-5 py-5">
-          <Choice
-            legend="Periodo"
-            options={EXPORT_PERIODS}
-            value={options.period}
-            onChange={(period) => set({ period })}
+        {options.period === "custom" ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Desde"
+              type="date"
+              value={options.from}
+              max={options.to || undefined}
+              onChange={(event) => set({ from: event.target.value })}
+            />
+            <Field
+              label="Hasta"
+              type="date"
+              value={options.to}
+              min={options.from || undefined}
+              onChange={(event) => set({ to: event.target.value })}
+            />
+          </div>
+        ) : null}
+
+        <Choice
+          legend="Movimientos"
+          options={EXPORT_DIRECTIONS}
+          value={options.direction}
+          onChange={(direction) => set({ direction })}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select
+            label="Cuenta"
+            placeholder="Todas"
+            value={options.accountId}
+            onChange={(event) => set({ accountId: event.target.value })}
+            options={accounts.map((account) => ({
+              value: account.id,
+              label: account.name,
+            }))}
           />
-
-          {options.period === "custom" ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Desde"
-                type="date"
-                value={options.from}
-                max={options.to || undefined}
-                onChange={(event) => set({ from: event.target.value })}
-              />
-              <Field
-                label="Hasta"
-                type="date"
-                value={options.to}
-                min={options.from || undefined}
-                onChange={(event) => set({ to: event.target.value })}
-              />
-            </div>
-          ) : null}
-
-          <Choice
-            legend="Movimientos"
-            options={EXPORT_DIRECTIONS}
-            value={options.direction}
-            onChange={(direction) => set({ direction })}
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Cuenta"
-              placeholder="Todas"
-              value={options.accountId}
-              onChange={(event) => set({ accountId: event.target.value })}
-              options={accounts.map((account) => ({
-                value: account.id,
-                label: account.name,
-              }))}
-            />
-            <Select
-              label="Categoría"
-              placeholder="Todas"
-              value={options.category}
-              onChange={(event) => set({ category: event.target.value })}
-              options={categories.map((option) => ({
-                value: option.value,
-                label: categoryLabel(option.value, option.label),
-              }))}
-            />
-          </div>
-
-          <div className="flex items-start gap-3 text-sm">
-            <input
-              id={transfersId}
-              type="checkbox"
-              className="mt-0.5 size-4 accent-accent"
-              aria-describedby={`${transfersId}-hint`}
-              checked={options.transfers === "include"}
-              onChange={(event) =>
-                set({ transfers: event.target.checked ? "include" : "exclude" })
-              }
-            />
-            <div>
-              <label htmlFor={transfersId}>Incluir traslados entre mis cuentas</label>
-              <p id={`${transfersId}-hint`} className="text-faint text-xs">
-                Como pagar la tarjeta desde ahorros. No son gasto ni ingreso, y el
-                archivo los marca como «Traslado».
-              </p>
-            </div>
-          </div>
-
-          {carried.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-muted text-sm">También de la lista</span>
-              <div className="flex flex-wrap gap-2">
-                {carried.map((chip) => (
-                  <span
-                    key={chip.key}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-ink py-1 pr-1 pl-3 text-xs"
-                  >
-                    {chip.label}
-                    <button
-                      type="button"
-                      className="grid size-6 place-items-center rounded-full text-muted hover:bg-surface-raised hover:text-text"
-                      aria-label={`Quitar ${chip.label}`}
-                      onClick={() => set(chip.drop)}
-                    >
-                      <X className="size-3.5" aria-hidden />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <Choice
-            legend="Formato"
-            options={EXPORT_FORMATS}
-            value={options.format}
-            onChange={(format) => set({ format })}
+          <Select
+            label="Categoría"
+            placeholder="Todas"
+            value={options.category}
+            onChange={(event) => set({ category: event.target.value })}
+            options={categories.map((option) => ({
+              value: option.value,
+              label: categoryLabel(option.value, option.label),
+            }))}
           />
         </div>
 
-        <footer className="flex flex-col gap-3 border-line border-t px-5 pt-4 pb-5">
-          <p aria-live="polite" className="text-sm">
-            <Summary
-              invalid={invalid}
-              loading={count.isPending && invalid === null}
-              failed={count.isError}
-              total={total}
-            />
-          </p>
-          {error ? (
-            <p role="alert" className="text-outgoing text-sm">
-              {error}
+        <div className="flex items-start gap-3 text-sm">
+          <input
+            id={transfersId}
+            type="checkbox"
+            className="mt-0.5 size-4 accent-accent"
+            aria-describedby={`${transfersId}-hint`}
+            checked={options.transfers === "include"}
+            onChange={(event) =>
+              set({ transfers: event.target.checked ? "include" : "exclude" })
+            }
+          />
+          <div>
+            <label htmlFor={transfersId}>Incluir traslados entre mis cuentas</label>
+            <p id={`${transfersId}-hint`} className="text-faint text-xs">
+              Como pagar la tarjeta desde ahorros. No son gasto ni ingreso, y el archivo
+              los marca como «Traslado».
             </p>
-          ) : null}
-          <Button
-            full
-            onClick={() => void download()}
-            disabled={busy || invalid !== null || tooMany || empty || count.isPending}
-          >
-            {busy ? (
-              <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            ) : (
-              <Download className="size-4" aria-hidden />
-            )}
-            {busy
-              ? "Generando…"
-              : `Descargar ${options.format === "xlsx" ? "Excel" : "CSV"}`}
-          </Button>
-        </footer>
+          </div>
+        </div>
+
+        {carried.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <span className="text-muted text-sm">También de la lista</span>
+            <div className="flex flex-wrap gap-2">
+              {carried.map((chip) => (
+                <span
+                  key={chip.key}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-ink py-1 pr-1 pl-3 text-xs"
+                >
+                  {chip.label}
+                  <button
+                    type="button"
+                    className="press -my-2.5 grid size-11 place-items-center rounded-full text-muted hover:bg-surface-raised hover:text-text"
+                    aria-label={`Quitar ${chip.label}`}
+                    onClick={() => set(chip.drop)}
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <Choice
+          legend="Formato"
+          options={EXPORT_FORMATS}
+          value={options.format}
+          onChange={(format) => set({ format })}
+        />
       </div>
+
+      {/* In reach however far down the options somebody is. */}
+      <footer className="sticky bottom-0 flex flex-col gap-3 border-line border-t bg-surface px-5 pt-4 pb-5">
+        <p aria-live="polite" className="text-sm">
+          <Summary
+            invalid={invalid}
+            loading={count.isPending && invalid === null}
+            failed={count.isError}
+            total={total}
+          />
+        </p>
+        {error ? (
+          <p role="alert" className="text-outgoing text-sm">
+            {error}
+          </p>
+        ) : null}
+        <Button
+          full
+          busy={busy ? "Generando…" : false}
+          onClick={() => void download()}
+          disabled={invalid !== null || tooMany || empty || count.isPending}
+        >
+          <Download className="size-4" aria-hidden />
+          Descargar {options.format === "xlsx" ? "Excel" : "CSV"}
+        </Button>
+      </footer>
     </div>
   );
 }
@@ -387,7 +364,7 @@ function Choice<T extends string>({
             aria-pressed={option.value === value}
             onClick={() => onChange(option.value)}
             className={cn(
-              "rounded-full border px-3.5 py-2 text-sm transition-colors duration-150",
+              "press min-h-11 rounded-full border px-3.5 text-sm",
               option.value === value
                 ? "border-accent bg-accent/15 text-text"
                 : "border-line bg-ink text-muted hover:text-text",

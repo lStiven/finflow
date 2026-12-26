@@ -5,8 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { type AmountEdit, editAmount } from "@/bills/schedule";
 import { Field } from "@/components/ui/Field";
+import { type AmountEdit, editAmount } from "@/lib/amount";
 
 type Props = Omit<ComponentProps<typeof Field>, "onChange" | "value" | "ref"> & {
   value: string;

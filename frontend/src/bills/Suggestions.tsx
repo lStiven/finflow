@@ -10,12 +10,12 @@ import {
   nextChargeLabel,
   suggestions,
 } from "@/bills/detected";
-import { Failure } from "@/bills/Failure";
 import { cadenceLabel } from "@/bills/schedule";
 import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
+import { Failure } from "@/components/ui/Failure";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";
 

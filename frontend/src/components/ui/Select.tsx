@@ -50,6 +50,8 @@ type Props = {
   /** Shown as the first entry, for "no filter" — omit to force a choice. */
   placeholder?: string;
   hint?: string;
+  /** What is wrong with it, said under the field it is about. */
+  error?: string | null;
   required?: boolean;
   disabled?: boolean;
   /**
@@ -95,6 +97,7 @@ export function Select({
   onChange,
   placeholder,
   hint,
+  error,
   required,
   disabled,
   variant = "field",
@@ -105,6 +108,10 @@ export function Select({
   const labelId = `${id}-label`;
   const listId = `${id}-list`;
   const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const described = [error ? errorId : null, hint ? hintId : null]
+    .filter((each) => each !== null)
+    .join(" ");
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -469,12 +476,14 @@ export function Select({
         aria-controls={listId}
         aria-expanded={phase === "open"}
         aria-haspopup="listbox"
-        aria-describedby={hint ? hintId : undefined}
+        aria-describedby={described || undefined}
+        aria-invalid={error ? true : undefined}
         disabled={disabled}
         onClick={() => (phase === "open" ? close(false) : show())}
         onKeyDown={onTriggerKey}
         className={cn(
           triggerLook,
+          error && !open && "border-outgoing",
           "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
@@ -525,6 +534,11 @@ export function Select({
         />
       ) : null}
 
+      {error ? (
+        <p id={errorId} role="alert" className="swap-in text-outgoing text-sm">
+          {error}
+        </p>
+      ) : null}
       {hint ? (
         <p id={hintId} className="text-faint text-xs">
           {hint}

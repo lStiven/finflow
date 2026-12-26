@@ -7,6 +7,7 @@
  */
 
 import {
+  type QueryClient,
   queryOptions,
   type UseMutationResult,
   useMutation,
@@ -18,6 +19,7 @@ import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components, paths } from "@/api/schema";
 import { DISPLAY_TIMEZONE, monthDayRange } from "@/lib/dates";
+import { withoutErased } from "@/movements/erased";
 
 export type Account = components["schemas"]["AccountResponse"];
 export type NetWorth = components["schemas"]["NetWorthResponse"];
@@ -826,6 +828,11 @@ export function useDeleteTransaction(
           queryKey: [...queryKeys.transactions, "detail", erased],
         });
       }
+      // Out of the lists already read too: the next screen draws one of them
+      // while it asks again, under a sentence saying the row is gone.
+      client.setQueriesData({ queryKey: queryKeys.transactions }, (cached) =>
+        withoutErased(cached, data.erased),
+      );
       client.invalidateQueries({ queryKey: queryKeys.transactions });
       client.invalidateQueries({ queryKey: queryKeys.summary });
       client.invalidateQueries({ queryKey: queryKeys.trends });
@@ -1616,16 +1623,21 @@ export const allowanceQuery = queryOptions({
   retry: false,
 });
 
+function refreshPlan(client: QueryClient): Promise<unknown> {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.plan }),
+    client.invalidateQueries({ queryKey: queryKeys.allowance }),
+  ]);
+}
+
 export function useDeclarePlan(): UseMutationResult<MonthlyPlan, Error, PlanBody> {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: PlanBody) => unwrap(api.PUT("/financial/plan", { body })),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.plan });
-      // The number is built out of the plan, so it is stale the instant the
-      // plan changes — and it is the one on screen.
-      void client.invalidateQueries({ queryKey: queryKeys.allowance });
-    },
+    // The number is built out of the plan, so it is stale the instant the plan
+    // changes — and it is the one on screen. Handed back, so «Calculando…»
+    // lasts until there is a figure to show.
+    onSuccess: () => refreshPlan(client),
   });
 }
 
@@ -1633,10 +1645,7 @@ export function useForgetPlan(): UseMutationResult<unknown, Error, void> {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(api.DELETE("/financial/plan")),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.plan });
-      void client.invalidateQueries({ queryKey: queryKeys.allowance });
-    },
+    onSuccess: () => refreshPlan(client),
   });
 }
 

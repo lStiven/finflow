@@ -59,7 +59,6 @@ import {
 // called `bills/` because that is where it was first needed, not because it
 // is about bills.
 import { lookOf } from "@/bills/look";
-import { formatAmountInput, parseAmount } from "@/bills/schedule";
 import {
   captionOf,
   leftOf,
@@ -79,6 +78,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
+import { formatAmountInput, parseAmount } from "@/lib/amount";
 import { cn } from "@/lib/cn";
 import { categoryLabel, UNCATEGORIZED } from "@/merchants/categories";
 

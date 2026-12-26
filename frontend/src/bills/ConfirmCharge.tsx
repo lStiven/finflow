@@ -2,10 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { Check, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { BillOccurrence } from "@/api/queries";
-import { AmountField } from "@/bills/AmountField";
-import { Failure } from "@/bills/Failure";
-import { formatAmountInput, parseAmount } from "@/bills/schedule";
+import { AmountField } from "@/components/ui/AmountField";
 import { Button } from "@/components/ui/Button";
+import { Failure } from "@/components/ui/Failure";
+import { formatAmountInput, parseAmount } from "@/lib/amount";
 
 /**
  * Confirming a charge, with the chance to correct the figure.

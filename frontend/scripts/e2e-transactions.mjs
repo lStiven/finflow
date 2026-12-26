@@ -24,6 +24,11 @@
  * 6. **The list answers like the API**: a month's totals are `/summary`'s,
  *    «Gastos» leaves transfers out, «Traslados» lists only them, «Más grandes»
  *    starts where the API's ranking does, and a row opens its own movement.
+ * 7. **A filter marks itself at once**, before the API has answered, and the
+ *    list it is leaving says it is on its way out.
+ * 8. **Writing one and erasing it**: what is missing is said on its field, the
+ *    list points at the new row, «Mejor no» erases nothing, and the row is gone
+ *    from the list that says it was erased.
  *
  * It cleans up after itself, including when an assertion fails: the movement
  * is erased (which gives the account its money back, and that is checked) and
@@ -554,6 +559,88 @@ async function main() {
       "y volver deja la lista como estaba",
       new URL(page.url()).searchParams.get("sort"),
       "amount",
+    );
+
+    // ------------------------------------------- a filter answers the finger
+    await page.goto(`${WEB}/transacciones`, { waitUntil: "networkidle" });
+    const listed = (url) => url.pathname === "/financial/transactions";
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(listed, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const loose = page.getByRole("button", { name: "Sin asignar", exact: true });
+    const rows = page.getByRole("group", { name: /^Movimientos/ });
+    await loose.click();
+    check(
+      "un filtro se marca sin esperar a la API",
+      await settlesOn(() => loose.getAttribute("aria-pressed"), "true"),
+      "true",
+    );
+    check(
+      "y la lista que se va lo dice",
+      await settlesOn(() => rows.getAttribute("aria-busy"), "true"),
+      "true",
+    );
+    release();
+    await page.waitForLoadState("networkidle");
+    await page.unroute(listed);
+
+    // ------------------------------------------------- writing and erasing one
+    await page.goto(`${WEB}/transacciones/nueva`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    check(
+      "lo que falta se dice en su campo",
+      await page.locator('main [aria-invalid="true"]').count(),
+      2,
+    );
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-invalid") === "true",
+    );
+    await page.getByLabel("Monto").fill("54321,50");
+    await page.getByLabel("Descripción").fill(COUNTERPARTY);
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await page.getByText("Quedó registrado.").waitFor({ timeout: 10_000 });
+    const written = page.url().split("/").pop();
+    check(
+      "lo escrito llega con sus centavos",
+      Number((await call(`/financial/transactions/${written}`)).amount),
+      54321.5,
+    );
+
+    await page.getByRole("button", { name: "Transacciones", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/transacciones");
+    const row = page.locator(`main li:has(a[href="/transacciones/${written}"])`);
+    await row.waitFor();
+    check(
+      "la lista señala el que se acaba de escribir",
+      await row.evaluate((element) => element.classList.contains("arrived")),
+      true,
+    );
+
+    await row.getByRole("link").click();
+    await page.getByRole("button", { name: "Eliminar movimiento" }).click();
+    await page.getByRole("button", { name: "Mejor no" }).click();
+    check(
+      "«Mejor no» no borra nada",
+      (await call(`/financial/transactions/${written}`)).id,
+      written,
+    );
+    await page.getByRole("button", { name: "Eliminar movimiento" }).click();
+    await page.getByRole("button", { name: "Sí, eliminarlo" }).click();
+    await page.getByText(`Eliminado: ${COUNTERPARTY}`).waitFor({ timeout: 10_000 });
+    check("al borrarlo ya no está en la lista", await row.count(), 0);
+    check(
+      "ni en la API",
+      (
+        await fetch(`${API}/financial/transactions/${written}`, {
+          headers: { Authorization: token },
+        })
+      ).status,
+      404,
     );
 
     check("la pantalla no registró errores", problems, []);

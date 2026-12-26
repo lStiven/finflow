@@ -16,6 +16,8 @@ import { useScrollLock } from "@/lib/useScrollLock";
 
 /** `--time-panel`, plus a frame: the panel is gone before it is removed. */
 const LEAVE_MS = 380;
+/** Where typing starts: not a tick box, nor the hidden twin of a `Select`. */
+const WRITABLE = 'input:not([type="checkbox"]):not([tabindex="-1"])';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -56,7 +58,7 @@ export function Sheet({
   // focus lands on the panel: putting it in a field raises a keyboard over
   // half of what somebody just opened.
   const enter = useCallback(() => {
-    const target = wide ? panel.current?.querySelector<HTMLElement>("input") : null;
+    const target = wide ? panel.current?.querySelector<HTMLElement>(WRITABLE) : null;
     (target ?? panel.current)?.focus({ preventScroll: true });
   }, [wide]);
 

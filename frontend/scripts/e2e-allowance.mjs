@@ -243,11 +243,15 @@ async function main() {
     // pass for the wrong reason.
     await call("/financial/plan", { method: "DELETE" });
 
+    const invitation = page.getByRole("button", {
+      name: "Calcular cuánto puedo gastar",
+    });
+
     // ------------------------------------------------- absent until declared
     await page.goto(`${WEB}/`, { waitUntil: "networkidle" });
     check(
       "sin plan, la tarjeta invita en vez de mostrar un cero",
-      await page.getByText("¿Cuánto puedes gastar este mes?").isVisible(),
+      await invitation.isVisible(),
       true,
     );
     check(
@@ -258,9 +262,21 @@ async function main() {
     );
 
     // --------------------------------------------------------- declare, UI
-    await page.getByLabel("Esperas que entren").fill(INCOME);
-    await page.getByLabel("Quieres guardar").fill(SAVINGS);
-    await page.getByRole("button", { name: "Calcular lo que me queda" }).click();
+    await invitation.click();
+    const sheet = page.getByRole("dialog", { name: "¿Cuánto puedes gastar?" });
+    await sheet.getByRole("button", { name: "Calcular", exact: true }).click();
+    check(
+      "sin decir cuánto entra, el campo lo dice y nada se envía",
+      [
+        await sheet.getByText("Escribe cuánto esperas que entre este mes.").isVisible(),
+        (await fetch(`${API}/financial/plan`, { headers: { Authorization: token } }))
+          .status,
+      ],
+      [true, 404],
+    );
+    await sheet.getByLabel("Esperas que entren").fill(INCOME);
+    await sheet.getByLabel("Quieres guardar").fill(SAVINGS);
+    await sheet.getByRole("button", { name: "Calcular", exact: true }).click();
 
     const card = page.getByText("Te queda para gastar");
     await card.waitFor({ timeout: 10_000 });
@@ -384,13 +400,19 @@ async function main() {
     );
 
     // ----------------------------------------------------------- remove, UI
-    await page.getByRole("button", { name: "Quitar" }).click();
-    await page
-      .getByText("¿Cuánto puedes gastar este mes?")
-      .waitFor({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Quitar", exact: true }).click();
+    await page.getByRole("button", { name: "Mejor no" }).click();
+    check(
+      "«Mejor no» deja el plan como estaba",
+      (await call("/financial/plan")).expected_income,
+      INCOME_RAW,
+    );
+    await page.getByRole("button", { name: "Quitar", exact: true }).click();
+    await page.getByRole("button", { name: "Sí, quitarlo" }).click();
+    await invitation.waitFor({ timeout: 10_000 });
     check(
       "quitar el plan devuelve la invitación, no un cero",
-      await page.getByText("¿Cuánto puedes gastar este mes?").isVisible(),
+      await invitation.isVisible(),
       true,
     );
     check(
