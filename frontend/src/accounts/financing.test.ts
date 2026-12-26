@@ -13,10 +13,13 @@ import {
   emptyCharge,
   emptyInvestmentDraft,
   emptyLoanDraft,
+  financingIssue,
   investmentPayload,
   isFinanceable,
   type LoanDraft,
   loanPayload,
+  plainInvestment,
+  plainLoan,
   toFraction,
   toPercent,
   validateInvestmentDraft,
@@ -229,5 +232,33 @@ describe("isFinanceable", () => {
     // here knows.
     expect(isFinanceable("credit_card")).toBeNull();
     expect(isFinanceable("savings")).toBeNull();
+  });
+});
+
+describe("los montos con puntos de miles", () => {
+  it("salen como decimales, y lo vacío sigue vacío", () => {
+    const charge = { ...emptyCharge(), amount: "18.500", base: "350.000.000,5" };
+    const loan = plainLoan({
+      ...emptyLoanDraft(),
+      principal: "60.000.000",
+      installment: "",
+      charges: [charge],
+    });
+
+    expect([loan.principal, loan.installment]).toEqual(["60000000", ""]);
+    expect(loan.charges[0]).toMatchObject({ amount: "18500", base: "350000000.5" });
+    expect(
+      plainInvestment({ ...emptyInvestmentDraft(), charges: [charge] }).charges[0],
+    ).toMatchObject({ id: charge.id, amount: "18500" });
+  });
+
+  it("cada campo encuentra su propio problema", () => {
+    const issues = [
+      { field: "termMonths" as const, message: "plazo" },
+      { field: "charges.1.name" as const, message: "nombre" },
+    ];
+
+    expect(financingIssue(issues, "charges.1.name")).toBe("nombre");
+    expect(financingIssue(issues, "charges.0.name")).toBeUndefined();
   });
 });

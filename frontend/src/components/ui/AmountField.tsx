@@ -6,11 +6,13 @@ import {
   useState,
 } from "react";
 import { Field } from "@/components/ui/Field";
-import { type AmountEdit, editAmount } from "@/lib/amount";
+import { type AmountEdit, editAmount, editSignedAmount } from "@/lib/amount";
 
 type Props = Omit<ComponentProps<typeof Field>, "onChange" | "value" | "ref"> & {
   value: string;
   onChange: (value: string) => void;
+  /** Where less than nothing is a real figure: an overdrawn account. */
+  signed?: boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ type Props = Omit<ComponentProps<typeof Field>, "onChange" | "value" | "ref"> & 
  * of a figure somebody is correcting in the middle. So it is put back after
  * the same number of digits, counted from the right.
  */
-export function AmountField({ value, onChange, ...rest }: Props) {
+export function AmountField({ value, onChange, signed = false, ...rest }: Props) {
   const input = useRef<HTMLInputElement>(null);
   // Held as state so that a keystroke that changes nothing renders too: the
   // browser has moved the caret all the same.
@@ -41,7 +43,7 @@ export function AmountField({ value, onChange, ...rest }: Props) {
   function onType(event: ChangeEvent<HTMLInputElement>) {
     const { value: raw, selectionEnd } = event.target;
     const kind = event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType;
-    const next = editAmount({
+    const next = (signed ? editSignedAmount : editAmount)({
       before: value,
       raw,
       caret: selectionEnd ?? raw.length,

@@ -18,6 +18,7 @@ import { bringIntoView } from "@/lib/bringIntoView";
 import { cn } from "@/lib/cn";
 import { formatIsoDayMonth } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { useDirection } from "@/lib/useDirection";
 import { useFlip } from "@/lib/useFlip";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
@@ -69,20 +70,6 @@ export function MonthView({
       )}
     </div>
   );
-}
-
-/** Which side something ordered came in from; nothing for the first one. */
-export function useDirection(at: string | number): "" | "forward" | "back" {
-  const [state, setState] = useState<{
-    at: string | number;
-    from: "" | "forward" | "back";
-  }>({ at, from: "" });
-
-  if (state.at === at) return state.from;
-  const from = at > state.at ? "forward" : "back";
-  setState({ at, from });
-
-  return from;
 }
 
 type BodyProps = {

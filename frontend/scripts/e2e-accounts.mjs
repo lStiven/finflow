@@ -17,7 +17,12 @@
  *    readable by a screen reader as the share of the limit in use.
  * 4. **The tab and the wizard step live in the address**: back undoes a tab,
  *    back walks the wizard, and a declared account exists in the API.
- * 5. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
+ * 5. **Closing asks, says it and offers the way back**, and a balance typed with
+ *    its thousands reaches the API whole.
+ * 6. **A loan's terms, its table and the way out of them**: errors on their
+ *    field, six cuts until the rest are asked for, «Actualizar» charges the
+ *    months that were missing, and dropping the terms asks first.
+ * 7. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
  *
  * Accounts cannot be deleted, so this registers its own person — like the
  * connect and budgets suites — and leaves them behind in the emulator rather
@@ -212,7 +217,11 @@ async function main() {
       opening_balance: "500000",
       credit_limit: "2000000",
     });
-    await open({ name: LOAN, kind: "loan", opening_balance: "10000000" });
+    const borrowed = await open({
+      name: LOAN,
+      kind: "loan",
+      opening_balance: "10000000",
+    });
 
     await signIn(page, email, password);
     await page.goto(`${WEB}/cuentas`, { waitUntil: "networkidle" });
@@ -313,6 +322,14 @@ async function main() {
       [44, 44],
     );
 
+    await unlink.click();
+    await section.getByRole("button", { name: "Mejor no" }).click();
+    check(
+      "«Mejor no» la deja enlazada",
+      (await call(`/financial/accounts/${savings.id}`)).instruments.length,
+      1,
+    );
+
     await ahorro.getByRole("button", { name: "Ajustes de la cuenta" }).click();
     check(
       "abrir Ajustes cierra Alertas: una sección a la vez",
@@ -324,6 +341,30 @@ async function main() {
       ],
       ["false", "true"],
     );
+
+    // -------------------------- a balance typed as people write it, and saved
+    await ahorro.getByLabel("¿Cuánto tiene hoy?").fill("1250000,5");
+    await ahorro.getByRole("button", { name: "Corregir saldo" }).click();
+    await ahorro.getByText("Saldo corregido.", { exact: false }).waitFor();
+    check(
+      "un saldo con puntos y coma llega entero a la API",
+      Number((await call(`/financial/accounts/${savings.id}`)).balance),
+      1_250_000.5,
+    );
+
+    // ----------------------------------- closing asks, says it, and goes back
+    const closedAt = async () =>
+      (await call(`/financial/accounts/${savings.id}`)).closed_at;
+    await ahorro.getByRole("button", { name: "Cerrar cuenta" }).click();
+    check("cerrar pregunta antes de hacerlo", await closedAt(), null);
+    await ahorro.getByRole("button", { name: "Sí, cerrarla" }).click();
+    await page.getByText(`Cerraste ${SAVINGS}.`).waitFor({ timeout: 10_000 });
+    await ahorro.waitFor({ state: "detached", timeout: 10_000 });
+    check("la API la tiene cerrada", (await closedAt()) !== null, true);
+    await page.getByRole("button", { name: "Reabrir", exact: true }).click();
+    await page.getByText(`${SAVINGS} está abierta otra vez.`).waitFor();
+    await ahorro.waitFor();
+    check("y «Reabrir» la devuelve a la lista", await closedAt(), null);
 
     check("a 390 px la pantalla no se va de lado", await sideways(page), false);
     await page.setViewportSize({ width: 320, height: 640 });
@@ -343,6 +384,64 @@ async function main() {
       "y «atrás» vuelve a «Abiertas»",
       await page.getByRole("tab", { name: "Abiertas" }).getAttribute("aria-selected"),
       "true",
+    );
+
+    // ---------------------------------------------- what a loan really costs
+    await page.goto(`${WEB}/cuentas/${borrowed.id}/financiacion`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByRole("button", { name: "Guardar condiciones" }).click();
+    check(
+      "lo que falta se dice en su campo",
+      (await page.locator('main [aria-invalid="true"]').count()) > 0,
+      true,
+    );
+    const since = new Date();
+    since.setMonth(since.getMonth() - 2);
+    await page.getByLabel("Tasa de interés").fill("19.56");
+    await page.getByLabel("Fecha de desembolso").fill(since.toISOString().slice(0, 10));
+    await page.getByLabel("Plazo en meses").fill("36");
+    await page.getByLabel("Día de corte").fill("15");
+    await page.getByLabel("Cuota mensual").fill("400000");
+    await page.getByText("Reconstruir desde el desembolso").click();
+    await page.getByRole("button", { name: "Guardar condiciones" }).click();
+    await page.getByText("Condiciones guardadas.").waitFor({ timeout: 10_000 });
+    check(
+      "la cuota llega como número a la API",
+      Number((await call(`/financial/accounts/${borrowed.id}`)).loan.installment),
+      400_000,
+    );
+
+    const cuts = page.locator("main li").filter({ hasText: "Queda debiendo" });
+    const more = page.getByRole("button", { name: /^Ver los \d+$/ });
+    await more.waitFor();
+    check("la tabla empieza por seis cuotas", await cuts.count(), 6);
+    await more.click();
+    check("y enseña el resto si se piden", (await cuts.count()) > 6, true);
+    check("sin irse de lado en un teléfono", await sideways(page), false);
+
+    await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+    await page.getByText(/^Al día: \d+ cortes?, /).waitFor({ timeout: 10_000 });
+    check(
+      "«Actualizar» cobra los cortes que faltaban",
+      Number((await call(`/financial/accounts/${borrowed.id}`)).balance) > 10_000_000,
+      true,
+    );
+
+    await page.getByRole("button", { name: "Dejar de calcular intereses" }).click();
+    await page.getByRole("button", { name: "Mejor no" }).click();
+    check(
+      "«Mejor no» conserva las condiciones",
+      (await call(`/financial/accounts/${borrowed.id}`)).loan !== null,
+      true,
+    );
+    await page.getByRole("button", { name: "Dejar de calcular intereses" }).click();
+    await page.getByRole("button", { name: "Sí, dejar de calcularlos" }).click();
+    await page.getByText("Ya no se calculan intereses").waitFor({ timeout: 10_000 });
+    check(
+      "y quitarlas las borra de la API",
+      (await call(`/financial/accounts/${borrowed.id}`)).loan,
+      null,
     );
 
     // ---------------------------------------- the wizard walks with back

@@ -1359,7 +1359,12 @@ export function useClearFinancing(
           params: { path: { account_id: accountId } },
         }),
       ),
-    onSuccess: () => invalidateFinancing(client),
+    onSuccess: (account) => {
+      client.setQueryData([...queryKeys.accounts, "detail", accountId], account);
+      // Not asked for again: with no terms there is nothing to project.
+      client.removeQueries({ queryKey: [...queryKeys.financing, accountId] });
+      invalidateFinancing(client);
+    },
   });
 }
 

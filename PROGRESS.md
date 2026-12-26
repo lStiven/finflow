@@ -345,6 +345,10 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Cuentas: lote 3 de 6 del rediseño.** Una sola tarjeta de posición,
+  cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
+  tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
+  Presupuestos.
 - 2026-12-26 — **Resumen y Transacciones: lote 2 de 6 del rediseño.** El cálculo del
   mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
   recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
@@ -360,6 +364,3 @@ AWS (ver Trabas).
 - 2026-12-26 — **`e2e-guias` ya no falla según lo lento del runner** (tumbó el
   despliegue del PR #20): la prueba mide de una sola vez, y «Siguiente» conserva su
   alto en el último paso. Va en el PR #21; el #20 se publicó en su segundo intento.
-- 2026-12-26 — **Hooks de Claude Code** (`guard`, `format`, `verify`) en
-  `.claude/hooks/`, solo locales; qué hace cada uno, en `CLAUDE.md`. Falta que
-  Stiven los revise y borre `.claude/hooks/stop.py`, ya sin uso.

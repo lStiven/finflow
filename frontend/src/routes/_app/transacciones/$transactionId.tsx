@@ -44,10 +44,10 @@ import { Collapse } from "@/components/ui/Collapse";
 import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
+import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
 import { formatAmountInput, parseAmount } from "@/lib/amount";
-import { bringIntoView } from "@/lib/bringIntoView";
 import { cn } from "@/lib/cn";
 import { assignableAccounts, buildCorrection, DETACH, isEmpty } from "@/lib/correction";
 import { formatDateTime, fromLocalInput, toLocalInput } from "@/lib/dates";
@@ -56,7 +56,6 @@ import { describeDeletion } from "@/lib/deletion";
 import { focusInvalid } from "@/lib/focusInvalid";
 import { formatMoney } from "@/lib/money";
 import { transferBlurb } from "@/lib/transfers";
-import { useReducedMotion } from "@/lib/useReducedMotion";
 import { CategoryPicker } from "@/merchants/CategoryPicker";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
 import { type EntryWrong, entryProblems } from "@/movements/entry";
@@ -86,7 +85,7 @@ function TransactionScreen() {
 }
 
 /** What the last action did, and which of the rows it changed. */
-type Said = { text: string; row: "category" | "account" | null; count: number };
+type Outcome = { text: string; row: "category" | "account" | null; count: number };
 
 function Movement({ transactionId }: { transactionId: string }) {
   const navigate = useNavigate();
@@ -100,14 +99,14 @@ function Movement({ transactionId }: { transactionId: string }) {
   const categoryButton = useRef<HTMLButtonElement>(null);
   // Said once, where it happened. Cleared by leaving: it describes this visit,
   // not the movement.
-  const [said, setSaid] = useState<Said | null>(() =>
+  const [said, setSaid] = useState<Outcome | null>(() =>
     wasJustEntered(transactionId)
       ? { text: "Quedó registrado.", row: null, count: 0 }
       : null,
   );
   useEffect(() => toldEntered(transactionId), [transactionId]);
 
-  function say(text: string, row: Said["row"] = null) {
+  function say(text: string, row: Outcome["row"] = null) {
     setSaid((was) => ({ text, row, count: (was?.count ?? 0) + 1 }));
   }
 
@@ -141,7 +140,7 @@ function Movement({ transactionId }: { transactionId: string }) {
         <p className="text-faint text-xs">{formatDateTime(movement.occurred_at)}</p>
       </header>
 
-      {said?.count === 0 ? <Done text={said.text} /> : null}
+      {said?.count === 0 ? <Said title={said.text} /> : null}
 
       {transfer ? (
         <TransferPanel
@@ -268,7 +267,7 @@ function Movement({ transactionId }: { transactionId: string }) {
         {movement.note ? <Row label="Nota">{movement.note}</Row> : null}
       </Card>
 
-      {said && said.count > 0 ? <Done key={said.count} text={said.text} /> : null}
+      {said && said.count > 0 ? <Said key={said.count} title={said.text} /> : null}
 
       <Stated movement={movement} />
 
@@ -281,31 +280,6 @@ function Movement({ transactionId }: { transactionId: string }) {
 
       <Correct movement={movement} onSaved={() => say("Cambios guardados.")} />
       <DeleteSection movement={movement} />
-    </div>
-  );
-}
-
-/** What just happened, beside what it changed. The focus goes to it. */
-function Done({ text }: { text: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it appears
-  useEffect(() => {
-    box.current?.focus({ preventScroll: true });
-    // The form it answers is still folding away above or below it.
-    const timer = window.setTimeout(
-      () => {
-        if (box.current) bringIntoView(box.current, reduced);
-      },
-      reduced ? 0 : 380,
-    );
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return (
-    <div ref={box} role="status" tabIndex={-1} className="focus:outline-none">
-      <Notice tone="success" icon={Check} title={text} className="rise" />
     </div>
   );
 }

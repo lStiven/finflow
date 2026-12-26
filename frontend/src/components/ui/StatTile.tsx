@@ -20,7 +20,7 @@ const GLOWS: Record<Glow, string> = {
 };
 
 type Props = {
-  label: string;
+  label: ReactNode;
   icon: ComponentType<{ className?: string }>;
   hue?: Glow;
   /** The figure. Always a `<Money>`, never a pre-formatted string. */
@@ -48,7 +48,7 @@ export function StatTile({
   const body = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-muted text-sm">{label}</p>
+        <div className="text-muted text-sm">{label}</div>
         <span
           className={cn(
             "grid size-8 shrink-0 place-items-center rounded-lg transition-transform duration-200 group-hover:scale-110",

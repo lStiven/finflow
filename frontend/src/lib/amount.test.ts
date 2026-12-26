@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { editAmount, formatAmountInput, parseAmount, typeAmount } from "@/lib/amount";
+import {
+  decimalOf,
+  editAmount,
+  editSignedAmount,
+  formatAmountInput,
+  parseAmount,
+  plainAmount,
+  typeAmount,
+} from "@/lib/amount";
 
 describe("el monto tal como se teclea", () => {
   it("quita los puntos de miles", () => {
@@ -120,5 +128,37 @@ describe("corregir un monto ya escrito", () => {
       ({ value, undo } = editAmount({ before: value, raw, caret: raw.length, undo }));
     }
     expect(value).toBe("1.234.567");
+  });
+});
+
+describe("una cifra que puede ser cero o negativa", () => {
+  it("el cero y el menos son respuestas", () => {
+    expect(decimalOf("0")).toBe("0");
+    expect(decimalOf("-1.234.567,5")).toBe("-1234567.5");
+    expect(decimalOf(" 1.250 ")).toBe("1250");
+  });
+
+  it("lo que no es una cifra no se adivina", () => {
+    expect(decimalOf("")).toBeNull();
+    expect(decimalOf("-")).toBeNull();
+    expect(decimalOf("mil")).toBeNull();
+    expect(decimalOf("1-2")).toBeNull();
+  });
+
+  it("lo vacío y lo malo llegan tal cual a quien revisa", () => {
+    expect(plainAmount("")).toBe("");
+    expect(plainAmount("-")).toBe("-");
+    expect(plainAmount("2.000.000")).toBe("2000000");
+  });
+
+  it("al escribir se conserva el menos, y se puede quitar", () => {
+    expect(editSignedAmount({ before: "", raw: "-", caret: 1 }).value).toBe("-");
+    expect(editSignedAmount({ before: "-123", raw: "-1234", caret: 5 })).toMatchObject({
+      value: "-1.234",
+      behind: 0,
+    });
+    expect(editSignedAmount({ before: "-1.234", raw: "1.234", caret: 0 }).value).toBe(
+      "1.234",
+    );
   });
 });

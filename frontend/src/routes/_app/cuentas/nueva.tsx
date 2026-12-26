@@ -4,14 +4,13 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Loader2,
   Radio,
   ShieldCheck,
   Sparkles,
   TrendingDown,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type AccountDraft,
   type Currency,
@@ -25,12 +24,16 @@ import { canLinkAlerts, instrumentLabel, kindCopy } from "@/accounts/kinds";
 import { ApiError } from "@/api/client";
 import { type Account, financialCatalogQuery, useCreateAccount } from "@/api/queries";
 import { Money } from "@/components/Money";
+import { AmountField } from "@/components/ui/AmountField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
 import { SuccessMark } from "@/components/ui/SuccessMark";
+import { plainAmount } from "@/lib/amount";
 import { cn } from "@/lib/cn";
+import { focusInvalid } from "@/lib/focusInvalid";
+import { useDirection } from "@/lib/useDirection";
 
 export const Route = createFileRoute("/_app/cuentas/nueva")({
   validateSearch: (raw: Record<string, unknown>): NewAccountSearch => {
@@ -79,6 +82,17 @@ function NewAccountScreen() {
     }
   }, [paso, draft.kind, navigate]);
 
+  const from = useDirection(step);
+  // The button that was pressed leaves with its step, so the focus goes to the
+  // next one. Not on arrival: nobody asked for anything yet.
+  const panel = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    panel.current?.focus({ preventScroll: true });
+  }, [step]);
+
   /** Forward pushes a step; going back is the browser's own back. */
   function setStep(next: number, replace = false) {
     void navigate({
@@ -93,7 +107,13 @@ function NewAccountScreen() {
   const [checked, setChecked] = useState(false);
   const [created, setCreated] = useState<Account | null>(null);
 
-  const issues = validateDraft(draft);
+  // The fields group their thousands; everything past them reads the decimal.
+  const plain: AccountDraft = {
+    ...draft,
+    openingBalance: plainAmount(draft.openingBalance),
+    creditLimit: plainAmount(draft.creditLimit),
+  };
+  const issues = validateDraft(plain);
   const shown = checked ? issues : [];
   /* What the catalogue calls the chosen kind — the last resort for one this
      build has no Spanish copy for, and better than the raw enum value. */
@@ -145,7 +165,7 @@ function NewAccountScreen() {
       return;
     }
     try {
-      setCreated(await create.mutateAsync(toPayload(draft)));
+      setCreated(await create.mutateAsync(toPayload(plain)));
     } catch {
       // `create.error` carries it; the confirm step reports it in place.
     }
@@ -171,7 +191,7 @@ function NewAccountScreen() {
       <header className="flex flex-col gap-4">
         <Button
           variant="quiet"
-          className="self-start px-0 py-0 text-xs"
+          className="-my-3 min-h-11 self-start px-0 py-0 text-xs"
           onClick={() =>
             step === 0 ? void navigate({ to: "/cuentas" }) : router.history.back()
           }
@@ -194,44 +214,60 @@ function NewAccountScreen() {
         <Stepper step={step} />
       </header>
 
-      {/* Keyed on the step so each one plays its entrance instead of the
-            words swapping in place under a heading that did not move. */}
-      <div key={step} className="rise">
-        {step === 0 ? (
-          <KindStep
-            kinds={catalog.account_kinds}
-            selected={draft.kind}
-            onChoose={chooseKind}
-          />
-        ) : null}
+      {/* Each step comes in from the side one is going to. */}
+      <div className="-mx-4 overflow-x-clip px-4">
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for the fields of a form, and this holds a whole step */}
+        <div
+          ref={panel}
+          key={step}
+          role="group"
+          aria-label={`Paso ${step + 1} de ${STEPS.length}: ${STEPS[step]}`}
+          tabIndex={-1}
+          className={cn(
+            "focus:outline-none",
+            from === ""
+              ? "rise"
+              : from === "forward"
+                ? "step-in-forward"
+                : "step-in-back",
+          )}
+        >
+          {step === 0 ? (
+            <KindStep
+              kinds={catalog.account_kinds}
+              selected={draft.kind}
+              onChoose={chooseKind}
+            />
+          ) : null}
 
-        {step === 1 ? (
-          <DetailsStep
-            draft={draft}
-            kindLabel={kindLabel}
-            issues={shown}
-            currencies={catalog.currencies}
-            instruments={catalog.instrument_kinds}
-            onEdit={edit}
-            onName={(name) => {
-              setNamedByHand(true);
-              edit({ name });
-            }}
-            onNext={next}
-          />
-        ) : null}
+          {step === 1 ? (
+            <DetailsStep
+              draft={draft}
+              kindLabel={kindLabel}
+              issues={shown}
+              currencies={catalog.currencies}
+              instruments={catalog.instrument_kinds}
+              onEdit={edit}
+              onName={(name) => {
+                setNamedByHand(true);
+                edit({ name });
+              }}
+              onNext={next}
+            />
+          ) : null}
 
-        {step === 2 ? (
-          <ConfirmStep
-            draft={draft}
-            kindLabel={kindLabel}
-            watched={watched}
-            pending={create.isPending}
-            error={create.error}
-            onBack={() => router.history.back()}
-            onConfirm={submit}
-          />
-        ) : null}
+          {step === 2 ? (
+            <ConfirmStep
+              draft={plain}
+              kindLabel={kindLabel}
+              watched={watched}
+              pending={create.isPending}
+              error={create.error}
+              onBack={() => router.history.back()}
+              onConfirm={submit}
+            />
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -262,8 +298,8 @@ function Stepper({ step }: { step: number }) {
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-surface-raised">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-accent to-cyan transition-[width] duration-500 ease-out"
-          style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+          className="share-bar h-full rounded-full bg-gradient-to-r from-accent to-cyan"
+          style={{ "--share": (step + 1) / STEPS.length } as CSSProperties}
         />
       </div>
     </div>
@@ -331,7 +367,7 @@ function KindStep({
             </h2>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              {options.map((option, index) => {
+              {options.map((option) => {
                 const copy = kindCopy(option.value, option.label);
                 const Icon = copy.icon;
                 const active = selected === option.value;
@@ -345,11 +381,10 @@ function KindStep({
                     }
                     aria-pressed={active}
                     className={cn(
-                      "surface rise flex items-start gap-3 rounded-card border bg-surface p-4 text-left",
+                      "surface press press-wide flex items-start gap-3 rounded-card border bg-surface p-4 text-left",
                       category === "asset" ? "glow-cyan" : "glow-accent",
                       active ? "border-accent/50" : "border-line",
                     )}
-                    style={{ animationDelay: `${index * 45}ms` }}
                   >
                     <span
                       aria-hidden
@@ -405,15 +440,20 @@ function DetailsStep({
   /* Cash and a mortgage never email, so the block that links alerts to this
      account would be four fields nobody can fill in. */
   const emails = canLinkAlerts(draft.kind);
+  const form = useRef<HTMLFormElement>(null);
 
   return (
     <Card lift={false}>
       {/* A real form, so the phone keyboard offers "Ir" and Enter advances
           instead of doing nothing. */}
       <form
+        ref={form}
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           onNext();
+          // Still here only if something is missing.
+          focusInvalid(form.current);
         }}
         className="flex flex-col gap-6"
       >
@@ -424,19 +464,18 @@ function DetailsStep({
           placeholder={copy.suggestedName}
           hint="Como la reconoces tú. Aparece así en tus movimientos."
           value={draft.name}
+          error={issueFor(issues, "name")}
           onChange={(event) => onName(event.target.value)}
         />
-        <Issue message={issueFor(issues, "name")} />
 
         <div className="grid gap-5 sm:grid-cols-[1fr_9rem]">
-          <Field
+          <AmountField
             label={copy.openingLabel}
-            inputMode="decimal"
             placeholder="0"
             hint={copy.openingHint}
-            // A string all the way to the API: a float loses cents.
             value={draft.openingBalance}
-            onChange={(event) => onEdit({ openingBalance: event.target.value })}
+            error={issueFor(issues, "openingBalance")}
+            onChange={(openingBalance) => onEdit({ openingBalance })}
           />
           <Select
             label="Moneda"
@@ -445,20 +484,16 @@ function DetailsStep({
             options={currencies}
           />
         </div>
-        <Issue message={issueFor(issues, "openingBalance")} />
 
         {owed ? (
-          <>
-            <Field
-              label="Cupo total (opcional)"
-              inputMode="decimal"
-              placeholder="0"
-              hint="El cupo, no lo gastado. Con los dos, Finflow te muestra cuánto te queda."
-              value={draft.creditLimit}
-              onChange={(event) => onEdit({ creditLimit: event.target.value })}
-            />
-            <Issue message={issueFor(issues, "creditLimit")} />
-          </>
+          <AmountField
+            label="Cupo total (opcional)"
+            placeholder="0"
+            hint="El cupo, no lo gastado. Con los dos, Finflow te muestra cuánto te queda."
+            value={draft.creditLimit}
+            error={issueFor(issues, "creditLimit")}
+            onChange={(creditLimit) => onEdit({ creditLimit })}
+          />
         ) : null}
 
         {emails ? (
@@ -479,15 +514,16 @@ function DetailsStep({
               maxLength={512}
               hint="Como aparece en el correo que te manda."
               value={draft.bank}
+              error={issueFor(issues, "bank")}
               onChange={(event) => onEdit({ bank: event.target.value })}
             />
-            <Issue message={issueFor(issues, "bank")} />
 
             <Select
               label="¿Cómo llegan sus alertas?"
               placeholder="Todavía no la enlazo"
               hint="Es la palabra que usa el banco, no el tipo de cuenta. Una cuenta también manda alertas como tarjeta débito: ahí se enlazan las dos."
               value={draft.instrumentKind}
+              error={issueFor(issues, "instrumentKind")}
               onChange={(event) => onEdit({ instrumentKind: event.target.value })}
               options={instruments.map((option) => ({
                 value: option.value,
@@ -497,7 +533,6 @@ function DetailsStep({
                     : instrumentLabel(option.value, option.label),
               }))}
             />
-            <Issue message={issueFor(issues, "instrumentKind")} />
 
             <Field
               label="Últimos cuatro dígitos"
@@ -505,9 +540,9 @@ function DetailsStep({
               placeholder="0530"
               hint="Los de la tarjeta o cuenta que nombra la alerta."
               value={draft.lastFour}
+              error={issueFor(issues, "lastFour")}
               onChange={(event) => onEdit({ lastFour: event.target.value })}
             />
-            <Issue message={issueFor(issues, "lastFour")} />
           </fieldset>
         ) : null}
 
@@ -517,15 +552,6 @@ function DetailsStep({
         </Button>
       </form>
     </Card>
-  );
-}
-
-function Issue({ message }: { message?: string }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rise -mt-4 text-outgoing text-sm">
-      {message}
-    </p>
   );
 }
 
@@ -677,18 +703,14 @@ function ConfirmStep({
         ) : null}
 
         <div className="flex flex-col gap-3 sm:flex-row-reverse">
-          <Button full onClick={onConfirm} disabled={pending} className="py-3.5">
-            {pending ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Creando…
-              </>
-            ) : (
-              <>
-                <Check className="size-4" />
-                Sí, crear la cuenta
-              </>
-            )}
+          <Button
+            full
+            onClick={onConfirm}
+            busy={pending ? "Creando…" : false}
+            className="py-3.5"
+          >
+            <Check className="size-4" aria-hidden />
+            Sí, crear la cuenta
           </Button>
           <Button variant="ghost" full onClick={onBack} disabled={pending}>
             Volver a editar
@@ -743,9 +765,17 @@ function Point({
  */
 function Done({ account, onAgain }: { account: Account; onAgain: () => void }) {
   const adopted = account.movements_applied;
+  // The button that created it is gone, and so is what it was in.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
+    <div
+      ref={box}
+      role="status"
+      tabIndex={-1}
+      className="mx-auto flex w-full max-w-lg flex-col gap-6 focus:outline-none"
+    >
       <Card
         glow="green"
         lift={false}

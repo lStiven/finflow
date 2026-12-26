@@ -24,6 +24,7 @@ import type {
   RateBasis,
 } from "@/api/queries";
 import type { components } from "@/api/schema";
+import { plainAmount } from "@/lib/amount";
 
 type ChargePayload = components["schemas"]["ChargePayload"];
 
@@ -486,6 +487,35 @@ export function investmentPayload(draft: InvestmentDraft): InvestmentTermsPayloa
 }
 
 /** Whether this kind of account has a cost worth declaring at all. */
+const plainCharges = (charges: ChargeDraft[]): ChargeDraft[] =>
+  charges.map((charge) => ({
+    ...charge,
+    amount: plainAmount(charge.amount),
+    base: plainAmount(charge.base),
+  }));
+
+/** The draft with its money as decimals: the fields show it with thousands. */
+export function plainLoan(draft: LoanDraft): LoanDraft {
+  return {
+    ...draft,
+    principal: plainAmount(draft.principal),
+    installment: plainAmount(draft.installment),
+    charges: plainCharges(draft.charges),
+  };
+}
+
+export function plainInvestment(draft: InvestmentDraft): InvestmentDraft {
+  return { ...draft, charges: plainCharges(draft.charges) };
+}
+
+/** The first thing wrong with one field, for the message under it. */
+export function financingIssue(
+  issues: readonly FinancingIssue[],
+  field: FinancingField,
+): string | undefined {
+  return issues.find((issue) => issue.field === field)?.message;
+}
+
 export function isFinanceable(kind: string): "loan" | "investment" | null {
   if (kind === "loan" || kind === "mortgage") return "loan";
   if (kind === "investment") return "investment";

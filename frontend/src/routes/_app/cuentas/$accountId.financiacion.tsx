@@ -37,8 +37,8 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { type SubmitEvent, useState } from "react";
+import { type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
+import { CutsTable } from "@/accounts/CutsTable";
 import {
   AMORTIZATION_COPY,
   CHARGE_BASIS_COPY,
@@ -46,12 +46,16 @@ import {
   emptyCharge,
   emptyInvestmentDraft,
   emptyLoanDraft,
+  type FinancingField,
   type FinancingIssue,
+  financingIssue,
   type InvestmentDraft,
   investmentPayload,
   isFinanceable,
   type LoanDraft,
   loanPayload,
+  plainInvestment,
+  plainLoan,
   RATE_BASIS_COPY,
   toPercent,
   validateInvestmentDraft,
@@ -72,21 +76,44 @@ import {
   useSetInvestmentTerms,
   useSetLoanTerms,
 } from "@/api/queries";
+import { CountUpMoney } from "@/components/CountUpMoney";
 import { Money } from "@/components/Money";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
+import { AmountField } from "@/components/ui/AmountField";
+import { AskFirst } from "@/components/ui/AskFirst";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
+import { Explain } from "@/components/ui/Explain";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
+import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
 import { storyOf } from "@/guides/stories";
+import { formatAmountInput, parseAmount } from "@/lib/amount";
 import { cn } from "@/lib/cn";
-import { formatIsoDate, formatIsoDayMonth, todayIso } from "@/lib/dates";
-import { isZero, signOf } from "@/lib/money";
+import { formatIsoDate, todayIso } from "@/lib/dates";
+import { focusInvalid } from "@/lib/focusInvalid";
+import { isZero, signOf, sumOf } from "@/lib/money";
+
+/** Cuts projected ahead: two years. */
+const CUTS = 24;
 
 export const Route = createFileRoute("/_app/cuentas/$accountId/financiacion")({
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(accountQuery(params.accountId)),
+  loader: async ({ context, params }) => {
+    const account = await context.queryClient.ensureQueryData(
+      accountQuery(params.accountId),
+    );
+    // Read with the screen so it does not open on «Calculando…». Only where
+    // there are terms: without them the API answers 409. If it fails, the panel
+    // says so in its place.
+    if (account.loan || account.investment) {
+      await context.queryClient
+        .ensureQueryData(financingQuery(params.accountId, CUTS))
+        .catch(() => null);
+    }
+  },
   component: FinancingScreen,
 });
 
@@ -94,12 +121,16 @@ function FinancingScreen() {
   const { accountId } = Route.useParams();
   const { data: account } = useSuspenseQuery(accountQuery(accountId));
   const shape = isFinanceable(account.kind);
+  // Saving the terms, or dropping them, swaps the form for the figures or the
+  // other way round: what did it is gone, so it is said here.
+  const [said, setSaid] = useState({ text: "", count: 0 });
+  const say = (text: string) => setSaid(({ count }) => ({ text, count: count + 1 }));
 
   return (
     <>
       <Link
         to="/cuentas"
-        className="-m-1 mb-6 inline-flex items-center gap-1.5 rounded-lg p-1 text-muted text-sm transition-colors hover:text-text"
+        className="-mt-3 mb-3 inline-flex min-h-11 items-center gap-1.5 text-muted text-sm transition-colors hover:text-text"
       >
         <ArrowLeft className="size-3.5" />
         Cuentas
@@ -125,9 +156,15 @@ function FinancingScreen() {
         />
       </div>
 
+      {said.count > 0 ? (
+        <div className="mb-6">
+          <Said key={said.count} title={said.text} />
+        </div>
+      ) : null}
+
       {shape === null ? <NotFinanceable account={account} /> : null}
-      {shape === "loan" ? <LoanPanel account={account} /> : null}
-      {shape === "investment" ? <InvestmentPanel account={account} /> : null}
+      {shape === "loan" ? <LoanPanel account={account} say={say} /> : null}
+      {shape === "investment" ? <InvestmentPanel account={account} say={say} /> : null}
     </>
   );
 }
@@ -178,7 +215,10 @@ function NotFinanceable({ account }: { account: Account }) {
           regístralos como un movimiento a mano.
         </p>
       ) : null}
-      <Link to="/cuentas" className="mt-2 text-cyan text-sm">
+      <Link
+        to="/cuentas"
+        className="inline-flex min-h-11 items-center self-start text-cyan text-sm"
+      >
         Volver a cuentas
       </Link>
     </Card>
@@ -187,14 +227,21 @@ function NotFinanceable({ account }: { account: Account }) {
 
 /* -------------------------------------------------------------- préstamos */
 
-function LoanPanel({ account }: { account: Account }) {
-  // A plain query, not a suspense one: an account nobody has priced answers
-  // 409, and that is the form below rather than an error page.
-  const financing = useQuery(financingQuery(account.id, 24));
-  const terms = account.loan ?? null;
+type Say = (text: string) => void;
 
-  if (terms === null) return <LoanForm account={account} />;
-  if (financing.data === undefined) return <Loading />;
+function LoanPanel({ account, say }: { account: Account; say: Say }) {
+  // A plain query, not a suspense one: failing costs these figures, and not the
+  // way to correct what was declared.
+  const terms = account.loan ?? null;
+  const financing = useQuery({
+    ...financingQuery(account.id, CUTS),
+    enabled: terms !== null,
+  });
+
+  const saved = () => say("Condiciones guardadas.");
+
+  if (terms === null) return <LoanForm account={account} onSaved={saved} />;
+  if (financing.data === undefined) return <Waiting financing={financing} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -203,9 +250,21 @@ function LoanPanel({ account }: { account: Account }) {
       <Schedule financing={financing.data} account={account} />
       <TermsSummary account={account} />
       <FoldedForm summary="Corregir las condiciones del crédito">
-        <LoanForm account={account} compact />
+        {(close) => (
+          <LoanForm
+            account={account}
+            compact
+            onSaved={() => {
+              close();
+              saved();
+            }}
+          />
+        )}
       </FoldedForm>
-      <ClearRow account={account} />
+      <ClearRow
+        account={account}
+        onCleared={() => say("Ya no se calculan intereses en esta cuenta.")}
+      />
       <GuideLink />
     </div>
   );
@@ -241,11 +300,21 @@ function LoanFigures({
             </span>
           }
         >
-          <Money amount={account.balance} currency={account.currency} tone="negative" />
+          <CountUpMoney
+            amount={account.balance}
+            from={account.balance}
+            currency={account.currency}
+            tone="negative"
+          />
         </StatTile>
 
         <StatTile
-          label="Para cancelarlo hoy"
+          label={
+            <Explain about="«Para cancelarlo hoy»" title="Para cancelarlo hoy">
+              Es el saldo registrado más los intereses de los días que van desde el
+              último corte: el banco todavía no los ha cobrado, pero los pediría.
+            </Explain>
+          }
           icon={Scale}
           hue="violet"
           caption={
@@ -268,8 +337,9 @@ function LoanFigures({
           {financing.payoff === null ? (
             <p className="text-muted">Nada pendiente</p>
           ) : (
-            <Money
+            <CountUpMoney
               amount={financing.payoff}
+              from={financing.payoff}
               currency={account.currency}
               tone="negative"
             />
@@ -333,6 +403,8 @@ function AccrueCard({
 }) {
   const accrue = useAccrue(account.id);
   const posted = accrue.data?.posted.length ?? 0;
+  // How many were waiting when it was pressed: by the time it answers, none is.
+  const [cuts, setCuts] = useState(0);
   const owed = shape === "loan";
 
   return (
@@ -379,30 +451,39 @@ function AccrueCard({
         </div>
 
         <Button
-          onClick={() => accrue.mutate()}
-          disabled={accrue.isPending}
+          onClick={() => {
+            setCuts(due);
+            accrue.mutate();
+          }}
+          busy={accrue.isPending ? "Actualizando…" : false}
           className="shrink-0"
         >
-          {accrue.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
-          )}
+          <RefreshCw className="size-4" aria-hidden />
           Actualizar
         </Button>
       </div>
 
       {accrue.isSuccess ? (
-        <p className="flex items-center gap-2 text-incoming text-sm">
-          <Check className="size-3.5 shrink-0" />
+        <p
+          role="status"
+          className="swap-in flex items-center gap-2 text-incoming text-sm"
+        >
+          <Check className="size-3.5 shrink-0" aria-hidden />
           {posted === 0
             ? (accrue.data?.reason ?? "Ya estaba al día.")
-            : `Se registraron ${posted} ${posted === 1 ? "cobro" : "cobros"}.`}
+            : accruedLine(cuts, posted)}
         </p>
       ) : null}
-      {accrue.isError ? <Failed error={accrue.error} /> : null}
+      <Failure error={accrue.error} />
     </Card>
   );
+}
+
+function accruedLine(cuts: number, posted: number): string {
+  const rows = `${posted} ${posted === 1 ? "movimiento" : "movimientos"}`;
+  return cuts > 0
+    ? `Al día: ${cuts} ${cuts === 1 ? "corte" : "cortes"}, ${rows}.`
+    : `Al día: ${rows}.`;
 }
 
 /**
@@ -410,8 +491,7 @@ function AccrueCard({
  *
  * `Capital` is what actually lowers the debt, and it is the whole reason the
  * table is here: everything else in the row is the month taking what it is
- * owed first. The table scrolls inside itself rather than shrinking the page,
- * and every figure is also in the row's own accessible label.
+ * owed first.
  */
 function Schedule({ financing, account }: { financing: Financing; account: Account }) {
   const schedule = financing.schedule;
@@ -423,74 +503,36 @@ function Schedule({ financing, account }: { financing: Financing; account: Accou
         <p className="font-medium">De qué se compone cada cuota</p>
         <p className="mt-1 text-muted text-sm leading-relaxed">
           Proyección desde el saldo de hoy, suponiendo que pagas puntual y no abonas de
-          más. Solo la columna <span className="text-text">capital</span> baja la deuda.
+          más. Solo el <span className="text-text">capital</span> baja la deuda.
         </p>
       </div>
 
-      <div className="-mx-5 overflow-x-auto px-5">
-        <table className="w-full min-w-[34rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-line border-b text-faint text-xs">
-              <th className="py-2 pr-4 text-left font-normal">Se paga</th>
-              <th className="py-2 pr-4 text-right font-normal">Cuota</th>
-              {/* Third, not fifth. On a phone the table scrolls sideways and
-                  only the first three columns are visible without moving it —
-                  and this is the one the whole screen is about. */}
-              <th className="py-2 pr-4 text-right font-normal">Capital</th>
-              <th className="py-2 pr-4 text-right font-normal">Interés</th>
-              <th className="py-2 pr-4 text-right font-normal">Seguros</th>
-              <th className="py-2 text-right font-normal">Queda debiendo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {schedule.payments.map((payment) => (
-              <tr
-                key={payment.due_on}
-                className="border-line/60 border-b last:border-0"
-              >
-                <td className="py-2.5 pr-4 text-muted">
-                  {formatIsoDayMonth(payment.due_on)}
-                </td>
-                <td className="py-2.5 pr-4 text-right">
-                  <Money
-                    amount={payment.due}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-sm"
-                  />
-                </td>
-                <td className="py-2.5 pr-4 text-right">
-                  <Money
-                    amount={payment.principal}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-cyan text-sm"
-                  />
-                </td>
-                <td className="py-2.5 pr-4 text-right text-muted">
-                  <Money
-                    amount={payment.interest}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-muted text-sm"
-                  />
-                </td>
-                <td className="py-2.5 pr-4 text-right text-muted">
-                  <ChargesCell charges={payment.charges} currency={account.currency} />
-                </td>
-                <td className="py-2.5 text-right text-muted">
-                  <Money
-                    amount={payment.closing_balance}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-muted text-sm"
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CutsTable
+        rows={schedule.payments}
+        dayLabel="Se paga"
+        dayOf={(payment) => payment.due_on}
+        main={{
+          label: "Cuota",
+          cell: (payment) => figure(payment.due, account, "text-text"),
+        }}
+        parts={[
+          {
+            label: "Capital",
+            cell: (payment) => figure(payment.principal, account, "text-cyan"),
+          },
+          { label: "Interés", cell: (payment) => figure(payment.interest, account) },
+          {
+            label: "Seguros",
+            cell: (payment) => (
+              <ChargesCell charges={payment.charges} currency={account.currency} />
+            ),
+          },
+          {
+            label: "Queda debiendo",
+            cell: (payment) => figure(payment.closing_balance, account),
+          },
+        ]}
+      />
 
       <dl className="grid gap-3 border-line border-t pt-4 text-sm sm:grid-cols-3">
         <Total label="Intereses en el periodo" account={account}>
@@ -509,6 +551,17 @@ function Schedule({ financing, account }: { financing: Financing; account: Accou
         </div>
       </dl>
     </Card>
+  );
+}
+
+function figure(amount: string, account: Account, tint = "text-muted") {
+  return (
+    <Money
+      amount={amount}
+      currency={account.currency}
+      size="sm"
+      className={cn("text-sm", tint)}
+    />
   );
 }
 
@@ -539,14 +592,16 @@ function ChargesCell({
   charges: ChargeAmount[];
   currency: string;
 }) {
-  if (charges.length === 0) return <span className="text-faint">—</span>;
+  const total = sumOf(charges.map((charge) => charge.amount));
 
-  const total = charges.reduce((sum, charge) => sum + Number(charge.amount), 0);
+  if (charges.length === 0 || total === null) {
+    return <span className="text-faint text-sm">—</span>;
+  }
 
   return (
     <span title={charges.map((charge) => charge.name).join(" · ")}>
       <Money
-        amount={total.toFixed(2)}
+        amount={total}
         currency={currency}
         size="sm"
         className="text-muted text-sm"
@@ -557,12 +612,17 @@ function ChargesCell({
 
 /* ------------------------------------------------------------ inversiones */
 
-function InvestmentPanel({ account }: { account: Account }) {
-  const financing = useQuery(financingQuery(account.id, 24));
+function InvestmentPanel({ account, say }: { account: Account; say: Say }) {
   const terms = account.investment ?? null;
+  const financing = useQuery({
+    ...financingQuery(account.id, CUTS),
+    enabled: terms !== null,
+  });
 
-  if (terms === null) return <InvestmentForm account={account} />;
-  if (financing.data === undefined) return <Loading />;
+  const saved = () => say("Condiciones guardadas.");
+
+  if (terms === null) return <InvestmentForm account={account} onSaved={saved} />;
+  if (financing.data === undefined) return <Waiting financing={financing} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -579,9 +639,21 @@ function InvestmentPanel({ account }: { account: Account }) {
       <Projection financing={financing.data} account={account} />
       <TermsSummary account={account} />
       <FoldedForm summary="Corregir las condiciones de la inversión">
-        <InvestmentForm account={account} compact />
+        {(close) => (
+          <InvestmentForm
+            account={account}
+            compact
+            onSaved={() => {
+              close();
+              saved();
+            }}
+          />
+        )}
       </FoldedForm>
-      <ClearRow account={account} />
+      <ClearRow
+        account={account}
+        onCleared={() => say("Ya no se calculan intereses en esta cuenta.")}
+      />
       <GuideLink />
     </div>
   );
@@ -604,7 +676,12 @@ function InvestmentFigures({
   return (
     <section aria-label="Tu inversión" className="grid gap-3 sm:grid-cols-3">
       <StatTile label="Vale hoy" icon={Wallet} hue="cyan">
-        <Money amount={account.balance} currency={account.currency} tone="positive" />
+        <CountUpMoney
+          amount={account.balance}
+          from={account.balance}
+          currency={account.currency}
+          tone="positive"
+        />
       </StatTile>
 
       <StatTile
@@ -681,16 +758,23 @@ function InvestmentFigures({
  */
 function RevalueCard({ account }: { account: Account }) {
   const revalue = useRevalue(account.id);
+  const form = useRef<HTMLFormElement>(null);
   const [value, setValue] = useState("");
+  const [wrong, setWrong] = useState(false);
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (value.trim() === "") return;
+    if (revalue.isPending) return;
+    const market_value = parseAmount(value);
+    setWrong(market_value === null);
+    if (market_value === null) {
+      focusInvalid(form.current);
+      return;
+    }
 
-    // `mutate`, not `mutateAsync`: a 400 here is shown by `isError` below,
-    // and awaiting it without a catch would also raise it as an unhandled
-    // rejection. Clearing the field belongs to the success path anyway.
-    revalue.mutate({ market_value: value.trim() }, { onSuccess: () => setValue("") });
+    // `mutate`, not `mutateAsync`: a refusal is shown below, and awaiting it
+    // without a catch would also raise it as an unhandled rejection.
+    revalue.mutate({ market_value }, { onSuccess: () => setValue("") });
   }
 
   return (
@@ -704,30 +788,43 @@ function RevalueCard({ account }: { account: Account }) {
         </p>
       </div>
 
-      <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
-        <Field
+      <form
+        ref={form}
+        noValidate
+        onSubmit={onSubmit}
+        className="flex max-w-sm flex-col gap-3"
+      >
+        <AmountField
           label="Valor de hoy"
-          inputMode="decimal"
-          placeholder="10450000"
+          placeholder="10.450.000"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
-          className="min-w-40"
+          error={wrong ? "Escribe cuánto vale, mayor que cero." : null}
+          onChange={(next) => {
+            setValue(next);
+            setWrong(false);
+          }}
         />
-        <Button type="submit" disabled={revalue.isPending || value.trim() === ""}>
-          {revalue.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+        <Button
+          type="submit"
+          className="self-start"
+          busy={revalue.isPending ? "Registrando…" : false}
+        >
           Registrar
         </Button>
       </form>
 
       {revalue.isSuccess ? (
-        <p className="flex items-center gap-2 text-incoming text-sm">
-          <Check className="size-3.5 shrink-0" />
+        <p
+          role="status"
+          className="swap-in flex items-center gap-2 text-incoming text-sm"
+        >
+          <Check className="size-3.5 shrink-0" aria-hidden />
           {revalue.data.posted.length === 0
             ? "Ya estaba en ese valor."
             : "Valoración registrada."}
         </p>
       ) : null}
-      {revalue.isError ? <Failed error={revalue.error} /> : null}
+      <Failure error={revalue.error} />
     </Card>
   );
 }
@@ -751,49 +848,27 @@ function Projection({
         </p>
       </div>
 
-      <div className="-mx-5 overflow-x-auto px-5">
-        <table className="w-full min-w-[26rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-line border-b text-faint text-xs">
-              <th className="py-2 pr-4 text-left font-normal">Corte</th>
-              <th className="py-2 pr-4 text-right font-normal">Rendimiento</th>
-              <th className="py-2 pr-4 text-right font-normal">Retenciones</th>
-              <th className="py-2 text-right font-normal">Queda en</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projection.periods.map((period) => (
-              <tr
-                key={period.ends_on}
-                className="border-line/60 border-b last:border-0"
-              >
-                <td className="py-2.5 pr-4 text-muted">
-                  {formatIsoDayMonth(period.ends_on)}
-                </td>
-                <td className="py-2.5 pr-4 text-right">
-                  <Money
-                    amount={period.earned}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-incoming text-sm"
-                  />
-                </td>
-                <td className="py-2.5 pr-4 text-right text-muted">
-                  <ChargesCell charges={period.charges} currency={account.currency} />
-                </td>
-                <td className="py-2.5 text-right text-muted">
-                  <Money
-                    amount={period.closing_balance}
-                    currency={account.currency}
-                    size="sm"
-                    className="text-muted text-sm"
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CutsTable
+        rows={projection.periods}
+        dayLabel="Corte"
+        dayOf={(period) => period.ends_on}
+        main={{
+          label: "Rendimiento",
+          cell: (period) => figure(period.earned, account, "text-incoming"),
+        }}
+        parts={[
+          {
+            label: "Retenciones",
+            cell: (period) => (
+              <ChargesCell charges={period.charges} currency={account.currency} />
+            ),
+          },
+          {
+            label: "Queda en",
+            cell: (period) => figure(period.closing_balance, account),
+          },
+        ]}
+      />
 
       <dl className="grid gap-3 border-line border-t pt-4 text-sm sm:grid-cols-3">
         <Total label="Rendimiento del periodo" account={account}>
@@ -895,7 +970,7 @@ function TermsSummary({ account }: { account: Account }) {
                 <span>{charge.name}</span>
                 <span className="text-faint text-xs">
                   {charge.rate === null
-                    ? `${charge.amount} fijos cada mes`
+                    ? `${formatAmountInput(charge.amount ?? "0")} fijos cada mes`
                     : `${toPercent(charge.rate)} % ${
                         CHARGE_BASIS_COPY[charge.basis]?.short ?? charge.basis
                       }`}
@@ -919,7 +994,14 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function FoldedForm({ summary, children }: { summary: string; children: ReactNode }) {
+function FoldedForm({
+  summary,
+  children,
+}: {
+  summary: string;
+  children: (close: () => void) => ReactNode;
+}) {
+  const id = useId();
   const [open, setOpen] = useState(false);
 
   return (
@@ -928,53 +1010,50 @@ function FoldedForm({ summary, children }: { summary: string; children: ReactNod
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 px-5 py-4 text-left"
+        aria-controls={id}
+        className="press press-wide flex min-h-13 w-full items-center gap-2.5 rounded-card px-5 text-left hover:bg-surface-raised"
       >
-        <Percent className="size-3.5 shrink-0 text-faint" />
+        <Percent className="size-3.5 shrink-0 text-faint" aria-hidden />
         <span className="min-w-0 flex-1 text-muted text-sm">{summary}</span>
         <ChevronDown
+          aria-hidden
           className={cn(
-            "size-3.5 shrink-0 text-faint transition-transform duration-200",
+            "chevron-turn size-3.5 shrink-0 text-faint",
             open && "rotate-180",
           )}
         />
       </button>
-      {open ? <div className="border-line border-t p-5">{children}</div> : null}
+      <Collapse id={id} open={open}>
+        <div className="border-line border-t p-5">{children(() => setOpen(false))}</div>
+      </Collapse>
     </div>
   );
 }
 
-function ClearRow({ account }: { account: Account }) {
+function ClearRow({ account, onCleared }: { account: Account; onCleared: () => void }) {
   const clear = useClearFinancing(account.id);
-  const [confirming, setConfirming] = useState(false);
 
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      {confirming ? (
+    <AskFirst
+      tone="warn"
+      label={
         <>
-          <span className="text-muted">
-            Se dejan de calcular intereses. Los meses ya cobrados quedan como están.
-          </span>
-          <Button
-            variant="ghost"
-            onClick={() => clear.mutate()}
-            disabled={clear.isPending}
-          >
-            {clear.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Confirmar
-          </Button>
-          <Button variant="quiet" onClick={() => setConfirming(false)}>
-            Cancelar
-          </Button>
-        </>
-      ) : (
-        <Button variant="quiet" onClick={() => setConfirming(true)}>
-          <Trash2 className="size-3.5" />
+          <Trash2 className="size-3.5" aria-hidden />
           Dejar de calcular intereses
-        </Button>
-      )}
-      {clear.isError ? <Failed error={clear.error} /> : null}
-    </div>
+        </>
+      }
+      question="¿Dejar de calcular intereses?"
+      yes="Sí, dejar de calcularlos"
+      working="Quitando…"
+      onYes={async () => {
+        await clear.mutateAsync();
+        onCleared();
+      }}
+    >
+      Se borran las condiciones que escribiste: la tasa, los días y los cobros. Para
+      volver a calcularlos tendrías que escribirlas otra vez. Los meses ya cobrados
+      quedan como están.
+    </AskFirst>
   );
 }
 
@@ -982,7 +1061,7 @@ function GuideLink() {
   return (
     <Link
       to="/guias/prestamos-e-inversiones"
-      className="-m-1 flex items-center gap-2 self-start rounded-lg p-1 text-cyan text-sm transition-colors hover:text-text"
+      className="flex min-h-11 items-center gap-2 self-start text-cyan text-sm transition-colors hover:text-text"
     >
       <BookOpen className="size-3.5" />
       Qué significa cada dato que se pide
@@ -990,22 +1069,33 @@ function GuideLink() {
   );
 }
 
-function Loading() {
+/** Not here yet, or not coming: the second one offers another try. */
+function Waiting({
+  financing,
+}: {
+  financing: { error: Error | null; refetch: () => Promise<unknown> };
+}) {
+  if (financing.error) {
+    return (
+      <Card glow="none" lift={false} className="flex flex-col items-start gap-3">
+        <p className="font-medium">No se pudo calcular</p>
+        <Failure error={financing.error} />
+        <Button
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => void financing.refetch()}
+        >
+          <RefreshCw className="size-4" aria-hidden />
+          Intentar otra vez
+        </Button>
+      </Card>
+    );
+  }
+
   return (
     <p className="flex items-center gap-2 text-muted text-sm">
-      <Loader2 className="size-4 animate-spin" />
+      <Loader2 className="size-4 animate-spin" aria-hidden />
       Calculando…
-    </p>
-  );
-}
-
-function Failed({ error }: { error: Error | null }) {
-  if (error === null) return null;
-
-  return (
-    <p className="flex items-start gap-2 text-outgoing text-sm">
-      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-      {error.message}
     </p>
   );
 }
@@ -1030,14 +1120,22 @@ function rateBasisOptions(values: string[]): { value: string; label: string }[] 
 function LoanForm({
   account,
   compact = false,
+  onSaved,
 }: {
   account: Account;
   compact?: boolean;
+  onSaved: () => void;
 }) {
   const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
   const save = useSetLoanTerms(account.id);
   const [draft, setDraft] = useState<LoanDraft>(() => fromLoan(account));
-  const [issues, setIssues] = useState<FinancingIssue[]>([]);
+  // Only after a failed attempt, and then as it is typed: nobody wants to be
+  // corrected half way, nor told of something already put right.
+  const [checked, setChecked] = useState(false);
+  const plain = plainLoan(draft);
+  const issues = checked ? validateLoanDraft(plain) : [];
+  const wrong = (field: FinancingField) => financingIssue(issues, field);
+  const form = useRef<HTMLFormElement>(null);
   const [rebuild, setRebuild] = useState(false);
 
   function set<K extends keyof LoanDraft>(key: K, value: LoanDraft[K]): void {
@@ -1046,22 +1144,24 @@ function LoanForm({
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found = validateLoanDraft(draft);
-    setIssues(found);
-    if (found.length > 0) return;
+    if (save.isPending) return;
+    if (validateLoanDraft(plain).length > 0) {
+      setChecked(true);
+      focusInvalid(form.current);
+      return;
+    }
 
-    // Nothing here needs the answer, and `mutateAsync` without a catch turns
-    // a refusal the form already renders into an unhandled rejection.
-    save.mutate(
-      loanPayload({
-        ...draft,
-        accrueFrom: rebuild ? draft.disbursedOn : "",
-      }),
-    );
+    // Awaited rather than given a callback: once there are terms this form may
+    // be gone, and a callback goes with it. A refusal is shown below.
+    void save
+      .mutateAsync(
+        loanPayload({ ...plain, accrueFrom: rebuild ? draft.disbursedOn : "" }),
+      )
+      .then(onSaved, () => undefined);
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-6">
+    <form ref={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
       {compact ? null : (
         <Card glow="cyan" className="flex flex-col gap-3">
           <p className="font-medium">Falta decirle a Finflow cuánto cuesta</p>
@@ -1083,6 +1183,7 @@ function LoanForm({
           placeholder="19.56"
           hint="En porcentaje, tal como aparece en tu contrato."
           value={draft.ratePercent}
+          error={wrong("ratePercent")}
           onChange={(event) => set("ratePercent", event.target.value)}
         />
         <Select
@@ -1097,6 +1198,7 @@ function LoanForm({
           type="date"
           hint="Cuándo te entregaron la plata."
           value={draft.disbursedOn}
+          error={wrong("disbursedOn")}
           onChange={(event) => set("disbursedOn", event.target.value)}
         />
         <Field
@@ -1105,6 +1207,7 @@ function LoanForm({
           placeholder="60"
           hint="A cuántos meses lo tomaste."
           value={draft.termMonths}
+          error={wrong("termMonths")}
           onChange={(event) => set("termMonths", event.target.value)}
         />
         <Field
@@ -1113,6 +1216,7 @@ function LoanForm({
           placeholder="15"
           hint="El día del mes en que cierra el extracto y te cobran intereses."
           value={draft.statementDay}
+          error={wrong("statementDay")}
           onChange={(event) => set("statementDay", event.target.value)}
         />
         <Field
@@ -1121,23 +1225,24 @@ function LoanForm({
           placeholder="20"
           hint="Cuándo vence la cuota. Si es el mismo del corte, déjalo vacío."
           value={draft.paymentDay}
+          error={wrong("paymentDay")}
           onChange={(event) => set("paymentDay", event.target.value)}
         />
-        <Field
+        <AmountField
           label="Monto desembolsado"
-          inputMode="decimal"
-          placeholder="60000000"
+          placeholder="60.000.000"
           hint="Opcional. Lo que te prestaron al principio."
           value={draft.principal}
-          onChange={(event) => set("principal", event.target.value)}
+          error={wrong("principal")}
+          onChange={(value) => set("principal", value)}
         />
-        <Field
+        <AmountField
           label="Cuota mensual"
-          inputMode="decimal"
-          placeholder="2000000"
+          placeholder="2.000.000"
           hint="Opcional. Si la dejas vacía, Finflow la calcula."
           value={draft.installment}
-          onChange={(event) => set("installment", event.target.value)}
+          error={wrong("installment")}
+          onChange={(value) => set("installment", value)}
         />
         <Select
           label="Forma de pago"
@@ -1172,17 +1277,12 @@ function LoanForm({
         hint="Solo si el saldo que registraste es el monto original. Si escribiste el saldo que te muestra el banco hoy, déjalo apagado: ese número ya trae todos los intereses cobrados hasta ahora."
       />
 
-      <Issues issues={issues} />
-      {save.isError ? <Failed error={save.error} /> : null}
-      {save.isSuccess && issues.length === 0 ? (
-        <p className="flex items-center gap-2 text-incoming text-sm">
-          <Check className="size-3.5" />
-          Guardado.
-        </p>
-      ) : null}
-
-      <Button type="submit" disabled={save.isPending} className="self-start">
-        {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+      <Failure error={save.error} />
+      <Button
+        type="submit"
+        className="self-start"
+        busy={save.isPending ? "Guardando…" : false}
+      >
         Guardar condiciones
       </Button>
     </form>
@@ -1192,14 +1292,22 @@ function LoanForm({
 function InvestmentForm({
   account,
   compact = false,
+  onSaved,
 }: {
   account: Account;
   compact?: boolean;
+  onSaved: () => void;
 }) {
   const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
   const save = useSetInvestmentTerms(account.id);
   const [draft, setDraft] = useState<InvestmentDraft>(() => fromInvestment(account));
-  const [issues, setIssues] = useState<FinancingIssue[]>([]);
+  // Only after a failed attempt, and then as it is typed: nobody wants to be
+  // corrected half way, nor told of something already put right.
+  const [checked, setChecked] = useState(false);
+  const plain = plainInvestment(draft);
+  const issues = checked ? validateInvestmentDraft(plain) : [];
+  const wrong = (field: FinancingField) => financingIssue(issues, field);
+  const form = useRef<HTMLFormElement>(null);
 
   function set<K extends keyof InvestmentDraft>(
     key: K,
@@ -1210,15 +1318,20 @@ function InvestmentForm({
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found = validateInvestmentDraft(draft);
-    setIssues(found);
-    if (found.length > 0) return;
+    if (save.isPending) return;
+    if (validateInvestmentDraft(plain).length > 0) {
+      setChecked(true);
+      focusInvalid(form.current);
+      return;
+    }
 
-    save.mutate(investmentPayload(draft));
+    // Awaited rather than given a callback: once there are terms this form may
+    // be gone, and a callback goes with it. A refusal is shown below.
+    void save.mutateAsync(investmentPayload(plain)).then(onSaved, () => undefined);
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-6">
+    <form ref={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
       {compact ? null : (
         <Card glow="cyan" className="flex flex-col gap-3">
           <p className="font-medium">¿Esta inversión tiene una tasa pactada?</p>
@@ -1238,6 +1351,7 @@ function InvestmentForm({
           placeholder="10.5"
           hint="En porcentaje. Déjala vacía si el valor cambia solo (acciones, fondos)."
           value={draft.ratePercent}
+          error={wrong("ratePercent")}
           onChange={(event) => set("ratePercent", event.target.value)}
         />
         <Select
@@ -1251,6 +1365,7 @@ function InvestmentForm({
           label="Fecha de apertura"
           type="date"
           value={draft.openedOn}
+          error={wrong("openedOn")}
           onChange={(event) => set("openedOn", event.target.value)}
         />
         <Field
@@ -1259,6 +1374,7 @@ function InvestmentForm({
           placeholder="10"
           hint="El día en que te abonan los rendimientos."
           value={draft.statementDay}
+          error={wrong("statementDay")}
           onChange={(event) => set("statementDay", event.target.value)}
         />
         <Field
@@ -1266,6 +1382,7 @@ function InvestmentForm({
           type="date"
           hint="Opcional. Un CDT deja de rendir ese día."
           value={draft.maturesOn}
+          error={wrong("maturesOn")}
           onChange={(event) => set("maturesOn", event.target.value)}
         />
       </div>
@@ -1277,11 +1394,13 @@ function InvestmentForm({
         onChange={(charges) => set("charges", charges)}
       />
 
-      <Issues issues={issues} />
-      {save.isError ? <Failed error={save.error} /> : null}
+      <Failure error={save.error} />
 
-      <Button type="submit" disabled={save.isPending} className="self-start">
-        {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+      <Button
+        type="submit"
+        className="self-start"
+        busy={save.isPending ? "Guardando…" : false}
+      >
         Guardar condiciones
       </Button>
     </form>
@@ -1305,6 +1424,9 @@ function Charges({
       charges.map((charge, at) => (at === index ? { ...charge, ...patch } : charge)),
     );
   }
+
+  const wrong = (index: number, field: keyof ChargeDraft) =>
+    financingIssue(issues, `charges.${index}.${field}`);
 
   return (
     <div className="flex flex-col gap-4">
@@ -1334,6 +1456,7 @@ function Charges({
                 placeholder="Seguro de vida deudores"
                 hint="Como aparece en tu extracto."
                 value={charge.name}
+                error={wrong(index, "name")}
                 onChange={(event) => update(index, { name: event.target.value })}
               />
               <Select
@@ -1344,6 +1467,7 @@ function Charges({
                 }))}
                 hint={copy?.hint}
                 value={charge.basis}
+                error={wrong(index, "basis")}
                 onChange={(event) =>
                   update(index, {
                     basis: event.target.value as ChargeDraft["basis"],
@@ -1357,25 +1481,26 @@ function Charges({
                   placeholder="0.0345"
                   hint="El del mes, no el del año."
                   value={charge.rate}
+                  error={wrong(index, "rate")}
                   onChange={(event) => update(index, { rate: event.target.value })}
                 />
               ) : (
-                <Field
+                <AmountField
                   label={`Valor mensual (${currency})`}
-                  inputMode="decimal"
-                  placeholder="18500"
+                  placeholder="18.500"
                   value={charge.amount}
-                  onChange={(event) => update(index, { amount: event.target.value })}
+                  error={wrong(index, "amount")}
+                  onChange={(amount) => update(index, { amount })}
                 />
               )}
               {copy?.base ? (
-                <Field
+                <AmountField
                   label={`Valor asegurado (${currency})`}
-                  inputMode="decimal"
-                  placeholder="350000000"
+                  placeholder="350.000.000"
                   hint="El avalúo por el que está asegurada la vivienda."
                   value={charge.base}
-                  onChange={(event) => update(index, { base: event.target.value })}
+                  error={wrong(index, "base")}
+                  onChange={(base) => update(index, { base })}
                 />
               ) : null}
             </div>
@@ -1387,11 +1512,9 @@ function Charges({
               hint="Apágalo si te lo debitan de otra cuenta: entonces ya llega como su propio movimiento y sumarlo aquí lo cobraría dos veces."
             />
 
-            <ChargeIssues issues={issues} index={index} />
-
             <Button
               variant="quiet"
-              className="self-start"
+              className="min-h-11 self-start"
               onClick={() => onChange(charges.filter((_, at) => at !== index))}
             >
               <Trash2 className="size-3.5" />
@@ -1413,37 +1536,6 @@ function Charges({
   );
 }
 
-function ChargeIssues({ issues, index }: { issues: FinancingIssue[]; index: number }) {
-  const mine = issues.filter((issue) =>
-    String(issue.field).startsWith(`charges.${index}.`),
-  );
-  if (mine.length === 0) return null;
-
-  return (
-    <ul className="flex flex-col gap-1 text-outgoing text-sm">
-      {mine.map((issue) => (
-        <li key={String(issue.field)}>{issue.message}</li>
-      ))}
-    </ul>
-  );
-}
-
-function Issues({ issues }: { issues: FinancingIssue[] }) {
-  const general = issues.filter((issue) => !String(issue.field).startsWith("charges."));
-  if (general.length === 0) return null;
-
-  return (
-    <ul className="flex flex-col gap-1.5 text-outgoing text-sm">
-      {general.map((issue) => (
-        <li key={String(issue.field)} className="flex items-start gap-2">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-          {issue.message}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Toggle({
   checked,
   onChange,
@@ -1456,7 +1548,7 @@ function Toggle({
   hint: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3">
       <input
         type="checkbox"
         checked={checked}
@@ -1473,6 +1565,9 @@ function Toggle({
 
 /* ------------------------------------------------ filling the form back in */
 
+const shownAmount = (stored: string | null) =>
+  stored === null ? "" : formatAmountInput(stored);
+
 function fromLoan(account: Account): LoanDraft {
   const terms = account.loan ?? null;
   if (terms === null) {
@@ -1487,16 +1582,16 @@ function fromLoan(account: Account): LoanDraft {
     statementDay: String(terms.statement_day),
     paymentDay: String(terms.payment_day),
     style: terms.style,
-    principal: terms.principal ?? "",
-    installment: terms.installment ?? "",
+    principal: shownAmount(terms.principal),
+    installment: shownAmount(terms.installment),
     installmentCoversCharges: terms.installment_covers_charges,
     charges: terms.charges.map((charge) => ({
       ...emptyCharge(),
       name: charge.name,
       basis: charge.basis,
       rate: charge.rate === null ? "" : toPercent(charge.rate),
-      amount: charge.amount ?? "",
-      base: charge.base ?? "",
+      amount: shownAmount(charge.amount),
+      base: shownAmount(charge.base),
       chargedToBalance: charge.charged_to_balance,
     })),
     // Never prefilled from the stored cursor: re-saving the terms must not
@@ -1522,8 +1617,8 @@ function fromInvestment(account: Account): InvestmentDraft {
       name: charge.name,
       basis: charge.basis,
       rate: charge.rate === null ? "" : toPercent(charge.rate),
-      amount: charge.amount ?? "",
-      base: charge.base ?? "",
+      amount: shownAmount(charge.amount),
+      base: shownAmount(charge.base),
       chargedToBalance: charge.charged_to_balance,
     })),
     accrueFrom: "",

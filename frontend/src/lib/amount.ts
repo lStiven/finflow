@@ -6,6 +6,35 @@
  */
 
 /**
+ * A figure as somebody typed it, as the decimal the API takes, or null if it is
+ * not one. Zero is a real answer to «¿cuánto tiene hoy?», and so is a minus on
+ * an overdrawn account; whoever asks decides whether to accept them.
+ */
+export function decimalOf(raw: string): string | null {
+  const trimmed = raw.trim();
+  const minus = trimmed.startsWith("-");
+  const typed = minus ? trimmed.slice(1) : trimmed;
+  if (!/^[\d.,\s]*$/.test(typed)) return null;
+
+  const decimal = typed.match(/,(\d{1,2})$/);
+  const whole = (decimal ? typed.slice(0, -decimal[0].length) : typed).replace(
+    /[.,\s]/g,
+    "",
+  );
+  if (whole === "") return null;
+
+  return `${minus ? "-" : ""}${whole}${decimal ? `.${decimal[1]}` : ""}`;
+}
+
+/**
+ * What a check of its own should read: the decimal, or the text as it is, so
+ * that an empty field still reads as empty and a wrong one as wrong.
+ */
+export function plainAmount(raw: string): string {
+  return decimalOf(raw) ?? raw;
+}
+
+/**
  * An amount as somebody typed it, turned into what the API takes.
  *
  * A price, which may not be empty. The alerts card parses a floor, which may,
@@ -13,23 +42,11 @@
  * "" as a real answer.
  */
 export function parseAmount(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (trimmed === "" || !/^[\d.,\s]*$/.test(trimmed)) return null;
-
-  const decimal = trimmed.match(/,(\d{1,2})$/);
-  const whole = (decimal ? trimmed.slice(0, -decimal[0].length) : trimmed).replace(
-    /[.,\s]/g,
-    "",
-  );
-
-  if (whole === "") return null;
-
-  const amount = decimal ? `${whole}.${decimal[1]}` : whole;
-  if (!/^\d+(\.\d+)?$/.test(amount)) return null;
+  const amount = decimalOf(raw);
 
   // Nothing is refused by the server too; refusing it here is what keeps a form
   // from asking twice.
-  return Number(amount) > 0 ? amount : null;
+  return amount !== null && Number(amount) > 0 ? amount : null;
 }
 
 /**
@@ -109,6 +126,25 @@ export function editAmount({
     behind: counted(right),
     undo: third && !value.includes(",") ? { from: before, to: value } : null,
   };
+}
+
+/** The same keystroke where the figure may be below zero: the minus is kept. */
+export function editSignedAmount({
+  before,
+  raw,
+  caret,
+  ...rest
+}: Parameters<typeof editAmount>[0]): AmountEdit {
+  const minus = raw.trimStart().startsWith("-");
+  const skipped = minus ? raw.indexOf("-") + 1 : 0;
+  const next = editAmount({
+    before: before.replace("-", ""),
+    raw: raw.slice(skipped),
+    caret: Math.max(0, caret - skipped),
+    ...rest,
+  });
+
+  return minus ? { ...next, value: `-${next.value}` } : next;
 }
 
 /** The stored amount, back in the shape a field shows. */
