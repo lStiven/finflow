@@ -1369,6 +1369,14 @@ way out, and still stores nothing.
   somebody had to find their own `chat_id`, which no Telegram screen shows.
   The cost is a public webhook, below.
 
+- **A computer without Telegram gets the link as a QR code** (2026-12-26). The
+  browser fails to open `tg:` without telling the page, so nothing can detect it
+  and the box waited forever. The code is drawn in the page by `lib/qr.ts`: the
+  link is a live credential, so no QR service may see it. It is our own hundred
+  lines rather than a library because it only has to draw one short link; its
+  tests hold drawings made by another encoder. If something else ever needs a QR
+  code, use a library instead of growing that file.
+
 - **The webhook is a product path, and the secret header is all of its door**
   (2026-09-14). Unlike `/ingestion/bank-notifications`, which stays unmounted
   outside `ENVIRONMENT=local`, this one is mounted everywhere — it is how
@@ -2538,28 +2546,23 @@ to whatever ends up serving the bundle, which the bundle is not told.
   every one of them arrives with a layout engine, a tooltip system and a tick
   formatter this would never use.
 
-- **The existing `chart-1..6` tokens were kept, knowingly failing one check.**
-  Run through the palette validator against the dark surface, the ramp fails
-  the lightness band (cyan and green sit at L 0.78, above the 0.48–0.67 the
-  dark band wants) and, with `chart-6` counted as a seventh categorical slot,
-  the chroma floor. It passes everything that decides whether two bands can
-  be told apart: colour-blind separation ΔE 13.0 against a floor of 8, a
-  normal-vision worst pair at 26.8, and contrast ≥3:1 on all six. Repainting
-  the tokens would repaint the dashboard's donut too, which is out of scope
-  for a new screen. `chart-6` is not a seventh hue: it is the de-emphasis gray
-  reserved for the folded remainder, which is why it is excluded from
-  `BAND_FILL` rather than sitting at the end of it.
-
-- **One palette for the screen, built from the category ranking and shared.**
-  A category is the same colour in the ranked list and in the stacked run
-  beside it, because colour follows the entity and not the row it happens to
-  occupy in whichever chart is drawing. Rebuilding it per chart is how a
-  filter ends up repainting the survivors.
+- **A category has one colour, everywhere, and it is written down.** Colours
+  used to be handed out by rank, once per screen; that kept two charts
+  agreeing with each other and nothing else, so Salud was blue in «Este mes»
+  and the remainder's grey in «6 meses». The map in `charts/palette.ts` is by
+  category value, and Resumen reads it too. Only seven hues stay apart on this
+  ground — validated in token order, worst neighbour ΔE 9.4 under
+  colour-blind vision and 28.4 under normal, all ≥3:1 — so the categories
+  people take for a pair share one and the second is hatched, and the ones a
+  user writes are dotted, placed by a hash of the name. Compared **every pair
+  against every other** the set does not pass (orange and ochre meet under
+  deuteranopia), and no fifteen colours would: that is why the name and the
+  amount are always written beside the mark, never left to the colour.
 
 - **Three different nulls, and conflating any two of them lies.** On this
   surface `key: null` inside `groups`/`series` is a bucket the grouping
   **could not place** — a counterparty no merchant owns yet, real spending
-  with a real hue. `others` is the tail `top`/`series` **folded**: it is not
+  with its own mark. `others` is the tail `top`/`series` **folded**: it is not
   an identity, it wears the gray, and it carries no key because unlike a real
   bucket it cannot be reopened as the movements behind it. And
   `previous_totals` absent means **not compared** while `[]` means *compared
@@ -2568,14 +2571,21 @@ to whatever ends up serving the bundle, which the bundle is not told.
   renamed somebody's unattributed spending into a remainder already on the
   chart; `reports/shape.ts` exists so those rules have somewhere to be tested.
 
-- **A running period ends at *now*, which is what makes `compare` honest.**
-  "Este mes" asks for `to = now` rather than the end of the month, so the API's
-  previous window is the same elapsed stretch of the month before. Asking for
-  the whole month instead would compare three lived days against thirty-one
-  and report spending down by 90% every time — the same trap the dashboard's
-  `previousToDate` avoids, solved here by the range rather than by a second
-  query. `now` is rounded down to the hour, or it lands in a react-query key
-  and every render becomes a fresh query.
+- **A running period ends at *now* and is compared with the same days, not with
+  the API's `compare`.** This entry used to claim the opposite: that ending at
+  now made `compare` honest, because its window is the same *length*. It is,
+  and it is the wrong window — immediately before, so on the 26th of December
+  it covered the 5th to the 30th of November, left out the rent of the 1st and
+  reported 136% more spending in a month that was 26% up. `sameDaysBefore` in
+  `lib/periods.ts` moves both ends back by whole months instead, capped at the
+  end of a shorter one, and Resumen reads the same function: «Este mes» has to
+  be one figure and one change on both screens. The cost is a second read per
+  comparison. `now` is the end of the running hour: to the second it would be
+  a fresh query on every render, and rounded down it hid the hour's purchases.
+
+- **A percentage is shown only when its base means something.** «3278% más»
+  over $ 9.000 is correct and useless. Under a small base, or past 200%, the
+  difference in money stands alone (`lib/change.ts`); the amount always leads.
 
 - **The interval is derived from the range, never picked per chart.** Filters
   belong in one row that scopes everything below it, so a per-chart control
@@ -2583,11 +2593,11 @@ to whatever ends up serving the bundle, which the bundle is not told.
   to a month, week up to about four, month beyond — thresholds about
   legibility, not about the data.
 
-- **Seven reads, and the accounts one first.** The currency is read off the
+- **Many reads, and the accounts one first.** The currency is read off the
   accounts and is a parameter of every other call, because a report ranked by
   amount cannot be asked for without one. So the loader awaits that one query
   and fans out the rest — almost always a cache hit, since every screen loads
-  it. The seven each scan the user's partition; at this deployment's volume
+  it. They each scan the user's partition; at this deployment's volume
   that is the same cost the dashboard already pays six times over.
 
 ### Frontend (2026-08-29)
@@ -2747,10 +2757,8 @@ to whatever ends up serving the bundle, which the bundle is not told.
   `toChartValue` for slice angles and `percentChange` for the vs-last-month
   badge. Both are ratios rendered as geometry or a rounded percentage, where
   an error of 1e-15 is not observable; every *figure* beside them still comes
-  from the original decimal string. The one visible leak is the "Otros" wedge,
-  whose amount is a float sum — acceptable because each exact amount is one
-  category away. If a screen ever needs a total it can be held to, add a
-  decimal library rather than widening this exception.
+  from the original decimal string. The folded «Otras» part is summed with
+  `sumOf`, through integers, like every other figure derived on this side.
 
 - **The month comparison is same-distance, not month-against-month.** The
   dashboard asks the summary for two windows: this month to date, and the

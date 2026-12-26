@@ -345,6 +345,8 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
+  muestra un código QR para el teléfono y un botón «Copiar enlace». Solo frontend.
 - 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
   errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
   despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
@@ -360,7 +362,3 @@ AWS (ver Trabas).
   cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
   tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
   Presupuestos.
-- 2026-12-26 — **Resumen y Transacciones: lote 2 de 6 del rediseño.** El cálculo del
-  mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
-  recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
-  lista. Solo frontend.

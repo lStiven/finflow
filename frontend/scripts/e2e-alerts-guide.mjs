@@ -190,6 +190,45 @@ async function main() {
       true,
     );
 
+    // --------------------------- a computer that does not have Telegram
+    const link = page.getByRole("link", { name: "abre el bot aquí" });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: new URL(WEB).origin,
+    });
+    await page.getByRole("button", { name: "Copiar enlace" }).click();
+    await page.getByRole("button", { name: "Enlace copiado" }).waitFor();
+    check(
+      "«Copiar enlace» copia ese mismo enlace",
+      await page.evaluate(() => navigator.clipboard.readText()),
+      await link.getAttribute("href"),
+    );
+    const code = page.getByRole("img", { name: /^Código QR/ });
+    check("y con ratón, sale también como código QR", await code.count(), 1);
+    await page.setViewportSize({ width: 320, height: 844 });
+    check(
+      "que no se va de lado a 320 px",
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      ),
+      false,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await devtools.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "pointer", value: "coarse" }],
+    });
+    await code.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+    check(
+      "en un teléfono no: no puede escanear su propia pantalla",
+      [
+        await code.count(),
+        await page.getByRole("button", { name: "Copiar enlace" }).count(),
+      ],
+      [0, 1],
+    );
+    await devtools.detach();
+
     // ---------------------------------------- Perfil, the same flow
     await page.goto(`${WEB}/perfil`, { waitUntil: "networkidle" });
     check(
