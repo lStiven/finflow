@@ -106,7 +106,7 @@ function Help({ help }: { help: PageHelp }) {
       <Sheet open={open} onClose={() => setOpen(false)} title="Cómo funciona">
         {/* Clipped, so a level coming in sideways never scrolls the sheet. */}
         <div className="-mx-5 overflow-x-clip px-5">
-          <HelpBody help={help} />
+          <HelpBody help={help} onDone={() => setOpen(false)} />
         </div>
       </Sheet>
     </>
@@ -114,7 +114,7 @@ function Help({ help }: { help: PageHelp }) {
 }
 
 /** The points, and the walk-through one level further in for whoever wants it. */
-function HelpBody({ help }: { help: PageHelp }) {
+function HelpBody({ help, onDone }: { help: PageHelp; onDone: () => void }) {
   const { points, story } = help;
   const [at, setAt] = useState<"arrived" | "story" | "points">("arrived");
   const landing = useRef<HTMLButtonElement>(null);
@@ -138,7 +138,7 @@ function HelpBody({ help }: { help: PageHelp }) {
             Volver a la ayuda
           </Button>
         </div>
-        <Tutorial label={story.title} slides={story.slides} />
+        <Tutorial label={story.title} slides={story.slides} onDone={onDone} />
       </div>
     );
   }

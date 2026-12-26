@@ -160,8 +160,8 @@ Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
 **Estado técnico:** 88 operaciones de API en cinco contextos, siete procesos en
-la nube, 2502 pruebas de Python y 562 del frontend, todas en verde, y quince
-e2e en el navegador (`just e2e`), medido el 2026-10-10. El contrato de la API y los tipos del
+la nube, 2502 pruebas de Python y 731 del frontend, todas en verde, y quince
+e2e en el navegador (`just e2e`); las del frontend, medidas el 2026-12-26. El contrato de la API y los tipos del
 frontend están sincronizados.
 
 **Pantallas:** veintidós —la última, `/guias/flujos`, el 2026-10-10—, y están todas menos una. Resumen, Transacciones (incluido crear,
@@ -345,10 +345,13 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
+  errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
+  despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
+  `just e2e-acceso`. Solo frontend. Los lotes 4, 5 y 6 están en local, sin publicar.
 - 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
   (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
   hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.
-  Sigue el lote 6: Perfil, Conectar, Guías y acceso.
 - 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
   se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
   se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.
@@ -360,7 +363,3 @@ AWS (ver Trabas).
   mes se abre en la hoja común, los filtros se marcan al tocarlos, corregir y
   recategorizar se despliegan en su sitio, y borrar pregunta y luego lo dice en la
   lista. Solo frontend.
-- 2026-12-26 — **Panel, barra y ayudas: lote 1 de 6 del rediseño.** Un solo panel
-  para todas las pantallas, «Más» y avisos en la hoja común, y «Cómo funciona»
-  cerrada hasta que alguien la pida. Solo frontend. Reportes
-  queda fuera de los seis lotes, salvo su ayuda.

@@ -3,7 +3,7 @@ import {
   codeLooksComplete,
   newPasswordIssue,
   normalizeCode,
-  passwordChangeIssue,
+  passwordChangeProblem,
 } from "@/auth/password";
 
 describe("newPasswordIssue", () => {
@@ -28,7 +28,7 @@ describe("newPasswordIssue", () => {
   });
 });
 
-describe("passwordChangeIssue", () => {
+describe("passwordChangeProblem", () => {
   const valid = {
     current: "la de siempre",
     next: "una distinta y larga",
@@ -36,51 +36,56 @@ describe("passwordChangeIssue", () => {
   };
 
   it("accepts a well-formed change", () => {
-    expect(passwordChangeIssue(valid)).toBeUndefined();
+    expect(passwordChangeProblem(valid)).toBeUndefined();
   });
 
   it("asks for the current password first", () => {
-    expect(passwordChangeIssue({ ...valid, current: "" })).toBe(
-      "Escribe tu contraseña actual.",
-    );
+    expect(passwordChangeProblem({ ...valid, current: "" })).toEqual({
+      field: "current",
+      message: "Escribe tu contraseña actual.",
+    });
   });
 
   it("refuses a new password that is too short", () => {
     expect(
-      passwordChangeIssue({ ...valid, next: "corta", confirmation: "corta" }),
-    ).toBe(newPasswordIssue("corta"));
+      passwordChangeProblem({ ...valid, next: "corta", confirmation: "corta" }),
+    ).toEqual({ field: "next", message: newPasswordIssue("corta") });
   });
 
   it("complains about length before sameness", () => {
     // "No puede ser la misma" on a five-character attempt answers a question
     // nobody asked.
     expect(
-      passwordChangeIssue({ current: "corta", next: "corta", confirmation: "corta" }),
-    ).toBe(newPasswordIssue("corta"));
+      passwordChangeProblem({ current: "corta", next: "corta", confirmation: "corta" }),
+    ).toEqual({ field: "next", message: newPasswordIssue("corta") });
   });
 
   it("refuses repeating the current password", () => {
     // The backend refuses it too, but the round trip would have ended every
     // session for a change that changes nothing.
     expect(
-      passwordChangeIssue({
+      passwordChangeProblem({
         current: "la de siempre y larga",
         next: "la de siempre y larga",
         confirmation: "la de siempre y larga",
       }),
-    ).toBe("La contraseña nueva es igual a la actual.");
+    ).toEqual({
+      field: "next",
+      message: "La contraseña nueva es igual a la actual.",
+    });
   });
 
   it("refuses a confirmation that does not match", () => {
-    expect(passwordChangeIssue({ ...valid, confirmation: "otra cosa" })).toBe(
-      "Las dos contraseñas no coinciden.",
-    );
+    expect(passwordChangeProblem({ ...valid, confirmation: "otra cosa" })).toEqual({
+      field: "confirmation",
+      message: "Las dos contraseñas no coinciden.",
+    });
   });
 
   it("checks the confirmation last, once the password itself is usable", () => {
     expect(
-      passwordChangeIssue({ current: "la de siempre", next: "x", confirmation: "y" }),
-    ).toBe(newPasswordIssue("x"));
+      passwordChangeProblem({ current: "la de siempre", next: "x", confirmation: "y" }),
+    ).toEqual({ field: "next", message: newPasswordIssue("x") });
   });
 });
 

@@ -44,7 +44,7 @@ export function ConnectIntro({ onStart }: { onStart: () => void }) {
       </p>
       <Link
         to="/"
-        className="mt-5 rounded-lg px-3 py-2 text-muted text-sm transition-colors hover:text-text"
+        className="press mt-3 inline-flex min-h-11 items-center rounded-lg px-3 text-muted text-sm hover:text-text"
       >
         Ahora no, explorar primero
       </Link>

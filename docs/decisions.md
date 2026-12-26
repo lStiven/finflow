@@ -3084,12 +3084,22 @@ to whatever ends up serving the bundle, which the bundle is not told.
   settle, so the sheet closes onto the card already changed and never onto the
   old one.
 
-**A merchant's page tells one thing at a time (2026-12-26).** Moving a
-spelling, splitting it and merging another merchant in share one notice. Two,
-one per section, ended up contradicting each other: merge B into A, take B's
-spelling back out, and «B ya es parte de A» was still on screen. The figure
-card holds only money for the same reason `times_seen` was once read as an
-amount: next to an amount, a count looks like one.
+- **A merchant's page has one notice for its two rarer jobs** (2026-12-26). With
+  one per section they contradicted each other: merge B into A, take B's spelling
+  back out, and «B ya es parte de A» was still on screen.
+
+- **A switch moves when the server answers** (2026-12-26), not when it is pressed.
+  Believing the alerts were turned off when they were not is the expensive
+  mistake, so nothing is drawn ahead of the answer; the row says it is saving.
+
+- **«Ya lo actualicé» does not pretend to check** (2026-12-26). The approved
+  design had it say «Revisando…», but nothing outside Gmail can see a filter: it
+  only records their word. It says so, and that the next alert will prove it.
+
+- **Signing up is magenta, like everything that is a screen's main action**
+  (2026-12-26). It used to be cyan to set it apart from signing in; with both on
+  the same form, one tab away, two colours for the same button read as two kinds
+  of button.
 
 ### Billing (2026-08-25)
 

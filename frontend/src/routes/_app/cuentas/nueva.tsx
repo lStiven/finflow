@@ -25,7 +25,7 @@ import { ApiError } from "@/api/client";
 import { type Account, financialCatalogQuery, useCreateAccount } from "@/api/queries";
 import { Money } from "@/components/Money";
 import { AmountField } from "@/components/ui/AmountField";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
@@ -812,10 +812,7 @@ function Done({ account, onAgain }: { account: Account; onAgain: () => void }) {
         />
 
         <div className="mt-2 flex w-full flex-col gap-2.5">
-          <Link
-            to="/cuentas"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3.5 font-semibold text-accent-ink text-sm transition-all duration-150 hover:brightness-108"
-          >
+          <Link to="/cuentas" className={cn(buttonClass(), "w-full py-3.5")}>
             Ver mis cuentas
           </Link>
           <Button variant="quiet" onClick={onAgain}>

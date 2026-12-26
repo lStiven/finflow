@@ -174,7 +174,8 @@ scroll lateral, o una página sin exactamente un `h1`.
 ```text
 src/
 ├── api/          client.ts (auth, mapeo de errores), queries.ts (cada llamada), schema.d.ts
-├── auth/         token.ts (sesión), AuthContext.tsx
+├── auth/         token.ts (sesión), AuthContext.tsx y las pantallas de acceso
+├── profile/      las tarjetas de «Tu cuenta»
 ├── lib/          money.ts, dates.ts — las reglas que no se pueden equivocar — y
 │                 la corrección, el borrado, la exportación y los traslados
 ├── accounts/     el texto y la validación que necesitan los formularios de una cuenta

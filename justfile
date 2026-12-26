@@ -817,6 +817,16 @@ e2e-guias *args:
 e2e-comercios *args:
     cd {{frontend_dir}} && node scripts/e2e-merchants.mjs {{args}}
 
+# The way in and «Tu cuenta», in a real browser, as a person of its own: what
+# is wrong is said under its box and nothing typed is lost; a switch moves only
+# when the server answers; the new password signs in. The endpoints that send
+# mail are answered in the browser, so no message leaves. Needs `just up` and
+# `just web`.
+#
+# Check signing in, recovering, and the account screen.
+e2e-acceso *args:
+    cd {{frontend_dir}} && node scripts/e2e-access.mjs {{args}}
+
 # The reports screen, in a real browser and against the real stack,
 # read-only: choosing a column of the cashflow chart stays on the screen and
 # offers its movements, and the API's rows for that filter add up to the
@@ -903,7 +913,7 @@ e2e-views *args:
     cd {{frontend_dir}} && node scripts/e2e-views.mjs {{args}}
 
 # The browser suites, in order.
-e2e: e2e-bills e2e-allowance e2e-budgets e2e-export e2e-transacciones e2e-cuentas e2e-resumen e2e-reportes e2e-comercios e2e-guias e2e-guia-avisos e2e-alerts e2e-connect e2e-views
+e2e: e2e-bills e2e-allowance e2e-budgets e2e-export e2e-transacciones e2e-cuentas e2e-resumen e2e-reportes e2e-comercios e2e-acceso e2e-guias e2e-guia-avisos e2e-alerts e2e-connect e2e-views
 
 # Format check, lint and typecheck the frontend.
 web-check:

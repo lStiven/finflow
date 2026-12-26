@@ -373,10 +373,7 @@ function EmptyState() {
           className="rise mt-9 flex flex-col gap-3 sm:flex-row sm:items-center"
           style={{ animationDelay: "420ms" }}
         >
-          <Link
-            to="/cuentas/nueva"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-solid px-5 py-3.5 font-semibold text-accent-ink text-sm transition-all duration-150 hover:brightness-108"
-          >
+          <Link to="/cuentas/nueva" className={cn(buttonClass(), "py-3.5 px-5")}>
             <Plus className="size-4" />
             Crear mi primera cuenta
           </Link>

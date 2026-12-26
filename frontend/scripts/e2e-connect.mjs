@@ -274,6 +274,8 @@ async function main() {
       ["alertas@mibanco.com.co"],
     );
 
+    // The form it came from folds away first, and has a «Cancelar» of its own.
+    await field.waitFor({ state: "detached" });
     await custom.click();
     await page.getByRole("button", { name: "Cancelar" }).click();
     inbox = await call("/identity/inbox");
@@ -284,7 +286,11 @@ async function main() {
       .getByRole("button", { name: /alertas@mibanco\.com\.co Agregado/ })
       .click();
     await page.getByRole("button", { name: "Quitar", exact: true }).click();
-    await custom.waitFor({ state: "detached", timeout: 10_000 });
+    // The question goes when the server has answered; the bank's own button is
+    // already gone while it is being asked.
+    await page
+      .getByRole("button", { name: /^(Quitar|Quitando…)$/ })
+      .waitFor({ state: "detached", timeout: 10_000 });
     inbox = await call("/identity/inbox");
     check("quitar, confirmado, sí lo quita", inbox.allowed_addresses, []);
 

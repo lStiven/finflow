@@ -1,10 +1,13 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { AtSign, Loader2, MailCheck } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { AtSign } from "lucide-react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { api, unwrap } from "@/api/client";
+import { AccessDone } from "@/auth/AccessDone";
+import { AccessFrame } from "@/auth/AccessFrame";
+import { emailIssue } from "@/auth/access";
 import { identityErrorMessage } from "@/auth/errors";
-import { NeonBackdrop } from "@/components/NeonBackdrop";
 import { Button } from "@/components/ui/Button";
+import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 
 export const Route = createFileRoute("/recuperar")({
@@ -27,103 +30,107 @@ export const Route = createFileRoute("/recuperar")({
 function RecoverScreen() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [back, setBack] = useState(false);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+
+  // Back from the answer, the way in is the address again.
+  useEffect(() => {
+    if (back) box.current?.focus({ preventScroll: true });
+  }, [back]);
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    if (busy) return;
+    setFailure(null);
+
+    const issue = emailIssue(email);
+    if (issue) {
+      setWrong(issue);
+      box.current?.focus();
+      return;
+    }
+
     setBusy(true);
     try {
-      await unwrap(api.POST("/identity/password/forgot", { body: { email } }));
+      await unwrap(
+        api.POST("/identity/password/forgot", { body: { email: email.trim() } }),
+      );
       setSent(true);
     } catch (cause) {
       // A 429 here is the per-address cap, and its `Retry-After` is the only
       // thing the endpoint will say — it will not confirm whether the address
       // has an account.
-      setError(identityErrorMessage(cause));
+      setFailure(new Error(identityErrorMessage(cause)));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <>
-      <NeonBackdrop />
-
-      <main className="relative mx-auto flex min-h-dvh w-full max-w-md items-center px-5 py-12">
-        <section className="w-full">
-          <div className="surface surface-static glow-accent rounded-card border border-line bg-surface/80 p-6 backdrop-blur-xl sm:p-8">
-            {sent ? (
-              <div className="rise flex flex-col gap-4">
-                <MailCheck className="size-8 text-cyan" />
-                <h1 className="font-semibold text-2xl tracking-tight">
-                  Revisa tu correo
-                </h1>
-                <p className="text-muted text-sm">
-                  Si hay una cuenta con <span className="text-text">{email}</span>, le
-                  enviamos un enlace para elegir una contraseña nueva. Vence en 30
-                  minutos y sirve una sola vez.
-                </p>
-                <p className="text-faint text-xs">
-                  ¿No llegó? Revisa spam. Puedes pedir otro en un minuto.
-                </p>
-              </div>
-            ) : (
-              <>
-                <header className="rise">
-                  <h1 className="font-semibold text-2xl tracking-tight">
-                    ¿Olvidaste tu contraseña?
-                  </h1>
-                  <p className="mt-1.5 text-muted text-sm">
-                    Escribe tu correo y te enviamos un enlace para cambiarla.
-                  </p>
-                </header>
-
-                <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-5">
-                  <Field
-                    label="Correo"
-                    icon={AtSign}
-                    type="email"
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder="tu@correo.com"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-
-                  {error ? (
-                    <p role="alert" className="rise text-outgoing text-sm">
-                      {error}
-                    </p>
-                  ) : null}
-
-                  <Button type="submit" full disabled={busy} className="py-3.5">
-                    {busy ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Enviando…
-                      </>
-                    ) : (
-                      "Enviar enlace"
-                    )}
-                  </Button>
-                </form>
-              </>
-            )}
-          </div>
-
-          <p className="mt-5 text-center text-text/85 text-xs">
-            <Link
-              to="/login"
-              className="underline-offset-4 hover:text-text hover:underline"
-            >
-              Volver a iniciar sesión
-            </Link>
+    <AccessFrame>
+      {sent ? (
+        <AccessDone title="Revisa tu correo">
+          <p className="text-muted text-sm leading-relaxed">
+            Si hay una cuenta con{" "}
+            <span className="break-words text-text">{email.trim()}</span>, le enviamos
+            un enlace para elegir una contraseña nueva. Vence en 30 minutos y sirve una
+            sola vez.
           </p>
-        </section>
-      </main>
-    </>
+          <p className="text-faint text-xs">
+            ¿No llegó? Revisa spam. Puedes pedir otro en un minuto.
+          </p>
+          <Button
+            variant="ghost"
+            className="self-start"
+            onClick={() => {
+              setBack(true);
+              setSent(false);
+            }}
+          >
+            Usar otro correo
+          </Button>
+        </AccessDone>
+      ) : (
+        <div className={back ? "step-in-back" : "rise"}>
+          <h1 className="font-semibold text-2xl tracking-tight">
+            ¿Olvidaste tu contraseña?
+          </h1>
+          <p className="mt-1.5 text-muted text-sm">
+            Escribe tu correo y te enviamos un enlace para cambiarla.
+          </p>
+
+          <form onSubmit={onSubmit} noValidate className="mt-6 flex flex-col gap-5">
+            <Field
+              ref={box}
+              label="Correo"
+              icon={AtSign}
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              placeholder="tu@correo.com"
+              required
+              value={email}
+              error={wrong}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setWrong(null);
+              }}
+            />
+            <Failure error={failure} />
+            <Button
+              type="submit"
+              full
+              busy={busy ? "Enviando…" : false}
+              className="py-3.5"
+            >
+              Enviar enlace
+            </Button>
+          </form>
+        </div>
+      )}
+    </AccessFrame>
   );
 }

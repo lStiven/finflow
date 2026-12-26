@@ -57,7 +57,7 @@ export function CopyField({
   label,
   value,
   copyLabel = "Copiar",
-  copiedLabel = "¡Copiado!",
+  copiedLabel = "Copiado",
   announce,
   emphasis = "ghost",
   onCopied,
@@ -105,12 +105,17 @@ export function CopyField({
             copied && "border-incoming/40 bg-incoming/10 text-incoming",
           )}
         >
-          {copied ? (
-            <Check key="copied" className="pop size-4" aria-hidden />
-          ) : (
-            <Copy key="copy" className="size-4" aria-hidden />
-          )}
-          {copied ? copiedLabel : copyLabel}
+          <span
+            key={copied ? "copied" : "copy"}
+            className="swap-in inline-flex items-center gap-2"
+          >
+            {copied ? (
+              <Check className="pop size-4" aria-hidden />
+            ) : (
+              <Copy className="size-4" aria-hidden />
+            )}
+            {copied ? copiedLabel : copyLabel}
+          </span>
         </Button>
       </div>
       {state === "failed" ? (

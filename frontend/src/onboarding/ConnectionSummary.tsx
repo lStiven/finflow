@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import {
   Ban,
   Check,
-  ChevronDown,
   FileQuestion,
   Filter,
   Landmark,
@@ -11,7 +10,7 @@ import {
   Loader2,
   TriangleAlert,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import {
   type KnownBank,
   latestAlertMovementQuery,
@@ -21,8 +20,12 @@ import {
 } from "@/api/queries";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
+import { FoldCard } from "@/components/ui/FoldCard";
+import { Said } from "@/components/ui/Said";
 import { cn } from "@/lib/cn";
 import { formatDate, formatRelative } from "@/lib/dates";
+import { useLast } from "@/lib/useLast";
 import { useNow } from "@/lib/useNow";
 import {
   type Health,
@@ -79,18 +82,28 @@ export function ConnectionSummary({
   const health = mail.data ? healthOf(notifications, senders, now) : null;
   const terms = setup.gmail_filter_terms;
   const drift = filterDrift(state.filterSenders, terms);
+  // Kept while they fold away: what they were about is gone by then.
+  const outOfStep =
+    drift && (drift.added.length > 0 || drift.removed.length > 0) ? drift : null;
+  const drifted = useLast(outOfStep);
+  const discarding = health?.kind === "discarding" ? health.senders : null;
+  const discarded = useLast(discarding);
+  const [updated, setUpdated] = useState(false);
   const movement = latest.data?.transactions[0] ?? null;
   const headline = headlineOf(health, state, now);
 
   return (
-    <div className="rise flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <header className="flex items-start gap-4">
         <StatusOrb tone={headline.tone} />
         <div className="min-w-0">
           <p className="text-faint text-xs uppercase tracking-wider">
             Conexión con tu banco
           </p>
-          <h1 className="mt-1 pr-14 text-balance lg:pr-0 font-semibold text-2xl tracking-tight">
+          <h1
+            tabIndex={-1}
+            className="mt-1 text-balance pr-14 font-semibold text-2xl tracking-tight focus:outline-none lg:pr-0"
+          >
             {headline.title}
           </h1>
           <p className="mt-1.5 max-w-xl text-pretty text-muted text-sm leading-relaxed">
@@ -99,18 +112,30 @@ export function ConnectionSummary({
         </div>
       </header>
 
-      {health?.kind === "discarding" ? (
-        <DiscardedSenders senders={health.senders} control={control} />
+      {discarded ? (
+        <Collapse open={discarding !== null}>
+          <DiscardedSenders senders={discarded} control={control} />
+        </Collapse>
       ) : null}
 
-      {drift && (drift.added.length > 0 || drift.removed.length > 0) ? (
-        <FilterUpdate
-          added={drift.added}
-          removed={drift.removed}
-          filter={setup.gmail_filter}
-          banks={banks}
-          onDone={() => onFilterUpdated(terms)}
-        />
+      {drifted ? (
+        <Collapse open={outOfStep !== null}>
+          <FilterUpdate
+            added={drifted.added}
+            removed={drifted.removed}
+            filter={setup.gmail_filter}
+            banks={banks}
+            onDone={() => {
+              onFilterUpdated(terms);
+              setUpdated(true);
+            }}
+          />
+        </Collapse>
+      ) : null}
+      {updated && outOfStep === null ? (
+        <Said title="Anotado: tu filtro ya está al día">
+          Finflow no puede ver tu Gmail. Lo comprobará con la próxima alerta que llegue.
+        </Said>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
@@ -136,13 +161,6 @@ export function ConnectionSummary({
                   {bank.partial ? <span className="sr-only">(incompleto)</span> : null}
                 </span>
               ))}
-              <Button
-                variant="quiet"
-                onClick={() => onOpenStage("banks")}
-                className="px-2 py-1.5 text-cyan text-xs hover:text-cyan"
-              >
-                Administrar
-              </Button>
             </div>
           </Row>
 
@@ -151,7 +169,7 @@ export function ConnectionSummary({
               label="Tu dirección de Finflow"
               value={state.address}
               copyLabel="Copiar"
-              copiedLabel="¡Copiada!"
+              copiedLabel="Copiada"
               announce="Dirección copiada"
             />
             <p className="mt-2 text-faint text-xs">
@@ -342,7 +360,7 @@ function FilterUpdate({
   return (
     <div
       className={cn(
-        "rise rounded-2xl border p-4 sm:p-5",
+        "rounded-2xl border p-4 sm:p-5",
         urgent ? "border-warn/30 bg-warn/7" : "border-line bg-surface",
       )}
     >
@@ -474,12 +492,10 @@ function RecentMail({
                       key,
                     )
                   }
-                  disabled={control.busy}
-                  className="w-full px-3 py-2 text-xs sm:w-auto"
+                  disabled={control.busy && control.savingKey !== key}
+                  busy={control.savingKey === key ? "Aceptando…" : false}
+                  className="min-h-11 w-full px-3 py-2 text-xs sm:w-auto"
                 >
-                  {control.savingKey === key ? (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  ) : null}
                   Es de mi banco
                 </Button>
               ) : null}
@@ -493,16 +509,8 @@ function RecentMail({
 
 function Troubleshooting({ filter }: { filter: string }) {
   return (
-    <details className="group rounded-2xl border border-line bg-surface">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm transition-colors hover:bg-surface-raised/50 [&::-webkit-details-marker]:hidden">
-        <LifeBuoy className="size-4 shrink-0 text-cyan" aria-hidden />
-        ¿Algo no funciona?
-        <ChevronDown
-          className="ml-auto size-4 shrink-0 text-faint transition-transform duration-200 group-open:rotate-180"
-          aria-hidden
-        />
-      </summary>
-      <div className="flex flex-col gap-5 border-line border-t p-4 sm:p-5">
+    <FoldCard icon={LifeBuoy} title="¿Algo no funciona?">
+      <div className="flex flex-col gap-5">
         <Case title="No llega ningún movimiento">
           Revisa en Gmail que tu filtro exista y que, al buscar con su campo «De»,
           aparezcan las alertas de tu banco. Un filtro solo reenvía lo que llega después
@@ -531,7 +539,7 @@ function Troubleshooting({ filter }: { filter: string }) {
           quitas tus bancos aquí, Finflow dejará de aceptar sus correos.
         </Case>
       </div>
-    </details>
+    </FoldCard>
   );
 }
 

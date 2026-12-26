@@ -10,7 +10,6 @@ import {
   Scissors,
   Store,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
 import { type SubmitEvent, useId, useMemo, useRef, useState } from "react";
 import {
   categoriesQuery,
@@ -32,6 +31,7 @@ import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
+import { FoldCard } from "@/components/ui/FoldCard";
 import { Said } from "@/components/ui/Said";
 import { type Option, Select } from "@/components/ui/Select";
 import { cn } from "@/lib/cn";
@@ -300,56 +300,6 @@ function ReviewCard({ merchant }: { merchant: MerchantDetail }) {
   );
 }
 
-/* -------------------------------------------------------------- piezas ui */
-
-/** The two rarer jobs of this screen, each closed until asked for. */
-function Section({
-  icon: Icon,
-  title,
-  hint,
-  startsOpen = false,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  title: string;
-  hint: ReactNode;
-  startsOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(startsOpen);
-  const id = useId();
-
-  return (
-    <Card lift={false} className="px-5 py-2">
-      <h2>
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-controls={id}
-          className="press press-wide flex min-h-14 w-full items-center gap-3 rounded-lg text-left"
-        >
-          <Icon className="size-4 shrink-0 text-faint" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium text-sm">{title}</span>
-            <span className="mt-0.5 block text-faint text-xs">{hint}</span>
-          </span>
-          <ChevronDown
-            className={cn(
-              "chevron-turn size-4 shrink-0 text-faint",
-              open && "rotate-180",
-            )}
-            aria-hidden
-          />
-        </button>
-      </h2>
-      <Collapse id={id} open={open}>
-        <div className="flex flex-col gap-4 pt-2 pb-3">{children}</div>
-      </Collapse>
-    </Card>
-  );
-}
-
 /* ------------------------------------------------------- nombre y categoría */
 
 /**
@@ -537,7 +487,7 @@ function AliasSection({
   const rows = useLeaving(aliases, fingerprintOf);
 
   return (
-    <Section
+    <FoldCard
       icon={Combine}
       title="Cómo llega su nombre"
       hint={
@@ -585,7 +535,7 @@ function AliasSection({
           </li>
         ))}
       </ul>
-    </Section>
+    </FoldCard>
   );
 }
 
@@ -856,7 +806,7 @@ function MergeSection({
   const chosen = options.find((option) => option.value === absorbed);
 
   return (
-    <Section
+    <FoldCard
       icon={Merge}
       title="Fusionar con otro comercio"
       hint="Si el mismo negocio quedó en dos fichas"
@@ -919,6 +869,6 @@ function MergeSection({
           </AskFirst>
         </>
       )}
-    </Section>
+    </FoldCard>
   );
 }

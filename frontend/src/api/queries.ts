@@ -1556,9 +1556,9 @@ export function useUpdateAlertPreference(): UseMutationResult<
           body,
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.alertChannels });
-    },
+    // Awaited: what the screen shows is this list, so it is done when the
+    // list says so.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.alertChannels }),
   });
 }
 
@@ -1571,9 +1571,9 @@ export function useDeleteAlertChannel(): UseMutationResult<unknown, Error, strin
           params: { path: { channel_id: channelId } },
         }),
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.alertChannels });
-    },
+    // Awaited: what the screen shows is this list, so it is done when the
+    // list says so.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.alertChannels }),
   });
 }
 

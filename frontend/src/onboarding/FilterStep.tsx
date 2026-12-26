@@ -2,6 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, Hourglass, Landmark, ShieldCheck } from "lucide-react";
 import { setupQuery } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
+import { More } from "@/components/ui/More";
 import { Notice } from "@/components/ui/Notice";
 import { Tutorial } from "@/components/ui/Tutorial";
 import { approvedBanks } from "@/onboarding/banks";
@@ -59,7 +60,11 @@ export function FilterStep({
           El filtro se arma con los bancos que elijas: sin ninguno, no hay nada que
           reenviar.
           <div className="mt-3">
-            <Button variant="ghost" onClick={onOpenBanks} className="px-3 py-2">
+            <Button
+              variant="ghost"
+              onClick={onOpenBanks}
+              className="min-h-11 px-3 py-2"
+            >
               Elegir mis bancos
             </Button>
           </div>
@@ -83,7 +88,11 @@ export function FilterStep({
         >
           Hasta entonces no aparecerá en el filtro. Puedes ver los pasos mientras tanto.
           <div className="mt-3">
-            <Button variant="ghost" onClick={onOpenAddress} className="px-3 py-2">
+            <Button
+              variant="ghost"
+              onClick={onOpenAddress}
+              className="min-h-11 px-3 py-2"
+            >
               Ir al paso anterior
             </Button>
           </div>
@@ -97,7 +106,7 @@ export function FilterStep({
           label="Tu filtro"
           value={filter}
           copyLabel="Copiar filtro"
-          copiedLabel="¡Copiado!"
+          copiedLabel="Copiado"
           announce="Filtro copiado"
           emphasis="primary"
         />
@@ -113,17 +122,14 @@ export function FilterStep({
             </span>
           ))}
         </div>
-        <details className="group mt-3">
-          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center rounded-lg text-faint text-xs underline-offset-4 hover:text-muted hover:underline [&::-webkit-details-marker]:hidden">
-            ¿Qué significa este texto?
-          </summary>
-          <p className="rise mt-1 text-muted text-xs leading-relaxed">
+        <More className="mt-1" question="¿Qué significa este texto?">
+          <p className="text-xs">
             Le dice a Gmail de quién son los correos que debe reenviar. Un remitente que
             empieza por @ cubre cualquier dirección de ese banco, y OR une varios bancos
             en un solo filtro. No hace falta editarlo: se actualiza aquí cuando cambias
             tus bancos.
           </p>
-        </details>
+        </More>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

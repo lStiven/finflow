@@ -25,13 +25,15 @@ export function newPasswordIssue(value: string): string | undefined {
   return undefined;
 }
 
+export type PasswordField = "current" | "next" | "confirmation";
+
 /**
- * What is wrong with a password change as a whole, or nothing.
+ * What is wrong with a password change as a whole, and in which box.
  *
  * The order matters: length first, because "no puede ser la misma" on a
  * four-character attempt is answering a question nobody asked.
  */
-export function passwordChangeIssue({
+export function passwordChangeProblem({
   current,
   next,
   confirmation,
@@ -39,18 +41,27 @@ export function passwordChangeIssue({
   current: string;
   next: string;
   confirmation: string;
-}): string | undefined {
-  if (current === "") return "Escribe tu contraseña actual.";
+}): { field: PasswordField; message: string } | undefined {
+  if (current === "") {
+    return { field: "current", message: "Escribe tu contraseña actual." };
+  }
 
   const issue = newPasswordIssue(next);
-  if (issue) return issue;
+  if (issue) return { field: "next", message: issue };
 
   // The backend refuses this too (422), but it is worth catching here: it
   // would otherwise cost a round trip to be told something the form already
   // knows, and the change would have ended every session for nothing.
-  if (next === current) return "La contraseña nueva es igual a la actual.";
+  if (next === current) {
+    return {
+      field: "next",
+      message: "La contraseña nueva es igual a la actual.",
+    };
+  }
 
-  if (confirmation !== next) return "Las dos contraseñas no coinciden.";
+  if (confirmation !== next) {
+    return { field: "confirmation", message: "Las dos contraseñas no coinciden." };
+  }
 
   return undefined;
 }

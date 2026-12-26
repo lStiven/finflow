@@ -283,7 +283,7 @@ function Checklist({
             <button
               type="button"
               onClick={() => onOpenStage(stage.id)}
-              className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-raised/60"
+              className="press press-wide flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-raised/60"
             >
               <span aria-hidden className="grid size-6 shrink-0 place-items-center">
                 {stage.done ? (

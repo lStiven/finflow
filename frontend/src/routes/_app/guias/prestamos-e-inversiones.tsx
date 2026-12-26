@@ -11,8 +11,11 @@ import {
   TrendingUp,
   TriangleAlert,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Case, GuideIndex, Never, Note, Section } from "@/guides/parts";
+import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/_app/guias/prestamos-e-inversiones")({
   component: FinancingGuide,
@@ -36,7 +39,7 @@ function FinancingGuide() {
       <header className="flex flex-col gap-4">
         <Link
           to="/guias"
-          className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+          className="press -my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs hover:text-text"
         >
           <ArrowLeft className="size-3.5" />
           Guías
@@ -66,12 +69,22 @@ function FinancingGuide() {
         </div>
       </header>
 
+      <GuideIndex
+        titles={[
+          "Pagar 2 millones no baja la deuda 2 millones",
+          "Qué se te pide, y por qué",
+          "Los seguros, que es donde se esconde el costo",
+          "¿Desde cuándo se empieza a cobrar?",
+          "Qué pasa después",
+          "Inversiones",
+          "Lo que Finflow no calcula",
+        ]}
+      />
+
       <Section
         icon={TriangleAlert}
-        glow="accent"
         title="Pagar 2 millones no baja la deuda 2 millones"
         lead="El caso que hace falta entender antes que cualquier otra cosa."
-        delay={0}
       >
         <p>
           Supón que debes <strong className="text-text">60 000 000</strong> a una tasa
@@ -94,10 +107,8 @@ function FinancingGuide() {
 
       <Section
         icon={Percent}
-        glow="cyan"
         title="Qué se te pide, y por qué"
         lead="Todo está en tu contrato o en el extracto del mes."
-        delay={70}
       >
         <FieldNote name="Tasa de interés">
           El porcentaje del contrato, escrito tal cual: si dice 19,56, escribe{" "}
@@ -148,10 +159,8 @@ function FinancingGuide() {
 
       <Section
         icon={ShieldCheck}
-        glow="violet"
         title="Los seguros, que es donde se esconde el costo"
         lead="Un crédito al 19 % rara vez cuesta 19 %."
-        delay={140}
       >
         <p>
           En una hipoteca colombiana casi siempre hay dos, y se calculan sobre cosas
@@ -192,10 +201,8 @@ function FinancingGuide() {
 
       <Section
         icon={CalendarClock}
-        glow="cyan"
         title="¿Desde cuándo se empieza a cobrar?"
         lead="La pregunta que más fácil se responde mal."
-        delay={210}
       >
         <p>
           Por defecto, <strong className="text-text">desde hoy</strong>. Es lo correcto
@@ -213,10 +220,8 @@ function FinancingGuide() {
 
       <Section
         icon={Coins}
-        glow="none"
         title="Qué pasa después"
         lead="Los intereses se vuelven movimientos, como todo lo demás."
-        delay={280}
       >
         <p>
           Cada vez que cierra un corte, Finflow registra{" "}
@@ -247,10 +252,8 @@ function FinancingGuide() {
 
       <Section
         icon={TrendingUp}
-        glow="cyan"
         title="Inversiones"
         lead="Dos casos, y solo uno se puede calcular."
-        delay={350}
       >
         <p>
           Una inversión <strong className="text-text">sí cuenta</strong>, a diferencia
@@ -278,10 +281,8 @@ function FinancingGuide() {
 
       <Section
         icon={Ban}
-        glow="none"
         title="Lo que Finflow no calcula"
         lead="Más corto, e igual de importante."
-        delay={420}
       >
         <ul className="flex flex-col gap-2.5">
           <Never>
@@ -326,10 +327,7 @@ function FinancingGuide() {
             registrar las condiciones.
           </p>
         </div>
-        <Link
-          to="/cuentas/nueva"
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 font-semibold text-accent-ink text-sm transition-all duration-150 hover:brightness-108"
-        >
+        <Link to="/cuentas/nueva" className={cn(buttonClass(), "shrink-0")}>
           <Plus className="size-4" />
           Crear una cuenta
         </Link>
@@ -387,74 +385,5 @@ function FieldNote({ name, children }: { name: string; children: ReactNode }) {
       <p className="font-medium text-sm text-text">{name}</p>
       <p className="mt-1">{children}</p>
     </div>
-  );
-}
-
-function Section({
-  icon: Icon,
-  glow,
-  title,
-  lead,
-  delay,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  glow: "cyan" | "accent" | "violet" | "none";
-  title: string;
-  lead: string;
-  delay: number;
-  children: ReactNode;
-}) {
-  return (
-    <Card
-      glow={glow}
-      lift={false}
-      className="rise flex flex-col gap-5"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div className="flex items-start gap-3.5">
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-ink"
-        >
-          <Icon className="size-4 text-cyan" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="font-medium">{title}</h2>
-          <p className="mt-0.5 text-faint text-xs">{lead}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3.5 text-muted text-sm leading-relaxed">
-        {children}
-      </div>
-    </Card>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex items-start gap-2.5 rounded-xl border border-line bg-ink p-3.5">
-      <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-cyan" />
-      <span className="min-w-0">{children}</span>
-    </p>
-  );
-}
-
-function Case({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border-line/70 border-l-2 pl-4">
-      <p className="font-medium text-sm text-text">{title}</p>
-      <p className="mt-1">{children}</p>
-    </div>
-  );
-}
-
-function Never({ children }: { children: ReactNode }) {
-  return (
-    <li className="flex items-start gap-2.5">
-      <Ban aria-hidden className="mt-0.5 size-4 shrink-0 text-faint" />
-      <span className="min-w-0">{children}</span>
-    </li>
   );
 }

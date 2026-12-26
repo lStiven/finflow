@@ -3,17 +3,17 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpRight,
-  Ban,
   CreditCard,
   Link2,
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   Wallet,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Case, GuideIndex, Never, Note, Section } from "@/guides/parts";
+import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/_app/guias/cuentas-y-movimientos")({
   component: AccountsGuide,
@@ -34,7 +34,7 @@ function AccountsGuide() {
       <header className="flex flex-col gap-4">
         <Link
           to="/guias"
-          className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs transition-colors hover:text-text"
+          className="press -my-2 flex min-h-11 items-center gap-1.5 self-start text-muted text-xs hover:text-text"
         >
           <ArrowLeft className="size-3.5" />
           Guías
@@ -52,12 +52,22 @@ function AccountsGuide() {
         </div>
       </header>
 
+      <GuideIndex
+        titles={[
+          "Un movimiento",
+          "Una cuenta",
+          "El cupo de una tarjeta",
+          "Cómo se juntan las dos",
+          "Traslados entre tus cuentas",
+          "Cuando algo no cuadra",
+          "Lo que Finflow no hace",
+        ]}
+      />
+
       <Section
         icon={ArrowUpRight}
-        glow="cyan"
         title="Un movimiento"
         lead="Cada vez que entra o sale plata. Es la unidad de todo lo que ves."
-        delay={0}
       >
         <p>
           Nacen de dos formas, y solo de esas dos:{" "}
@@ -80,10 +90,8 @@ function AccountsGuide() {
 
       <Section
         icon={Wallet}
-        glow="accent"
         title="Una cuenta"
         lead="Dónde vive la plata: tu cuenta de ahorros, tu tarjeta, el efectivo."
-        delay={70}
       >
         <p>
           <strong className="text-text">Las declaras tú, siempre.</strong> Finflow nunca
@@ -116,10 +124,8 @@ function AccountsGuide() {
 
       <Section
         icon={CreditCard}
-        glow="accent"
         title="El cupo de una tarjeta"
         lead="Dos números distintos que es fácil confundir."
-        delay={140}
       >
         <p>
           <strong className="text-text">Lo gastado</strong> es lo que debes hoy.{" "}
@@ -136,10 +142,8 @@ function AccountsGuide() {
 
       <Section
         icon={Link2}
-        glow="violet"
         title="Cómo se juntan las dos"
         lead="Un movimiento encuentra su cuenta por tres datos, no por el nombre."
-        delay={210}
       >
         <p>
           Cada alerta dice de qué banco viene, por qué medio se movió la plata y los
@@ -175,10 +179,8 @@ function AccountsGuide() {
 
       <Section
         icon={ArrowLeftRight}
-        glow="violet"
         title="Traslados entre tus cuentas"
         lead="Pagar tu tarjeta no es un gasto: la plata sigue siendo tuya."
-        delay={245}
       >
         <p>
           Cuando pagas tu tarjeta de crédito desde tu cuenta, el banco manda un solo
@@ -207,10 +209,8 @@ function AccountsGuide() {
 
       <Section
         icon={Search}
-        glow="cyan"
         title="Cuando algo no cuadra"
         lead="Los casos que se ven de verdad, y qué hacer en cada uno."
-        delay={315}
       >
         <Case title="No llega nada">
           El problema está antes de las cuentas. Revisa, en este orden: que tu dirección
@@ -267,10 +267,8 @@ function AccountsGuide() {
 
       <Section
         icon={ShieldCheck}
-        glow="none"
         title="Lo que Finflow no hace"
         lead="Igual de importante, y más corto."
-        delay={385}
       >
         <ul className="flex flex-col gap-2.5">
           <Never>
@@ -306,84 +304,11 @@ function AccountsGuide() {
         </div>
         {/* Styled as the primary action rather than wrapping a <button>:
               a control inside a link is two controls to assistive tech. */}
-        <Link
-          to="/cuentas/nueva"
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 py-3 font-semibold text-accent-ink text-sm transition-all duration-150 hover:brightness-108"
-        >
+        <Link to="/cuentas/nueva" className={cn(buttonClass(), "shrink-0")}>
           <Plus className="size-4" />
           Crear una cuenta
         </Link>
       </Card>
     </div>
-  );
-}
-
-function Section({
-  icon: Icon,
-  glow,
-  title,
-  lead,
-  delay,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  glow: "cyan" | "accent" | "violet" | "none";
-  title: string;
-  lead: string;
-  delay: number;
-  children: ReactNode;
-}) {
-  return (
-    <Card
-      glow={glow}
-      lift={false}
-      className="rise flex flex-col gap-5"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div className="flex items-start gap-3.5">
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-ink"
-        >
-          <Icon className="size-4 text-cyan" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="font-medium">{title}</h2>
-          <p className="mt-0.5 text-faint text-xs">{lead}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3.5 text-muted text-sm leading-relaxed">
-        {children}
-      </div>
-    </Card>
-  );
-}
-
-/** The aside that carries the thing people get wrong most often. */
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex items-start gap-2.5 rounded-xl border border-line bg-ink p-3.5">
-      <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-cyan" />
-      <span className="min-w-0">{children}</span>
-    </p>
-  );
-}
-
-function Case({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border-line/70 border-l-2 pl-4">
-      <p className="font-medium text-sm text-text">{title}</p>
-      <p className="mt-1">{children}</p>
-    </div>
-  );
-}
-
-function Never({ children }: { children: ReactNode }) {
-  return (
-    <li className="flex items-start gap-2.5">
-      <Ban aria-hidden className="mt-0.5 size-4 shrink-0 text-faint" />
-      <span className="min-w-0">{children}</span>
-    </li>
   );
 }
