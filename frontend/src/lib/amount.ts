@@ -80,6 +80,25 @@ export type AmountEdit = {
 const counted = (text: string) => (text.match(/[\d,]/g) ?? []).length;
 
 /**
+ * The same text with a comma where a dot was put in as the decimal one.
+ *
+ * Only what has just been put in can tell: «12.50» pasted is twelve and a half,
+ * while the «1.25» left by deleting the end of «1.250» is a hundred and
+ * twenty-five. Somebody writing their own thousands loses nothing, because a
+ * third digit after the comma turns it back into a dot.
+ */
+function withDecimalComma(raw: string, caret: number, inserted: string | null): string {
+  const only = (text: string) => text.replace(/[^\d.,]/g, "");
+  const added = only(inserted ?? "");
+  const left = raw.slice(0, caret);
+  const dot = left.lastIndexOf(".");
+  if (!/\.\d{0,2}$/.test(added) || !only(left).endsWith(added)) return raw;
+  if (!/^\d{0,2}$/.test(only(raw.slice(dot + 1)))) return raw;
+
+  return `${raw.slice(0, dot)},${raw.slice(dot + 1)}`;
+}
+
+/**
  * One keystroke on an amount: what the field says next, and where the caret is.
  *
  * Two of them cannot be read from the text alone. Deleting a dot deletes
@@ -92,6 +111,7 @@ export function editAmount({
   raw,
   caret,
   forward = false,
+  inserted = null,
   undo = null,
 }: {
   before: string;
@@ -99,10 +119,20 @@ export function editAmount({
   caret: number;
   /** Deleted with Supr: the digit after the caret, not the one before it. */
   forward?: boolean;
+  /** What this keystroke or paste put in, if it put something in. */
+  inserted?: string | null;
   undo?: AmountEdit["undo"];
 }): AmountEdit {
-  const left = raw.slice(0, caret);
   const right = raw.slice(caret);
+
+  // A second separator after the cents says nothing: read as grouping, it would
+  // turn «12,50» into «1.250».
+  if (/^[.,]$/.test(inserted ?? "") && /,/.test(raw.slice(0, caret - 1) + right)) {
+    return { value: before, behind: counted(right), undo };
+  }
+
+  const read = withDecimalComma(raw, caret, inserted);
+  const left = read.slice(0, caret);
 
   if (undo && before === undo.to && raw === undo.to.slice(0, -1)) {
     return { value: undo.from, behind: 0, undo: null };
@@ -118,8 +148,8 @@ export function editAmount({
     };
   }
 
-  const value = typeAmount(raw);
-  const third = /,\d{2}$/.test(before) && raw.slice(0, -1) === before;
+  const value = typeAmount(read);
+  const third = /,\d{2}$/.test(before) && read.slice(0, -1) === before;
 
   return {
     value,
@@ -133,6 +163,7 @@ export function editSignedAmount({
   before,
   raw,
   caret,
+  inserted = null,
   ...rest
 }: Parameters<typeof editAmount>[0]): AmountEdit {
   const minus = raw.trimStart().startsWith("-");
@@ -141,18 +172,35 @@ export function editSignedAmount({
     before: before.replace("-", ""),
     raw: raw.slice(skipped),
     caret: Math.max(0, caret - skipped),
+    inserted: inserted?.replace("-", "") ?? null,
     ...rest,
   });
 
   return minus ? { ...next, value: `-${next.value}` } : next;
 }
 
-/** The stored amount, back in the shape a field shows. */
+/**
+ * The stored amount, back in the shape a field shows.
+ *
+ * To the cent: the server keeps longer tails, and «18.500,125» would be read
+ * back as eighteen million.
+ */
 export function formatAmountInput(amount: string): string {
-  const dot = amount.indexOf(".");
-  const whole = dot === -1 ? amount : amount.slice(0, dot);
-  const cents = dot === -1 ? "" : amount.slice(dot + 1);
+  const [whole = "", cents = ""] = toTheCent(amount).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
-  return cents !== "" && Number(cents) > 0 ? `${grouped},${cents}` : grouped;
+  return Number(cents) > 0 ? `${grouped},${cents}` : grouped;
+}
+
+/** Half away from zero, on the digits themselves. */
+function toTheCent(amount: string): string {
+  const [whole = "", cents = ""] = amount.split(".");
+  if (cents.length <= 2) return amount;
+
+  const minus = whole.startsWith("-");
+  const digits = BigInt(whole.replace("-", "") + cents.slice(0, 2));
+  const rounded = String(digits + (cents.charAt(2) >= "5" ? 1n : 0n)).padStart(3, "0");
+  const sign = minus && Number(rounded) > 0 ? "-" : "";
+
+  return `${sign}${rounded.slice(0, -2)}.${rounded.slice(-2)}`;
 }

@@ -91,7 +91,7 @@ import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
 import { storyOf } from "@/guides/stories";
-import { formatAmountInput, parseAmount } from "@/lib/amount";
+import { decimalOf, formatAmountInput } from "@/lib/amount";
 import { cn } from "@/lib/cn";
 import { formatIsoDate, todayIso } from "@/lib/dates";
 import { focusInvalid } from "@/lib/focusInvalid";
@@ -765,7 +765,8 @@ function RevalueCard({ account }: { account: Account }) {
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (revalue.isPending) return;
-    const market_value = parseAmount(value);
+    // Zero is a real answer: a position can end up worth nothing.
+    const market_value = decimalOf(value);
     setWrong(market_value === null);
     if (market_value === null) {
       focusInvalid(form.current);
@@ -798,7 +799,9 @@ function RevalueCard({ account }: { account: Account }) {
           label="Valor de hoy"
           placeholder="10.450.000"
           value={value}
-          error={wrong ? "Escribe cuánto vale, mayor que cero." : null}
+          error={
+            wrong ? "Escribe cuánto vale hoy. Si ya no vale nada, escribe 0." : null
+          }
           onChange={(next) => {
             setValue(next);
             setWrong(false);

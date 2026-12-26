@@ -162,3 +162,79 @@ describe("una cifra que puede ser cero o negativa", () => {
     );
   });
 });
+
+/** Types a text key by key, the way the field hears it. */
+function type(text: string, from = "") {
+  let value = from;
+  let undo = null as ReturnType<typeof editAmount>["undo"];
+  for (const key of text) {
+    const raw = value + key;
+    ({ value, undo } = editAmount({
+      before: value,
+      raw,
+      caret: raw.length,
+      inserted: key,
+      undo,
+    }));
+  }
+  return value;
+}
+
+const paste = (text: string) =>
+  editAmount({ before: "", raw: text, caret: text.length, inserted: text }).value;
+
+describe("un punto donde va la coma", () => {
+  it("tecleado, separa los centavos", () => {
+    expect(type("12.50")).toBe("12,50");
+    expect(type("1250.5")).toBe("1.250,5");
+  });
+
+  it("y quien escribe sus propios miles no pierde nada", () => {
+    expect(type("1.250")).toBe("1.250");
+    expect(type("1.234.567")).toBe("1.234.567");
+    expect(type("1,234,567")).toBe("1.234.567");
+    expect(type("1.234.567,89")).toBe("1.234.567,89");
+  });
+
+  it("puesto en el medio, también", () => {
+    expect(
+      editAmount({ before: "1.250", raw: "1.2.50", caret: 4, inserted: "." }),
+    ).toMatchObject({ value: "12,50", behind: 2 });
+  });
+
+  it("pegado con centavos, los conserva", () => {
+    expect(paste("12.50")).toBe("12,50");
+    expect(paste("$ 1,250.50")).toBe("1.250,50");
+    expect(paste("1.250")).toBe("1.250");
+    expect(paste("1.250.000")).toBe("1.250.000");
+  });
+
+  it("un segundo separador no multiplica por cien", () => {
+    expect(type("12,50.")).toBe("12,50");
+    expect(type("12,50,")).toBe("12,50");
+    expect(type("12..5")).toBe("12,5");
+  });
+
+  it("borrar el final de unos miles no los vuelve centavos", () => {
+    expect(editAmount({ before: "1.250", raw: "1.25", caret: 4 }).value).toBe("125");
+  });
+
+  it("vale igual con un menos delante", () => {
+    expect(
+      editSignedAmount({ before: "", raw: "-12.50", caret: 6, inserted: "-12.50" })
+        .value,
+    ).toBe("-12,50");
+  });
+});
+
+describe("una cifra guardada con más de dos decimales", () => {
+  it("se muestra al centavo, y vuelve sin multiplicarse por mil", () => {
+    expect(formatAmountInput("18500.125")).toBe("18.500,13");
+    expect(decimalOf(formatAmountInput("18500.125"))).toBe("18500.13");
+    expect(formatAmountInput("999.995")).toBe("1.000");
+    expect(formatAmountInput("0.004")).toBe("0");
+    expect(formatAmountInput("-0.004")).toBe("0");
+    expect(formatAmountInput("-1234.567")).toBe("-1.234,57");
+    expect(formatAmountInput("2000.0000")).toBe("2.000");
+  });
+});

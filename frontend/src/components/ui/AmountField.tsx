@@ -42,12 +42,17 @@ export function AmountField({ value, onChange, signed = false, ...rest }: Props)
 
   function onType(event: ChangeEvent<HTMLInputElement>) {
     const { value: raw, selectionEnd } = event.target;
-    const kind = event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType;
+    const native = event.nativeEvent instanceof InputEvent ? event.nativeEvent : null;
+    const kind = native?.inputType ?? "";
+    const caret = selectionEnd ?? raw.length;
     const next = (signed ? editSignedAmount : editAmount)({
       before: value,
       raw,
-      caret: selectionEnd ?? raw.length,
+      caret,
       forward: kind === "deleteContentForward",
+      // Not every browser says what a paste brought.
+      inserted:
+        native?.data ?? (kind.startsWith("insertFrom") ? raw.slice(0, caret) : null),
       undo: edit?.undo,
     });
     setEdit(next);

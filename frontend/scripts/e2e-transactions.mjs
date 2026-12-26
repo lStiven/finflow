@@ -277,6 +277,17 @@ async function main() {
     );
     await page.reload({ waitUntil: "networkidle" });
     check("y leída una vez, el punto no vuelve", await unread.count(), 0);
+
+    // Another screen may write the same filters in another order. The list has
+    // arrived all the same, so it may not stay dimmed as if it were on its way.
+    await page.goto(`${WEB}/transacciones?to=2099-12-31&from=2000-01-01`, {
+      waitUntil: "networkidle",
+    });
+    check(
+      "una lista que ya llegó no sigue atenuada",
+      await page.locator('main [aria-busy="true"]').count(),
+      0,
+    );
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     // ---------------------------------------------- a movement with no account

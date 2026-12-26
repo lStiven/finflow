@@ -359,7 +359,9 @@ function TransactionsScreen() {
   // The controls answer the finger; the list answers the server. Until it
   // does, the old rows stay, dimmed, and say they are on their way out.
   const asked = useAskedSearch("/transacciones", search, readSearch);
-  const waiting = JSON.stringify(asked) !== JSON.stringify(search);
+  // Both through `readSearch`: the router keeps the order of the address, and a
+  // link that writes its filters in another one is not a different question.
+  const waiting = JSON.stringify(asked) !== JSON.stringify(readSearch(search));
 
   // Said once. Left in memory it would come back with the next visit.
   const [outcome] = useState(readOutcome);
