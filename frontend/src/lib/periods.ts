@@ -135,10 +135,17 @@ function monthsBetween(first: string, last: string): number {
  * `yearly` compares with last year's months instead of the ones just before,
  * which is what «Este año» means. A range that reaches past now is measured
  * only as far as now: the days still to come have spent nothing.
+ *
+ * `times` goes further back, always from the range itself: three months ago is
+ * its own days, not the days of a February that had already cut them short.
  */
 export function sameDaysBefore(
   range: Range,
-  { yearly = false, now = reportingNow() }: { yearly?: boolean; now?: number } = {},
+  {
+    yearly = false,
+    times = 1,
+    now = reportingNow(),
+  }: { yearly?: boolean; times?: number; now?: number } = {},
 ): Range {
   const { from } = range;
   const to = from < now ? Math.min(range.to, now) : range.to;
@@ -148,11 +155,11 @@ export function sameDaysBefore(
   const closing = monthRange(lastKey);
 
   if (opening?.from !== from || !closing) {
-    const start = from - Math.ceil((to - from) / DAY) * DAY;
+    const start = from - Math.ceil((to - from) / DAY) * DAY * times;
     return { from: start, to: start + (to - from) };
   }
 
-  const back = yearly ? 12 : monthsBetween(firstKey, lastKey) + 1;
+  const back = (yearly ? 12 : monthsBetween(firstKey, lastKey) + 1) * times;
   const start = monthRange(monthKeyMinus(firstKey, back));
   const end = monthRange(monthKeyMinus(lastKey, back));
   if (!start || !end) return { from: from - (to - from), to: from };

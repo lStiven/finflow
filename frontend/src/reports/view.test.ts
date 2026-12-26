@@ -89,6 +89,44 @@ describe("resolveView", () => {
   });
 });
 
+describe("what a period is measured against", () => {
+  const month = (from: string, to: string) => ({ from: bogota(from), to: bogota(to) });
+
+  it("is the month before, or the three before it when that is chosen", () => {
+    expect(resolveView({}, HOLDINGS).windows).toEqual([
+      month("2026-11-01T00:00", "2026-11-26T19:00"),
+    ]);
+    expect(resolveView({ comparar: "promedio" }, HOLDINGS).windows).toEqual([
+      month("2026-11-01T00:00", "2026-11-26T19:00"),
+      month("2026-10-01T00:00", "2026-10-26T19:00"),
+      month("2026-09-01T00:00", "2026-09-26T19:00"),
+    ]);
+  });
+
+  it("follows one stretch by day, and several months by month", () => {
+    const of = (search: Parameters<typeof resolveView>[0]) => {
+      const { mode, month, running } = resolveView(search, HOLDINGS);
+      return { mode, month, running };
+    };
+
+    expect(of({})).toEqual({ mode: "run", month: "2026-12", running: true });
+    expect(of({ periodo: "mes-pasado" })).toEqual({
+      mode: "run",
+      month: "2026-11",
+      running: false,
+    });
+    expect(of({ periodo: "3-meses" }).mode).toBe("months");
+    expect(of({ periodo: "custom", from: "2026-11-03", to: "2026-11-09" })).toEqual({
+      mode: "run",
+      month: null,
+      running: false,
+    });
+    expect(of({ periodo: "custom", from: "2026-08-01", to: "2026-11-30" }).mode).toBe(
+      "months",
+    );
+  });
+});
+
 describe("one category's report", () => {
   it("opens on the period, account and currency it was opened from", () => {
     expect(

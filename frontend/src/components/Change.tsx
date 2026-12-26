@@ -18,6 +18,7 @@ export function Change({
   lowerIsBetter = false,
   percent = true,
   than,
+  size = "xs",
 }: {
   previous?: string | null;
   current: string;
@@ -27,6 +28,8 @@ export function Change({
   percent?: boolean;
   /** What it is compared with, «que en noviembre». */
   than?: string;
+  /** `sm` under the one figure of a screen. */
+  size?: "xs" | "sm";
 }) {
   if (previous === undefined || previous === null) return null;
   const change = changeBetween(previous, current, currency);
@@ -35,14 +38,17 @@ export function Change({
   // Nothing both times says nothing.
   if (change.sign === 0) {
     return signOf(current) === 0 ? null : (
-      <span className="text-faint text-xs">Sin cambio</span>
+      <span className={cn("text-faint", size === "sm" ? "text-sm" : "text-xs")}>
+        Sin cambio
+      </span>
     );
   }
 
   const good = lowerIsBetter ? change.sign < 0 : change.sign > 0;
   const tone = good ? "text-incoming" : "text-outgoing";
+  const text = size === "sm" ? "text-sm" : "text-xs";
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-1 text-xs">
+    <span className={cn("inline-flex flex-wrap items-baseline gap-x-1", text)}>
       <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
         <span aria-hidden className={tone}>
           {change.sign > 0 ? "↑" : "↓"}
@@ -52,7 +58,7 @@ export function Change({
           currency={currency}
           size="sm"
           tone={good ? "positive" : "negative"}
-          className="text-xs"
+          className={text}
         />
         {percent && change.percent ? (
           <span className={cn("tabular", tone)}>({change.percent})</span>

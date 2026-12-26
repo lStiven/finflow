@@ -11,12 +11,19 @@
  */
 
 import type { Currency } from "@/api/queries";
-import { currentMonthKey, dayStringOf, fromLocalInput, monthRange } from "@/lib/dates";
+import {
+  currentMonthKey,
+  dayStringOf,
+  fromLocalInput,
+  monthKeyOf,
+  monthRange,
+} from "@/lib/dates";
 import {
   intervalFor,
   PRESETS,
   type PresetId,
   type Range,
+  reportingNow,
   resolveRange,
   sameDaysBefore,
 } from "@/lib/periods";
@@ -29,11 +36,15 @@ export type ReportSearch = {
   to?: string;
   cuenta?: string;
   moneda?: string;
+  /** Against the average of three months; absent, against the month before. */
+  comparar?: "promedio";
   /** Series switched off in the chart, `ingresos,mercado`. */
   ocultas?: string;
 };
 
 const DEFAULT_PERIOD: PresetId = "mes";
+/** Past this, custom dates read better month by month than day by day. */
+const LONGEST_RUN_DAYS = 45;
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
@@ -80,6 +91,7 @@ export function parseSearch(raw: Record<string, unknown>): ReportSearch {
       typeof raw.moneda === "string" && /^[A-Z]{3}$/.test(raw.moneda)
         ? raw.moneda
         : undefined,
+    comparar: raw.comparar === "promedio" ? "promedio" : undefined,
     ocultas: hiddenOrNothing(raw.ocultas),
   });
 }
@@ -110,9 +122,24 @@ export function resolveView(search: ReportSearch, holdings: Holdings): View {
     resolveRange(DEFAULT_PERIOD) ?? { from: 0, to: 86_400 };
   const held = holdings.net_worth.map((entry) => entry.currency);
 
+  const month =
+    preset === "mes" || preset === "mes-pasado" ? monthKeyOf(range.from) : null;
+  const previous = sameDaysBefore(range, { yearly: preset === "ano" });
+  const averaged = month !== null && search.comparar === "promedio";
+
   return {
     range,
-    previous: sameDaysBefore(range, { yearly: preset === "ano" }),
+    running: range.to >= reportingNow(),
+    mode:
+      month !== null ||
+      (preset === "custom" && range.to - range.from <= LONGEST_RUN_DAYS * 86_400)
+        ? "run"
+        : "months",
+    month,
+    previous,
+    windows: averaged
+      ? [1, 2, 3].map((times) => sameDaysBefore(range, { times }))
+      : [previous],
     currency: (search.moneda && held.includes(search.moneda)
       ? search.moneda
       : (held[0] ?? "COP")) as Currency,

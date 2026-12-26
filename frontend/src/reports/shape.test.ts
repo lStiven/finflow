@@ -27,6 +27,10 @@ const SEPTEMBER_START = 1_788_238_800;
 const VIEW: View = {
   range: { from: AUGUST_START, to: SEPTEMBER_START },
   previous: { from: 1_782_882_000, to: AUGUST_START },
+  windows: [{ from: 1_782_882_000, to: AUGUST_START }],
+  running: false,
+  mode: "run",
+  month: "2026-08",
   currency: "COP",
   interval: "week",
 };

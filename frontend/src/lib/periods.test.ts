@@ -177,6 +177,19 @@ describe("sameDaysBefore", () => {
     });
   });
 
+  it("goes further back from the range itself, past a month that was shorter", () => {
+    const january = atLocal("2026-03-31T15:30", () => {
+      const range = resolveRange("mes");
+      if (!range) throw new Error("no range");
+      return sameDaysBefore(range, { times: 2 });
+    });
+
+    expect(january).toEqual({
+      from: bogota("2026-01-01T00:00"),
+      to: bogota("2026-01-31T16:00"),
+    });
+  });
+
   it("compares this year with the same days of the last one", () => {
     const previous = atLocal("2026-03-10T08:15", () => {
       const range = resolveRange("ano");

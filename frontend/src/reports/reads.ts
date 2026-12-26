@@ -1,0 +1,149 @@
+/**
+ * The reads behind Reportes, in one place, so the loader asks for exactly what
+ * the screen subscribes to.
+ *
+ * Every one carries the same currency and account, which is what makes the
+ * figures agree with each other. `transfers: "exclude"` is on all of them for
+ * the same reason: money moved between the owner's own accounts is neither
+ * spending nor income, and counting it would report a card payment as the
+ * period's largest expense and again as income on the card.
+ *
+ * The earlier windows are read on their own instead of with the API's
+ * `compare`, whose window is the days just before and not the same days: see
+ * `sameDaysBefore`.
+ */
+
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  allowanceQuery,
+  billsBetweenQuery,
+  categoriesQuery,
+  summaryQuery,
+  transactionsQuery,
+} from "@/api/queries";
+import { currentMonthKey, dayStringOf, monthKeyMinus, monthRange } from "@/lib/dates";
+import type { Range } from "@/lib/periods";
+import type { View } from "@/reports/shape";
+import {
+  type Comparison,
+  closedComparison,
+  monthsStanding,
+  usableBills,
+} from "@/reports/standing";
+
+const TOP_MERCHANTS = 6;
+const BIGGEST = 5;
+const MONTH = 31 * 86_400;
+
+/** What every read of a view has in common. */
+export function scopeFor(view: View, { from, to }: Range = view.range) {
+  return {
+    from,
+    to,
+    currency: view.currency,
+    account_id: view.accountId,
+    transfers: "exclude" as const,
+  };
+}
+
+export function spendingFor(view: View, range: Range = view.range) {
+  return { ...scopeFor(view, range), direction: "outgoing" as const };
+}
+
+/**
+ * From where the days are read: far enough back to draw every comparison on
+ * offer, so changing it asks for nothing but its own total, and a month more
+ * to know whether somebody was already here when the first of them began.
+ */
+function daysFrom(view: View): number {
+  const back = view.month ? monthRange(monthKeyMinus(view.month, 4))?.from : undefined;
+  return (
+    back ?? Math.min(view.range.from, ...view.windows.map(({ from }) => from)) - MONTH
+  );
+}
+
+export function readsFor(view: View) {
+  const spending = spendingFor(view);
+
+  return {
+    days: summaryQuery("day", {
+      ...scopeFor(view),
+      from: view.mode === "months" ? view.range.from - MONTH : daysFrom(view),
+    }),
+    categories: summaryQuery("category", { ...spending, order: "amount" }),
+    /** One per window it is compared with, in the same order. */
+    earlier: view.windows.map((window) =>
+      summaryQuery("category", { ...spendingFor(view, window), order: "amount" }),
+    ),
+    merchants: summaryQuery("merchant", {
+      ...spending,
+      order: "amount",
+      top: TOP_MERCHANTS,
+    }),
+    weekday: summaryQuery("weekday", spending),
+    biggest: transactionsQuery({ ...spending, sort: "amount", limit: BIGGEST }),
+    bills: billsBetweenQuery(
+      dayStringOf(view.range.from),
+      dayStringOf(
+        Math.max(view.range.to, monthRange(currentMonthKey())?.to ?? view.range.to) - 1,
+      ),
+    ),
+  };
+}
+
+/** The two groupings behind «Qué cambió» over several months. */
+export function closedReads(view: View, comparison: Comparison) {
+  return {
+    now: summaryQuery("category", {
+      ...spendingFor(view, comparison.now),
+      order: "amount",
+    }),
+    before: summaryQuery("category", {
+      ...spendingFor(view, comparison.before),
+      order: "amount",
+    }),
+  };
+}
+
+/**
+ * Everything the screen draws, asked for together.
+ *
+ * The bills and the plan are extras: without them the card says less, and it
+ * still says how much was spent. `staleTime: "static"` so coming back paints
+ * from cache instead of holding the route on every read again.
+ */
+export async function loadReport(client: QueryClient, view: View): Promise<void> {
+  const reads = readsFor(view);
+  const cached = { staleTime: "static" } as const;
+  const bills = client.query({ ...reads.bills, ...cached }).catch(() => null);
+  const days = client.query({ ...reads.days, ...cached });
+
+  await Promise.all([
+    days,
+    bills,
+    client.query({ ...reads.categories, ...cached }),
+    ...reads.earlier.map((read) => client.query({ ...read, ...cached })),
+    client.query({ ...reads.merchants, ...cached }),
+    client.query({ ...reads.weekday, ...cached }),
+    client.query({ ...reads.biggest, ...cached }),
+    client.query(categoriesQuery),
+    view.running && view.month
+      ? client.query({ ...allowanceQuery, ...cached }).catch(() => null)
+      : null,
+  ]);
+
+  if (view.mode !== "months") return;
+  // Which months closed is read off the days, so these two wait for them.
+  const comparison = closedComparison(
+    monthsStanding(view, {
+      days: await days,
+      bills: usableBills(await bills, view),
+    }).over,
+  );
+  if (comparison === null) return;
+  const closed = closedReads(view, comparison);
+  await Promise.all([
+    client.query({ ...closed.now, ...cached }),
+    client.query({ ...closed.before, ...cached }),
+  ]);
+}

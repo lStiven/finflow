@@ -951,6 +951,12 @@
     transform-origin: left;
   }
 
+  /* A block as tall as the plot, moved up by `--from` and cut to `--size`. */
+  .column-part {
+    transform: translateY(var(--from, 0%)) scaleY(var(--size, 0));
+    transform-origin: bottom;
+  }
+
   .hold-fill {
     transform: scaleX(0);
     transform-origin: left;
@@ -1051,6 +1057,14 @@
 
       @starting-style {
         transform: scaleX(0);
+      }
+    }
+
+    .column-part {
+      transition: transform var(--time-card) var(--ease-settle);
+
+      @starting-style {
+        transform: translateY(0) scaleY(0);
       }
     }
 

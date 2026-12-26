@@ -1690,6 +1690,42 @@ export const billsQuery = (month: string | null = null) =>
     },
   });
 
+/** The API refuses a wider window than this. */
+const WIDEST_BILL_WINDOW_DAYS = 400;
+
+/**
+ * The bills of any stretch, for what a report calls fixed spending.
+ *
+ * A month wider at each end than what is asked for: a charge belongs to the
+ * month its money moved, and somebody pays November's rent in December. When
+ * that does not fit, it is the oldest days that are given up.
+ */
+export const billsBetweenQuery = (from: string, to: string) => {
+  const day = 86_400_000;
+  const until = Date.parse(`${to}T00:00:00Z`) + 31 * day;
+  const since = Math.max(
+    Date.parse(`${from}T00:00:00Z`) - 31 * day,
+    until - (WIDEST_BILL_WINDOW_DAYS - 1) * day,
+  );
+  const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+  return queryOptions({
+    queryKey: [...queryKeys.bills, "between", iso(since), iso(until)],
+    queryFn: () =>
+      unwrap(
+        api.GET("/financial/bills", {
+          params: {
+            query: {
+              timezone: DISPLAY_TIMEZONE,
+              since: iso(since),
+              until: iso(until),
+            },
+          },
+        }),
+      ),
+  });
+};
+
 export function useDeclareBill(): UseMutationResult<Bill, Error, DeclareBillBody> {
   const client = useQueryClient();
   return useMutation({

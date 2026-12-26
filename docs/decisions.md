@@ -2536,8 +2536,8 @@ to whatever ends up serving the bundle, which the bundle is not told.
 
 ### Reportes, the screen (2026-09-02)
 
-- **Charts are boxes, not SVG — the ring and the sparkline stay the
-  exception.** Those two are geometry, so they earn a `viewBox`. Columns and
+- **Charts are boxes, not SVG — the ring, the sparkline and the running total
+  stay the exception.** Those are geometry, so they earn a `viewBox`. Columns and
   bars are rectangles on a baseline, and ordinary layout gives them three
   things SVG would have to reinvent: hit targets big enough to hover on a
   phone, an axis band that grows with its labels instead of being clipped by
@@ -2597,6 +2597,30 @@ to whatever ends up serving the bundle, which the bundle is not told.
   is stored is the choice by name, never an amount and never the days «este
   mes» meant. Per device on purpose: syncing it needs an endpoint, and it was
   left for later.
+
+- **«Cierre estimado» leaves two things out on purpose.** It is what was
+  spent, plus the bills still due this month, plus the days left at the pace
+  of everything that was *not* a bill: the rent of the 1st inside that pace
+  would be charged again a little each day. A bill is matched by the day its
+  money moved (`settled_at` with a `movement_id`), not by the day it was due.
+  An overdue bill nobody answered for is counted and linked, never added: it
+  may have been paid already and be inside the spending. Nothing is estimated
+  before the 7th, without a whole month behind, or with one account chosen
+  when some bill names none.
+
+- **Over several months the question is what a normal one costs.** A running
+  total of half a year only goes up. So each month is a column and the figure
+  is the average of the months that closed and were lived whole; months before
+  the first movement are not months of nothing, and «Qué cambió» compares the
+  last closed one with the ones before it. For the same reason a month begun
+  half way is still compared, as Resumen does, but says since when there is
+  data, and offers no estimate and no list of changes.
+
+- **«Qué cambió» says how often, never why.** «Por 3 compras más» appears only
+  when buying more often explains at least half of the difference at the usual
+  size; otherwise both counts are given. Declaring a bill is offered only in
+  categories that are paid and not bought: clothes every month look like a
+  series to the detector, and are not a bill.
 
 - **The interval is derived from the range, never picked per chart.** Filters
   belong in one row that scopes everything below it, so a per-chart control

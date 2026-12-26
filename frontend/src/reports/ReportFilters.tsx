@@ -1,4 +1,10 @@
-import { CalendarRange, Coins, RotateCcw, Wallet } from "lucide-react";
+import {
+  CalendarRange,
+  Coins,
+  GitCompareArrows,
+  RotateCcw,
+  Wallet,
+} from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import type { Account } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
@@ -55,6 +61,23 @@ export function ReportFilters({
           value={view.currency}
           onChange={(moneda) => onChange({ moneda })}
         />
+        {view.month ? (
+          <Select
+            variant="pill"
+            icon={GitCompareArrows}
+            label="Comparar"
+            value={search.comparar ?? ""}
+            onChange={(event) =>
+              onChange({
+                comparar: event.target.value === "promedio" ? "promedio" : undefined,
+              })
+            }
+            options={[
+              { value: "", label: "Contra el mes anterior" },
+              { value: "promedio", label: "Contra el promedio de 3 meses" },
+            ]}
+          />
+        ) : null}
       </div>
 
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">

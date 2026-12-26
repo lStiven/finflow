@@ -20,7 +20,13 @@ import type {
 import type { ColumnBucket, ColumnSeries } from "@/components/charts/Columns";
 import { categoryTone, REMAINDER_FILL } from "@/components/charts/palette";
 import type { RowTarget } from "@/components/charts/RankedBars";
-import { DISPLAY_TIMEZONE, dayStringOf, formatDate, formatMonthKey } from "@/lib/dates";
+import {
+  DISPLAY_TIMEZONE,
+  dayStringOf,
+  formatDate,
+  formatMonthKey,
+  monthRange,
+} from "@/lib/dates";
 import { dividedBy, sumOf, toChartValue } from "@/lib/money";
 import type { Range } from "@/lib/periods";
 
@@ -28,8 +34,22 @@ const DAY = 86_400;
 
 export type View = {
   range: Range;
-  /** The same days one period earlier, which every change is measured against. */
+  /** Still being lived: it ends now and not at its last day. */
+  running: boolean;
+  /**
+   * `run` is one stretch followed day by day; `months` is several months, where
+   * the question is what a normal one costs.
+   */
+  mode: "run" | "months";
+  /** The one calendar month it is, when it is one. */
+  month: string | null;
+  /** The same days one period earlier. */
   previous: Range;
+  /**
+   * What every change is measured against: the previous period, or the three
+   * before it, which are averaged. Never empty.
+   */
+  windows: Range[];
   currency: Currency;
   accountId?: string;
   interval: TrendInterval;
@@ -74,7 +94,7 @@ export function drilldown(view: View, extra: Record<string, unknown> = {}) {
     // day, so the day named here is the one the last second falls in.
     to: dayStringOf(view.range.to - 1),
     account: view.accountId,
-    transfers: "exclude",
+    transfers: "exclude" as const,
     ...extra,
   };
 }
@@ -98,6 +118,19 @@ export function bucketDrilldown(
     from: dayStringOf(from),
     to: dayStringOf(to - 1),
   };
+}
+
+/** One month of the period as a list, never past the period's own ends. */
+export function monthDrilldown(view: View, month: string) {
+  const whole = monthRange(month);
+  return bucketDrilldown(
+    view,
+    {
+      starts_at: whole?.from ?? view.range.from,
+      ends_at: whole?.to ?? view.range.to,
+    },
+    { direction: "outgoing" },
+  );
 }
 
 /**

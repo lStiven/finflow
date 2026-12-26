@@ -5,17 +5,18 @@
  *   just web             # the frontend, in another terminal
  *   just e2e-reportes    # this
  *
- * UX-11 made the run over time navigable: choosing a column offers its
- * movements. The run the page draws is captured as the page received it, so
- * the check is against exactly what was on screen:
+ * What the page says is read off the page and checked against the API's own
+ * rows, to the peso:
  *
- * 1. **Choosing a column does not leave the screen** — on a phone that tap is
- *    also the one that shows the figures — and offers its movements below.
- * 2. **The list behind a column adds up to it**: the API's rows for the
- *    link's filter sum to the column's own incoming and outgoing, to the peso.
- * 3. **Balance opens both directions** of the period, and nothing else.
+ * 1. **Choosing a month does not leave the screen** — on a phone that tap is
+ *    also the one that shows the figures — and offers its movements, which add
+ *    up to what the chart says for it.
+ * 2. **«Entró» opens both directions** of the period, and nothing else, and
+ *    they add up to what went in and out.
+ * 3. **Each sentence of «Qué cambió» opens its movements** and offers one
+ *    thing to do; the estimated close is the sum it shows.
  * 4. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
- * 5. **Another month stays that month** through «Por categoría» and on to
+ * 5. **Another month stays that month** through a category's report and on to
  *    Transacciones.
  * 6. **It opens as it was left**: a link, then the last view, then this month;
  *    «Atrás» undoes one change and «Volver a este mes» forgets the view.
@@ -199,94 +200,143 @@ async function main() {
   try {
     const call = client(await signIn(page));
 
-    // The run the cashflow chart draws, exactly as the page received it.
-    const flowArrived = page.waitForResponse(
-      (response) =>
-        response.url().includes("/financial/trends") &&
-        response.url().includes("dimension=none") &&
-        response.ok(),
-    );
-    await page.goto(`${WEB}/reportes`, { waitUntil: "networkidle" });
-    const flow = await (await flowArrived).json();
+    const pesosIn = (text) =>
+      [...text.matchAll(/\$\s*([\d.]+)/g)].map((found) =>
+        Number(found[1].replaceAll(".", "")),
+      );
 
-    // The column with the most spending, so the check has something to add.
-    const outgoingAt = (index) =>
-      Number(flow.series[0]?.points[index]?.totals[0]?.outgoing ?? 0);
-    const incomingAt = (index) =>
-      Number(flow.series[0]?.points[index]?.totals[0]?.incoming ?? 0);
-    let index = 0;
-    for (let at = 0; at < flow.buckets.length; at++) {
-      if (outgoingAt(at) > outgoingAt(index)) index = at;
+    // ---------------------------------- a month of the chart, and its movements
+    await page.goto(`${WEB}/reportes?periodo=6-meses`, { waitUntil: "networkidle" });
+    const chart = page.getByRole("slider", { name: "Gasto de cada mes" });
+    await chart.focus();
+    const count = Number(await chart.getAttribute("aria-valuemax"));
+    let best = { at: 0, total: 0 };
+    await page.keyboard.press("Home");
+    for (let at = 0; at < count; at++) {
+      const [total] = pesosIn(await chart.getAttribute("aria-valuetext"));
+      if (total > best.total) best = { at, total };
+      await page.keyboard.press("ArrowRight");
     }
-    note(`columna ${index + 1} de ${flow.buckets.length} (${flow.interval})`);
+    note(`mes ${best.at + 1} de ${count}, con ${best.total} pesos`);
 
-    const panel = page
-      .locator("div.surface")
-      .filter({ has: page.getByRole("heading", { name: "Flujo de caja" }) });
-    check(
-      "antes de elegir, la gráfica dice que se puede tocar",
-      await panel.getByText("Toca una columna para ver sus movimientos.").isVisible(),
-      true,
+    // Now with a finger, on the middle of that column.
+    const plot = await chart.boundingBox();
+    await page.mouse.click(
+      plot.x + (plot.width * (best.at + 0.5)) / count,
+      plot.y + plot.height / 2,
     );
-
-    const column = panel.locator("button[aria-pressed]").nth(index);
-    await column.click();
     check(
-      "elegir una columna no sale de la pantalla",
+      "elegir un mes no sale de la pantalla",
       new URL(page.url()).pathname,
       "/reportes",
     );
     check(
-      "y queda marcada como elegida",
-      await column.getAttribute("aria-pressed"),
-      "true",
+      "y lo dice en palabras",
+      pesosIn(await chart.getAttribute("aria-valuetext"))[0],
+      best.total,
     );
 
-    const link = panel.getByRole("link", { name: /^Ver los movimientos de / });
-    await link.waitFor({ timeout: 5_000 });
+    const link = page.getByRole("link", { name: /^Ver los movimientos de / });
     const { params, query } = filtersOf(await link.getAttribute("href"));
     check("ofrece sus movimientos, sin traslados", params.get("transfers"), "exclude");
-
     const sums = await sumsOf(call, query);
     check(
-      "y esas filas suman lo que dibuja la columna (ingresos y gastos)",
+      "y esas filas suman lo que dice la gráfica",
       [sums.incoming, sums.outgoing],
-      [incomingAt(index), outgoingAt(index)],
+      [0, best.total],
     );
 
     await link.click();
     await page.waitForURL((url) => url.pathname === "/transacciones");
     check(
-      "tocar el enlace abre la lista de ese periodo",
+      "tocar el enlace abre la lista de ese mes",
       new URL(page.url()).searchParams.get("from"),
       params.get("from"),
     );
     await page.goBack({ waitUntil: "networkidle" });
 
-    // ---------------------------------------- Balance: both directions
-    const balance = page.getByRole("link", { name: /^Balance/ });
-    const balanceHref = await balance.getAttribute("href");
-    const balanceParams = new URL(balanceHref, "http://x").searchParams;
+    // ------------------------------------------ «Entró»: both directions
+    await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "networkidle" });
+    const running = page.getByRole("slider", { name: "Gasto acumulado, día por día" });
+    const [spentToday] = pesosIn(await running.getAttribute("aria-valuetext"));
+    const fact = page.getByRole("button", { name: /^Entró/ });
+    const [cameIn] = pesosIn(await fact.innerText());
+    await fact.click();
+    const both = filtersOf(
+      await page
+        .getByRole("link", { name: "Ver lo que entró y salió" })
+        .getAttribute("href"),
+    );
     check(
-      "«Balance» abre las dos direcciones del periodo, sin traslados",
-      [balanceParams.has("direction"), balanceParams.get("transfers")],
+      "«Entró» abre las dos direcciones del periodo, sin traslados",
+      [both.params.has("direction"), both.params.get("transfers")],
       [false, "exclude"],
     );
+    const month = await sumsOf(call, both.query);
+    check(
+      "y suman lo que entró y el último punto de la gráfica",
+      [month.incoming, month.outgoing],
+      [cameIn, spentToday],
+    );
+
+    // ------------------------------ the estimate, and one sentence of changes
+    const closing = page.getByRole("button", { name: /^Cierre estimado/ });
+    if ((await closing.count()) > 0) {
+      await closing.click();
+      const panel = page.locator(
+        `[id="${await closing.getAttribute("aria-controls")}"]`,
+      );
+      const parts = pesosIn(await panel.locator("dl").innerText());
+      const said = parts.pop();
+      check(
+        "el cierre estimado es la suma que muestra",
+        Math.abs(parts.reduce((sum, part) => sum + part, 0) - said) <= parts.length,
+        true,
+      );
+    } else {
+      note("sin cierre estimado: faltan días o un mes completo antes");
+    }
+    const sentence = page.getByRole("button", { name: /(más|menos) que en / }).first();
+    if ((await sentence.count()) > 0) {
+      await sentence.click();
+      const panel = page.locator(
+        `[id="${await sentence.getAttribute("aria-controls")}"]`,
+      );
+      await panel.getByRole("listitem").first().waitFor();
+      check(
+        "una frase de «Qué cambió» abre sus movimientos",
+        (await panel.getByRole("listitem").count()) > 0,
+        true,
+      );
+    } else {
+      note("nada importante cambió este mes");
+    }
 
     check("a 390 px Reportes no se va de lado", await sideways(page), false);
     await page.setViewportSize({ width: 320, height: 640 });
     check("ni a 320 px", await sideways(page), false);
 
-    // --------------------- another month, through «Por categoría», to the list
+    // ------------------------ another month, through a category, to the list
     // Both links used to open the running month whatever Reportes showed, so
     // somebody reading last month landed on this month's movements.
     await page.setViewportSize({ width: 390, height: 844 });
     const lastMonth = bogotaMonthKey(-1);
+    // The seeded person's last month has no merchant, so nothing in it opens a
+    // category's report. The page is told it was groceries; the way there and
+    // on to the list is what is checked.
+    const grouped = (url) => url.searchParams.get("group_by") === "category";
+    await page.route(grouped, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const group of body.groups) group.key ??= "groceries";
+      await route.fulfill({ response, json: body });
+    });
     await page.goto(`${WEB}/reportes?periodo=mes-pasado`, { waitUntil: "networkidle" });
-    await page.getByRole("link", { name: "Por categoría", exact: true }).click();
+    await page.locator('a[href*="/reportes/categoria"][href*="c="]').first().click();
     await page.waitForURL((url) => url.pathname === "/reportes/categoria");
+    await page.unroute(grouped);
     check(
-      "«Por categoría» abre el mes que Reportes estaba mostrando",
+      "una categoría abre el mes que Reportes estaba mostrando",
       unquoted(new URL(page.url()).searchParams.get("mes")),
       lastMonth,
     );
@@ -408,7 +458,7 @@ async function main() {
   console.log(steps.join("\n"));
   console.log(
     failures === 0
-      ? "\ne2e reportes: todo bien. Cada columna abre lo que la forma, y suma lo mismo."
+      ? "\ne2e reportes: todo bien. Cada cifra abre lo que la forma, y suma lo mismo."
       : `\ne2e reportes: ${failures} problema(s).`,
   );
   process.exitCode = failures === 0 ? 0 : 1;

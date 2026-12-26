@@ -163,14 +163,44 @@ export function averageOf(amounts: readonly string[]): string | null {
 
 /** A decimal string over a whole number, to the cent; null for less than one. */
 export function dividedBy(amount: string, parts: number): string | null {
-  const scaled = toScaled(amount);
-  if (scaled === null || !Number.isInteger(parts) || parts < 1) return null;
+  return shareOf(amount, 1, parts);
+}
 
-  const cent = 10n ** BigInt(SCALE - 2) * BigInt(parts);
-  const negative = scaled < 0n;
-  const cents = ((negative ? -scaled : scaled) * 2n + cent) / (cent * 2n);
-  const digits = cents.toString().padStart(3, "0");
-  return `${negative && cents > 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+/**
+ * `amount × part ÷ whole`, to the cent: what «five days at this pace» comes to.
+ *
+ * One division at the end, so a daily rate is never rounded first and then
+ * multiplied by its own error.
+ */
+export function shareOf(amount: string, part: number, whole: number): string | null {
+  const scaled = toScaled(amount);
+  if (scaled === null || !Number.isInteger(part) || part < 0) return null;
+  if (!Number.isInteger(whole) || whole < 1) return null;
+
+  const cent = 10n ** BigInt(SCALE - 2) * BigInt(whole);
+  const cents = halfAway(scaled * BigInt(part), cent);
+  const digits = (cents < 0n ? -cents : cents).toString().padStart(3, "0");
+  return `${cents < 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+/** To the nearest multiple of a whole `unit`: how an estimate should read. */
+export function roundedTo(amount: string, unit: number): string | null {
+  const scaled = toScaled(amount);
+  if (scaled === null || !Number.isInteger(unit) || unit < 1) return null;
+  const step = 10n ** BigInt(SCALE) * BigInt(unit);
+  return fromScaled(halfAway(scaled, step) * step);
+}
+
+/** Integer division rounded half away from zero. */
+function halfAway(value: bigint, by: bigint): bigint {
+  const size = value < 0n ? -value : value;
+  const rounded = (size * 2n + by) / (by * 2n);
+  return value < 0n ? -rounded : rounded;
+}
+
+/** -1, 0 or 1 as `left` is less than, equal to or more than `right`. */
+export function compareAmounts(left: string, right: string): -1 | 0 | 1 {
+  return signOf(differenceOf(left, right) ?? "0");
 }
 
 export type BalanceReading = {
