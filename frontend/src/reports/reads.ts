@@ -114,6 +114,14 @@ export function closedReads(view: View, comparison: Comparison) {
   };
 }
 
+/** The month that closed, by category, for its recap. */
+export function recapRead(view: View, month: string) {
+  return summaryQuery("category", {
+    ...spendingFor(view, monthRange(month) ?? view.range),
+    order: "amount",
+  });
+}
+
 /**
  * Everything the screen draws, asked for together.
  *
@@ -121,7 +129,12 @@ export function closedReads(view: View, comparison: Comparison) {
  * still says how much was spent. `staleTime: "static"` so coming back paints
  * from cache instead of holding the route on every read again.
  */
-export async function loadReport(client: QueryClient, view: View): Promise<void> {
+export async function loadReport(
+  client: QueryClient,
+  view: View,
+  /** The month to recap over it, when there is one. */
+  recap: string | null = null,
+): Promise<void> {
   const reads = readsFor(view);
   const cached = { staleTime: "static" } as const;
   const bills = client.query({ ...reads.bills, ...cached }).catch(() => null);
@@ -136,6 +149,9 @@ export async function loadReport(client: QueryClient, view: View): Promise<void>
     ...reads.earlier.map((read) => client.query({ ...read, ...cached })),
     client.query({ ...reads.merchants, ...cached }),
     client.query(categoriesQuery),
+    recap
+      ? client.query({ ...recapRead(view, recap), ...cached }).catch(() => null)
+      : null,
     view.running && view.month
       ? client.query({ ...allowanceQuery, ...cached }).catch(() => null)
       : null,

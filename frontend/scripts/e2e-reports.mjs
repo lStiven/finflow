@@ -22,6 +22,7 @@
  *    Transacciones.
  * 7. **It opens as it was left**: a link, then the last view, then this month;
  *    «Atrás» undoes one change and «Volver a este mes» forgets the view.
+ * 8. **A view saved with a name** opens, changes its name and goes away.
  *
  * Read-only: it signs in as the seeded person and changes nothing.
  */
@@ -500,7 +501,54 @@ async function main() {
       true,
     );
 
+    // ------------------------------------------------- views with a name
     await page.goto(`${WEB}/reportes?periodo=6-meses`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Vistas" }).click();
+    const sheet = page.getByRole("dialog", { name: "Tus vistas" });
+    check(
+      "propone el nombre de lo que hay en pantalla",
+      await sheet.getByLabel("Nombre", { exact: true }).inputValue(),
+      "6 meses",
+    );
+    await sheet.getByLabel("Nombre", { exact: true }).fill("Medio año");
+    await sheet.getByRole("button", { name: "Guardar vista" }).click();
+    await sheet.getByRole("button", { name: "Cambiar el nombre de Medio año" }).click();
+    await sheet.getByLabel("Nombre de la vista").fill("Mi semestre");
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("button", { name: "Mi semestre", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+
+    await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Vistas" }).click();
+    await sheet.getByRole("button", { name: "Mi semestre", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("periodo") === "6-meses");
+    await settled();
+    check(
+      "una vista guardada se abre por su nombre",
+      await period.innerText(),
+      "6 meses",
+    );
+
+    await page.getByRole("button", { name: "Vistas" }).click();
+    await sheet.getByRole("button", { name: "Borrar Mi semestre" }).click();
+    await sheet.getByRole("button", { name: "Deshacer" }).click();
+    check(
+      "borrar se puede deshacer",
+      await sheet.getByRole("button", { name: "Mi semestre", exact: true }).count(),
+      1,
+    );
+    await sheet.getByRole("button", { name: "Borrar Mi semestre" }).click();
+    check(
+      "y borrada no queda en el dispositivo",
+      await page.evaluate(() =>
+        Object.keys(localStorage).some((key) =>
+          key.startsWith("finflow.report-views."),
+        ),
+      ),
+      false,
+    );
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
     await back.click();
     await page.waitForURL((url) => url.search === "");
     await settled();

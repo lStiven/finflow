@@ -2641,6 +2641,13 @@ to whatever ends up serving the bundle, which the bundle is not told.
   and fans out the rest — almost always a cache hit, since every screen loads
   it. They each scan the user's partition; at this deployment's volume
   that is the same cost the dashboard already pays six times over.
+- **Named views live in this device, and so does «ya vi el cierre».** They
+  hold the address and never an amount, so nothing about somebody's money is
+  written outside the API. Deleting one offers «Deshacer» instead of asking
+  first: it is a name, and it comes back whole. Sharing them between devices
+  needs an endpoint, which was left out on purpose. The recap of the month that
+  closed shows for its first seven days, only over the view nobody has touched,
+  and once closed it does not come back for that month.
 
 ### Frontend (2026-08-29)
 

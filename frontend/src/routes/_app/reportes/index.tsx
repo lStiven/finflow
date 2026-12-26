@@ -17,6 +17,8 @@
 
 import { useQuery, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Bookmark } from "lucide-react";
+import { useState } from "react";
 import {
   type Account,
   accountsQuery,
@@ -24,28 +26,37 @@ import {
   categoriesQuery,
   type SummaryGroup,
 } from "@/api/queries";
+import { useAuth } from "@/auth/AuthContext";
 import { PageHeader, type PageHelp } from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
+import { currentMonthKey, monthKeyMinus } from "@/lib/dates";
 import { isZero } from "@/lib/money";
 import { categoryLabels, labelFrom } from "@/merchants/categories";
 import { useAskedSearch } from "@/navigation/useAskedSearch";
 import { ActiveFilters } from "@/reports/ActiveFilters";
 import { daysOf } from "@/reports/days";
 import { Explorer } from "@/reports/Explorer";
-import { HowAmIDoing } from "@/reports/HowAmIDoing";
+import { HowAmIDoing, TEXT_LINK } from "@/reports/HowAmIDoing";
+import { RecapCard } from "@/reports/RecapCard";
 import { ReportFilters } from "@/reports/ReportFilters";
-import { closedReads, loadReport, readsFor } from "@/reports/reads";
+import { closedReads, loadReport, readsFor, recapRead } from "@/reports/reads";
+import { recapOf, wantsRecap } from "@/reports/recap";
+import { markRecapSeen, recapSeen, suggestedName } from "@/reports/savedViews";
 import { isWhole, type View } from "@/reports/shape";
 import {
   allowanceFor,
   type Comparison,
   closedComparison,
+  monthName,
   monthsStanding,
   runStanding,
   usableBills,
   within,
 } from "@/reports/standing";
+import { Views } from "@/reports/ViewsSheet";
 import {
   hiddenKeys,
   lastView,
@@ -90,10 +101,16 @@ export const Route = createFileRoute("/_app/reportes/")({
     await loadReport(
       context.queryClient,
       resolveView(deps, holdingsOf(accounts, vocabulary)),
+      recapFor(context.session?.userId, deps),
     );
   },
   component: ReportsScreen,
 });
+
+/** The month to recap over this view, or null when there is none to show. */
+function recapFor(userId: string | undefined, search: ReportSearch): string | null {
+  return userId ? wantsRecap(search, (month) => recapSeen(userId, month)) : null;
+}
 
 /** What an address is checked against: what this person really has. */
 function holdingsOf(
@@ -115,6 +132,8 @@ function ReportsScreen() {
   const { data: vocabulary } = useSuspenseQuery(categoriesQuery);
   const holdings = holdingsOf(accounts, vocabulary);
   const view = resolveView(search, holdings);
+  const { session } = useAuth();
+  const userId = session?.userId;
   /*
    * What was just chosen, while its figures load. The controls answer at once
    * and the figures already on screen stay, dimmed, until the new ones land.
@@ -153,6 +172,23 @@ function ReportsScreen() {
     view.mode === "run"
       ? runStanding(view, { days, lived, earlier, bills: known, about })
       : monthsStanding(view, { days, lived, bills: known, about });
+  const [closedRecap, setClosedRecap] = useState(false);
+  const recapped = closedRecap ? null : recapFor(userId, search);
+  const { data: recapGroups } = useQuery({
+    ...recapRead(view, recapped ?? currentMonthKey()),
+    enabled: recapped !== null,
+  });
+  const recap =
+    recapped && recapGroups
+      ? recapOf({
+          month: recapped,
+          lived,
+          categories: recapGroups,
+          currency: view.currency,
+        })
+      : null;
+  const [viewing, setViewing] = useState(false);
+
   const empty = isZero(standing.spent) && isZero(standing.incoming);
   // Every merchant is one row and every day has nothing before it.
   const comparable = !view.merchantId && !view.day;
@@ -163,7 +199,30 @@ function ReportsScreen() {
         title="Reportes"
         lead="En qué se va tu plata, y cómo cambia."
         help={HELP}
+        actions={
+          <Button
+            variant="ghost"
+            onClick={() => setViewing(true)}
+            className="min-h-11 py-2"
+          >
+            <Bookmark className="size-4 text-cyan" aria-hidden />
+            Vistas
+          </Button>
+        }
       />
+
+      {recap ? (
+        <RecapCard
+          recap={recap}
+          currency={view.currency}
+          previousName={monthName(monthKeyMinus(recap.month, 1))}
+          nameOf={nameOf}
+          onClose={() => {
+            setClosedRecap(true);
+            if (userId) markRecapSeen(userId, recap.month);
+          }}
+        />
+      ) : null}
 
       <ReportFilters
         search={chosen}
@@ -190,10 +249,12 @@ function ReportsScreen() {
         )}
       >
         {empty ? (
-          isWhole(view) ? (
-            <NothingHere />
-          ) : (
+          !isWhole(view) ? (
             <NothingFiltered />
+          ) : lived.groups.length > 0 ? (
+            <NothingYet />
+          ) : (
+            <NothingHere />
           )
         ) : (
           <>
@@ -255,6 +316,24 @@ function ReportsScreen() {
           </>
         )}
       </div>
+
+      <Sheet open={viewing} onClose={() => setViewing(false)} title="Tus vistas">
+        {userId ? (
+          <Views
+            userId={userId}
+            search={chosen}
+            suggestion={suggestedName(chosen, {
+              category: view.category && nameOf(view.category),
+              merchant,
+              account: accounts.accounts.find(({ id }) => id === view.accountId)?.name,
+            })}
+            onOpen={(search) => {
+              setViewing(false);
+              navigate({ search });
+            }}
+          />
+        ) : null}
+      </Sheet>
     </div>
   );
 }
@@ -264,7 +343,7 @@ const HELP: PageHelp = {
   points: [
     "Toca una categoría, un comercio o un día y toda la pantalla habla solo de eso. La «x» lo quita.",
     "Reportes recuerda en este dispositivo cómo lo dejaste. «Volver a este mes» lo borra.",
-    "Pasar plata entre tus cuentas no aparece como gasto.",
+    "En «Vistas» le pones nombre a lo que miras seguido. Pasar plata entre tus cuentas no aparece como gasto.",
   ],
 };
 
@@ -330,6 +409,19 @@ function NothingFiltered() {
       <p className="mt-1 text-muted text-sm">
         Quita un filtro de los de arriba, o cambia el periodo.
       </p>
+    </Card>
+  );
+}
+
+/** The first days of a month, for somebody who has others behind. */
+function NothingYet() {
+  return (
+    <Card lift={false}>
+      <h2 className="font-medium">Todavía no hay movimientos en este periodo</h2>
+      <Link to="/reportes" search={{ periodo: "mes-pasado" }} className={TEXT_LINK}>
+        Ver el mes pasado
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
     </Card>
   );
 }
