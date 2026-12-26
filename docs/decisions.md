@@ -2546,13 +2546,24 @@ to whatever ends up serving the bundle, which the bundle is not told.
   a contact shadow that reads as a seam, because a heavy drop shadow on a
   ground this dark reads as dirt.
 
-- **A figure may count up; a figure at rest may not be a float.**
-  `CountUpMoney` interpolates through a float for the frames in between and
-  only those — the moment it lands, and for anyone who asked for reduced
-  motion, it renders the original decimal string through `Money`. It also
-  seeds its state at zero rather than null: the effect runs after the first
-  paint, so starting from the real amount would show the final figure, snap
-  to zero and count up to it again.
+- **A figure may roll into place; it is never a float, not even in between.**
+  `CountUpMoney` formats the decimal string with `formatMoney` and shifts one
+  CSS column of 0-9 per digit. The first version interpolated a `Number` for
+  the in-between frames; it was replaced because an amount must never pass
+  through a JavaScript number. The columns first paint at the `from` digits and
+  an effect arms them two frames later — arming in the first effect would show
+  the final figure, snap back and roll. Assistive technology reads an
+  `sr-only` copy of the final text; the columns are `aria-hidden`.
+
+- **The `prefers-reduced-motion: reduce` reset stays; new motion goes in
+  `no-preference`.** The brief was to put all motion under `no-preference`,
+  but the old classes cannot simply move there: `draw-check` rests at
+  `stroke-dashoffset: 1` (invisible) unless its animation ends, and the exit
+  classes (`menu-out`, `sheet-out`, `fade-out`) unmount on `animationend`,
+  which never fires if the animation never runs. The reset's 0.01 ms is what
+  keeps those firing. New motion (digit columns, and what follows) is declared
+  inside `no-preference`. Card lift needs `(hover: hover) and (pointer: fine)`,
+  so a touch screen no longer leaves a card lifted after a tap.
 
 - **A KPI that opens a list must bound it the same way.** The tiles report
   month to date, so the link they carry passes that month's date range.

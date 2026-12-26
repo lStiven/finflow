@@ -597,6 +597,13 @@ web-types: openapi
     cd {{frontend_dir}} && npx openapi-typescript ../docs/openapi.json \
         -o src/api/schema.d.ts
 
+# Fail if the committed types are not what the committed contract generates.
+# Needs only Node: it reads docs/openapi.json, never the running API.
+web-types-check:
+    cd {{frontend_dir}} && npx openapi-typescript ../docs/openapi.json \
+        -o src/api/schema.d.ts
+    git diff --exit-code -- frontend/src/api/schema.d.ts
+
 web-install:
     cd {{frontend_dir}} && npm install
 
@@ -894,16 +901,26 @@ web-check:
 web-fix:
     cd {{frontend_dir}} && npm run fix
 
+# What ships, not what only the tests or the editor use: a flaw in a dev tool
+# is not one in the deployed function. The frontend fails at `high`; Python has
+# no severity to filter by, so any known flaw in a runtime dependency fails.
+# CI runs each one only when its dependency files change.
+#
+# Audit the dependencies that are deployed, in both halves.
+audit: py-audit web-audit
+
+py-audit:
+    uv export --frozen --no-emit-project --no-dev --no-hashes -o /tmp/finflow-requirements.txt > /dev/null
+    uvx pip-audit -r /tmp/finflow-requirements.txt --no-deps --disable-pip
+
 # `npm audit` for vulnerabilities, plus the import-aware deprecation check
 # that `web-check` already runs. The `frontend-auditor` subagent does the
 # reading around these; this is the part that is just a command.
-#
-# Audit the frontend's dependencies.
 web-audit:
-    cd {{frontend_dir}} && npm audit && npm run check:deprecated
+    cd {{frontend_dir}} && npm audit --omit=dev --audit-level=high && npm run check:deprecated
 
 # Both halves, for a commit that touches the seam.
-check-all: prepare openapi-check web-check
+check-all: prepare openapi-check web-types-check web-check
 
 _require-env env_file:
     @test -f {{env_file}} || { \

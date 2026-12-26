@@ -59,6 +59,7 @@ import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Select } from "@/components/ui/Select";
+import { Tabs } from "@/components/ui/Tabs";
 import { storyOf } from "@/guides/stories";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
@@ -283,28 +284,13 @@ function ScopeTabs({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <div
-        role="tablist"
-        aria-label="Qué cuentas ver"
-        className="flex gap-1 rounded-xl border border-line bg-surface p-1"
-      >
-        {SCOPE_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={scope === tab.value}
-            onClick={() => onChange(tab.value)}
-            className={
-              scope === tab.value
-                ? "min-h-11 rounded-lg bg-accent-soft px-3.5 font-medium text-sm text-text transition-colors sm:min-h-9"
-                : "min-h-11 rounded-lg px-3.5 text-muted text-sm transition-colors hover:text-text sm:min-h-9"
-            }
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Qué cuentas ver"
+        value={scope}
+        options={SCOPE_TABS}
+        onChange={onChange}
+        compact
+      />
       {pending ? <Loader2 className="size-4 animate-spin text-faint" /> : null}
     </div>
   );

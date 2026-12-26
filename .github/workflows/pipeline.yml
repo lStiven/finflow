@@ -3,39 +3,31 @@
 # passed. A PR into master only runs the checks. See docs/ci.md for the
 # one-time setup this needs in AWS and GitHub.
 #
-#   checks  ── formato, lint, tipos, pruebas unitarias y de integración,
-#              contrato de la API, frontend, plantilla desplegable
-#   e2e     ── solo en master: la pila local entera en el runner, flujo de
-#              dos usuarios y todas las e2e en un navegador, pantallas incluidas
-#   deploy  ── backend y web juntos, smoke contra lo desplegado; si algo falla,
-#              vuelve a la última versión que pasó
+#   changes   ── qué tocó el cambio: backend, frontend, ambos o solo texto
+#   backend   ── formato, lint, tipos, pruebas, contrato de la API, plantilla
+#   frontend  ── formato, lint, tipos y pruebas de la web
+#   e2e       ── la pila local entera en el runner, flujo de dos usuarios y
+#                todas las e2e en un navegador; en PR y en master, no en dev
+#   checks    ── la puerta: el único check que exige la protección de master
+#   deploy    ── backend y web juntos, smoke contra lo desplegado; si algo falla,
+#                vuelve a la última versión que pasó
 #
-# Nothing reaches AWS until the first two are green, and no job of one
+# Nothing reaches AWS until the first ones are green, and no job of one
 # environment runs beside another job of the same environment.
+#
+# The workflow always starts and the *jobs* decide whether they have work. A
+# `paths:` filter on the trigger skips the whole run, so a required check never
+# reports and a docs-only PR waits for ever; a job skipped by `if:` reports
+# "skipped", which branch protection accepts.
 
 name: Validar y desplegar
 
 on:
   push:
     branches: [master, dev]
-    # A push that only touches prose runs nothing: no check reads it and
-    # nothing deploys it. Everything else runs, including files nobody listed
-    # here yet — the filter names what to skip, not what to run, so a new kind
-    # of file costs a run rather than an unchecked deploy. `docs/openapi.json`
-    # is the one file under docs/ that is code: `openapi-check` compares it
-    # against the routers. Later lines win, which is what lets it back in.
-    paths:
-      - "**"
-      - "!**.md"
-      - "!docs/**"
-      - "docs/openapi.json"
-  # A PR into master runs the checks and nothing else: no browser, no AWS.
-  # No path filter here on purpose — this is the check `master`'s protection
-  # waits for, and a run skipped by a filter never reports, which would leave
-  # a docs-only PR waiting for ever.
   pull_request:
     branches: [master]
-  # A run asked for by hand always runs, whatever changed.
+  # A run asked for by hand always runs everything, whatever changed.
   workflow_dispatch:
 
 # One pipeline per branch at a time, never cancelled halfway: a deploy stopped
@@ -52,8 +44,86 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Validaciones (check-all)
+  changes:
+    name: Qué cambió
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      code: ${{ steps.scope.outputs.code }}
+      python_deps: ${{ steps.filter.outputs.python_deps }}
+      web_deps: ${{ steps.filter.outputs.web_deps }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Lists what is code, so that a new kind of file runs the checks rather
+      # than skipping them unseen: the text is the exception. `.github/**` is in
+      # both, because a changed pipeline has to prove itself.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            backend:
+              - 'src/**'
+              - 'tests/**'
+              - 'scripts/**'
+              - 'infra/**'
+              - 'docs/openapi.json'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.python-version'
+              - 'justfile'
+              - 'Dockerfile'
+              - '.env.example'
+              - '.github/**'
+            python_deps:
+              - 'pyproject.toml'
+              - 'uv.lock'
+            web_deps:
+              - 'frontend/package.json'
+              - 'frontend/package-lock.json'
+            frontend:
+              - 'frontend/**'
+              # The contract the web's types come from: a changed API has to
+              # still compile against the screens.
+              - 'docs/openapi.json'
+              - 'justfile'
+              - '.github/**'
+
+      # A PR is judged by the part it touches. A push is about to deploy
+      # *both* halves together, so it checks both whenever it touches either:
+      # otherwise a frontend-only push would ship a backend that an earlier,
+      # red push never got to prove.
+      - name: Alcance
+        id: scope
+        env:
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          PULL: ${{ github.event_name == 'pull_request' }}
+          BACKEND: ${{ steps.filter.outputs.backend }}
+          FRONTEND: ${{ steps.filter.outputs.frontend }}
+        run: |
+          code=false
+          if [ "$MANUAL" = true ]; then BACKEND=true; FRONTEND=true; fi
+          if [ "$BACKEND" = true ] || [ "$FRONTEND" = true ]; then code=true; fi
+          if [ "$PULL" != true ] && [ "$code" = true ]; then
+            BACKEND=true; FRONTEND=true
+          fi
+          {
+            echo "backend=${BACKEND:-false}"
+            echo "frontend=${FRONTEND:-false}"
+            echo "code=$code"
+          } >> "$GITHUB_OUTPUT"
+          echo "backend=${BACKEND:-false} frontend=${FRONTEND:-false} code=$code"
+
+  backend:
+    name: Backend (prepare, contrato, plantilla)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -62,6 +132,39 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+
+      - uses: extractions/setup-just@v3
+
+      - name: Dependencias
+        run: uv sync --frozen
+
+      # The local settings, which point at the in-process emulator: nothing
+      # here talks to AWS. The script also makes the run's own token secret,
+      # which `.env.example` leaves empty on purpose.
+      - name: Configuración local
+        run: scripts/ci/local-env.sh
+
+      - name: Formato, lint, tipos, pruebas y contrato
+        run: just prepare openapi-check
+
+      - name: Plantilla desplegable en los dos entornos
+        run: just infra-check
+
+      # Only when the dependencies changed: the same code against the same
+      # lock is not a new risk, and an advisory published since then is not
+      # this change's to answer for.
+      - name: Vulnerabilidades en las dependencias
+        if: needs.changes.outputs.python_deps == 'true'
+        run: just py-audit
+
+  frontend:
+    name: Frontend (check)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
@@ -72,30 +175,34 @@ jobs:
       - uses: extractions/setup-just@v3
 
       - name: Dependencias
-        run: |
-          uv sync --frozen
-          npm ci --prefix frontend
+        run: npm ci --prefix frontend
 
-      # The local settings, which point at the in-process emulator: nothing
-      # here talks to AWS. The script also makes the run's own token secret,
-      # which `.env.example` leaves empty on purpose.
-      - name: Configuración local
-        run: scripts/ci/local-env.sh
+      # The types the screens compile against are generated from the contract;
+      # a contract that changed without regenerating them type-checks against
+      # the old API.
+      - name: Tipos al día con el contrato
+        run: just web-types-check
 
-      - name: Formato, lint, tipos, pruebas, contrato y frontend
-        run: just check-all
+      - name: Formato, lint, tipos y pruebas
+        run: just web-check
 
-      - name: Plantilla desplegable en los dos entornos
-        run: just infra-check
+      - name: Vulnerabilidades en las dependencias
+        if: needs.changes.outputs.web_deps == 'true'
+        run: just web-audit
 
-  # Production only. On dev the browser suites cost more than they catch —
-  # dev is where things are tried — so a push there goes from the checks
-  # straight to deploying development. Anything bound for production still
-  # passes through here first, since a push to master runs it.
+  # The whole stack in a browser, for any change to code: a PR is proven here
+  # before it merges, and the push to master proves the merge commit again
+  # before it deploys. On dev the browser suites cost more than they catch —
+  # dev is where things are tried — so a push there skips them. This is what
+  # catches a behaviour change that leaves the contract untouched.
   e2e:
     name: Flujos y pantallas en el navegador
-    needs: checks
-    if: github.event_name != 'pull_request' && github.ref_name == 'master'
+    needs: [changes, backend, frontend]
+    if: >-
+      !cancelled() && needs.changes.outputs.code == 'true' &&
+      needs.backend.result != 'failure' && needs.frontend.result != 'failure' &&
+      (github.event_name == 'pull_request' || github.ref_name == 'master' ||
+       github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     # Above the sum of the step limits below, so a hang is caught by the step
     # it happens in — which names it and still saves the logs — rather than by
@@ -153,16 +260,34 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  # The one check master's protection waits for. It always runs and reports
+  # even when everything was skipped (a text-only change), and fails if any
+  # job that ran did not pass.
+  checks:
+    name: Validaciones (check-all)
+    needs: [changes, backend, frontend, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resultado
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "resultados: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
+
   deploy:
     name: Desplegar y comprobar
-    needs: [checks, e2e]
-    # A skipped e2e (every dev push) must not skip this too, which is what a
-    # plain `needs` does. A failed or cancelled one still stops it.
+    needs: [changes, checks]
+    # `checks` already holds the e2e's verdict. A change that is only text
+    # deploys nothing.
     if: >-
       github.event_name != 'pull_request' &&
-      !cancelled() && needs.checks.result == 'success' &&
-      (needs.e2e.result == 'success' ||
-       (needs.e2e.result == 'skipped' && github.ref_name != 'master'))
+      !cancelled() && needs.changes.outputs.code == 'true' &&
+      needs.checks.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # The GitHub environment holds this target's role, secrets and Cloudflare

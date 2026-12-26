@@ -1325,6 +1325,14 @@ function Charge({
   const late = occurrence.state === "overdue";
   const reading = chargeReading(occurrence);
 
+  // Paying brings the new state in from below; undoing it brings it back from
+  // above, so the direction itself says which way the money went.
+  const wasSettled = useRef(settled);
+  const swap = settled === wasSettled.current ? "" : settled ? "swap-in" : "swap-back";
+  useEffect(() => {
+    wasSettled.current = settled;
+  }, [settled]);
+
   const run = (
     action: "pay" | "unpay" | "skip" | "unskip" | "unlink",
     amount?: string,
@@ -1366,11 +1374,15 @@ function Charge({
             >
               {name}
             </span>
-            <StatusChip status={reading.status} label={reading.label} />
+            <span key={reading.status} className={swap}>
+              <StatusChip status={reading.status} label={reading.label} />
+            </span>
           </span>
           <span
+            key={`${settled}`}
             className={cn(
               "text-sm",
+              swap,
               settled ? "text-faint" : late ? "text-outgoing" : "text-muted",
             )}
           >
@@ -1594,12 +1606,19 @@ function ChargeAction({
       disabled={disabled}
       aria-label={`${label} ${on}`}
       className={cn(
-        "flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs transition-colors",
+        "group/undo flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs transition-colors",
         "hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-45",
         tone === "accent" ? "text-accent" : "text-muted hover:text-text",
       )}
     >
-      <Icon className="size-3.5" />
+      <Icon
+        className={cn(
+          "size-3.5",
+          // The way back, felt: the arrow winds back as it is pressed.
+          Icon === RotateCcw &&
+            "motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-active/undo:-rotate-180",
+        )}
+      />
       {label}
     </button>
   );

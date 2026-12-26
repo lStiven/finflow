@@ -11,14 +11,14 @@ type Props = {
   className?: string;
 };
 
-const tones = {
+export const tones = {
   positive: "text-incoming",
   negative: "text-outgoing",
   neutral: "text-muted",
   plain: "text-text",
 } as const;
 
-const sizes = {
+export const sizes = {
   lg: "text-numeral",
   md: "text-numeral-sm",
   sm: "text-base font-medium",

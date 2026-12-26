@@ -345,6 +345,13 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-12 — **Movimiento: base, contador, pestañas, orden y deshacer** (mockup
+  aprobado por Stiven). Monto por columnas de dígitos (sin `Number`); `Tabs` con
+  indicador deslizante en Cuentas y Comercios; `useFlip` reordena filas en
+  Transacciones; Facturas cambia de estado con dirección y el ícono de deshacer
+  gira. `npm run check` en verde (633), **sin ver en navegador ni correr e2e**
+  (aquí no hay `just`/`uv`). Faltan: Resumen/Presupuestos/Reportes con los
+  componentes, estados vacíos, Perfil, login. Sin commit.
 - 2026-11-26 — **Transacciones, segunda pasada con Hallmark, a la espera de que
   Stiven la acepte.** Columnas Día, Movimiento (ícono y categoría bajo el comercio),
   Cuenta (sin ícono) y Monto; «Mes» y «Tipo» desplegables (Ingresos/Gastos sin
@@ -365,6 +372,3 @@ AWS (ver Trabas).
   la acepte.** El día ancla cada fila (una vez por día, como un extracto), la
   baldosa de flechas se fue, y búsqueda, dirección y filtros van en una línea.
   `web-check` y las e2e de transacciones, exportar, guías y pantallas en verde. Sin commit.
-- 2026-11-24 — **`e2e-guias` en verde tras el merge a master.** La línea de
-  patrimonio repetía la key de sus guías cuando la serie era plana (todo en 0,
-  usuario nuevo); ahora van por posición. `web-check` y `e2e-guias` en verde. Sin commit.

@@ -7,12 +7,15 @@ recetas de `just` que se corren a mano: el pipeline no tiene un camino propio.
 
 ![Del push a producción: un push a dev valida y despliega development; un PR hacia master solo valida; un merge a master valida, corre los flujos y las pantallas, y despliega producción. Si el despliegue o su smoke fallan, vuelve solo a la versión anterior.](assets/pipeline.svg)
 
-## Los tres trabajos
+## Los trabajos
 
 | Trabajo | Qué hace | Si falla |
 | :--- | :--- | :--- |
-| **Validaciones** | `just check-all` (formato, lint, tipos, pruebas unitarias y de integración, el contrato de la API y el frontend con sus pruebas) y `just infra-check` (la plantilla es desplegable en los dos entornos) | Nada llega a AWS |
-| **Flujos y pantallas** · solo `master` | Levanta la pila local entera en el runner (moto, datos, API, workers y Vite) y corre `just verify` —dos usuarios de punta a punta, con integridad y aislamiento— y `just e2e`, que incluye `e2e-views`: todas las pantallas en teléfono y escritorio | Nada llega a AWS; los logs quedan como artefacto |
+| **Qué cambió** | Decide qué trabajos tienen algo que probar (ver abajo) | — |
+| **Backend** | `just prepare` (formato, lint, tipos, pruebas), `just openapi-check` (el contrato) y `just infra-check` (la plantilla es desplegable en los dos entornos); si cambió `pyproject.toml` o `uv.lock`, también `just py-audit` | Nada llega a AWS |
+| **Frontend** | `just web-types-check` (los tipos generados coinciden con el contrato) y `just web-check` (formato, lint, tipos y pruebas de la web); si cambió `package.json` o su lockfile, también `just web-audit` | Nada llega a AWS |
+| **Validaciones (check-all)** | La puerta: corre siempre y falla si algún trabajo, flujos incluidos, falló. Es la única que exige la protección de `master` | Nada llega a AWS |
+| **Flujos y pantallas** · en PR y en `master`, no en `dev` | Levanta la pila local entera en el runner (moto, datos, API, workers y Vite) y corre `just verify` —dos usuarios de punta a punta, con integridad y aislamiento— y `just e2e`, que incluye `e2e-views`: todas las pantallas en teléfono y escritorio | Nada llega a AWS; los logs quedan como artefacto |
 | **Desplegar y comprobar** | Despliega backend y web, corre el smoke contra lo desplegado (`smoke-prod`, que solo lee, en producción; `smoke` en desarrollo) y limpia las imágenes viejas de ECR | Vuelve sola a la versión anterior y la ejecución termina en rojo |
 
 Los dos primeros corren **antes** de tocar AWS y contra el emulador: prueban el
@@ -23,9 +26,11 @@ reversión como red.
 | :--- | :--- |
 | **Backend y web salen siempre juntos** | Una web publicada contra una API que aún no existe rompe la pantalla (pasó el 2026-09-01). |
 | **Nunca dos a la vez en la misma rama, y nunca se cancelan a mitad** | Un despliegue cortado entre el backend y la web los deja desacompasados. |
-| **Las e2e corren después del merge, no en el PR** | Ahorra minutos de GitHub. Si un PR rompe un flujo, producción no se toca, pero `master` queda con el error hasta el arreglo. Llevarlas al PR es cambiar la condición del trabajo `e2e`. |
-| **Un push que solo toca texto no corre nada** | Ningún `.md` ni nada en `docs/` lo prueba ni lo despliega, con una excepción: `docs/openapi.json`, que es el contrato. Un push que mezcla texto y código corre entero. |
-| **Un PR corre siempre**, aunque solo traiga texto | Es la validación que espera la protección de `master`, y una que no corre nunca responde. *Run workflow* también corre siempre. |
+| **Las e2e corren en el PR y otra vez tras el merge** | Un cambio de comportamiento que no toca el contrato (un saldo mal calculado) solo lo ve un flujo de punta a punta. En el PR se detecta antes de mezclar; tras el merge se prueba el commit resultante, antes de desplegar. Un PR de solo texto no las corre. |
+| **Solo corre lo que el cambio toca** | Un PR que toca solo `frontend/` corre solo el frontend; uno que toca `src/`, `tests/`, `scripts/`, `infra/` o dependencias, solo el backend; `docs/openapi.json` corre los dos (es el contrato entre ambos). Un cambio en `.github/` o en el `justfile` también corre ambos. |
+| **Un cambio solo de texto no prueba ni despliega nada** | `.md`, `docs/` y todo lo que la lista de arriba no nombra. La ejecución arranca igual —es lo que hace que la puerta responda— y los trabajos se saltan. Un archivo de un tipo nuevo, en cambio, **sí** corre: lo que se enumera es el código, no el texto. |
+| **Un push que toca código valida las dos mitades** | Despliega backend y web juntos, así que no puede subir una mitad que un push anterior en rojo no llegó a probar. La separación ahorra en los PR, donde ocurre casi todo. |
+| **Un push solo de texto no despliega** | Ni las e2e ni el despliegue corren si no hay código nuevo. *Run workflow* siempre corre todo. |
 
 ## Cómo sabe a qué volver
 
@@ -106,9 +111,9 @@ En *Settings → Environments*, `production` y `development`:
 ### 4. Proteger `master`
 
 *Settings → Rules → Rulesets* (o *Branches*): exigir un PR, que pase
-**Validaciones (check-all)** y que la rama esté al día. **Solo esa**: *Flujos y
-pantallas* no corre en los PR, y exigirla dejaría todo PR esperando para
-siempre.
+**Validaciones (check-all)** y que la rama esté al día. **Solo esa**: es la
+puerta y responde siempre, también en un PR de solo texto. No exijas *Backend*
+ni *Frontend* ni *Flujos y pantallas* (se saltan según lo que cambie): un check exigido que no responde deja el PR esperando para siempre.
 
 ## Probarlo sin esperar un push
 
