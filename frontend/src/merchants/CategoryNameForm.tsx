@@ -55,10 +55,18 @@ export function CategoryNameForm({
   onCancel,
 }: Props) {
   const [name, setName] = useState(initial);
+  // Once it is created the list has it, and this form is still folding away:
+  // what it just sent is not a name somebody else took.
+  const [sent, setSent] = useState<string | null>(null);
 
   const trimmed = name.trim();
-  const taken = isNameTaken(trimmed, categories);
+  const taken = trimmed !== sent && isNameTaken(trimmed, categories);
   const canSubmit = !pending && !taken && trimmed.length >= MIN_LENGTH;
+
+  function submit() {
+    setSent(trimmed);
+    onSubmit(trimmed);
+  }
 
   function onEnter(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter") return;
@@ -67,7 +75,7 @@ export function CategoryNameForm({
     // submits that form on Enter, and the form around this one saves a
     // movement or a merchant that the reader has not finished with.
     event.preventDefault();
-    if (canSubmit) onSubmit(trimmed);
+    if (canSubmit) submit();
   }
 
   return (
@@ -91,7 +99,7 @@ export function CategoryNameForm({
           full
           disabled={!pending && !canSubmit}
           busy={pending ? pendingLabel : false}
-          onClick={() => onSubmit(trimmed)}
+          onClick={submit}
         >
           {submitLabel}
         </Button>

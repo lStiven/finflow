@@ -11,6 +11,7 @@ import { useFlip } from "@/lib/useFlip";
 import { useLeaving } from "@/lib/useLeaving";
 import { aliasCountLabel, timesSeenLabel } from "@/merchants/aliases";
 import { labelFrom } from "@/merchants/categories";
+import { type Nothing, whyEmpty } from "@/merchants/queue";
 import { ReviewControls } from "@/merchants/ReviewControls";
 
 const SLIDE = { duration: 360, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" };
@@ -27,8 +28,11 @@ export function MerchantList({
   merchants,
   filters,
   inQueue,
+  left,
+  total,
   labels,
   onReviewed,
+  onFirstPage,
   onSeeAll,
 }: {
   merchants: readonly Merchant[];
@@ -36,8 +40,13 @@ export function MerchantList({
   filters: string;
   /** In «Por revisar» every row is unreviewed, so saying it again is noise. */
   inQueue: boolean;
+  /** How many wait to be reviewed, whatever the filters are. */
+  left: number;
+  /** How many match, on whichever page they are. */
+  total: number;
   labels: Record<string, string>;
   onReviewed: (message: string) => void;
+  onFirstPage: () => void;
   onSeeAll: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -90,8 +99,10 @@ export function MerchantList({
 
       {empty ? (
         <Empty
+          why={whyEmpty({ inQueue, left, total })}
           inQueue={inQueue}
           answered={follow?.on === filters}
+          onFirstPage={onFirstPage}
           onSeeAll={onSeeAll}
         />
       ) : null}
@@ -186,13 +197,17 @@ function Row({
 }
 
 function Empty({
+  why,
   inQueue,
   answered,
+  onFirstPage,
   onSeeAll,
 }: {
+  why: Nothing;
   inQueue: boolean;
   /** The last one was answered just now, and its button left with it. */
   answered: boolean;
+  onFirstPage: () => void;
   onSeeAll: () => void;
 }) {
   const title = useRef<HTMLParagraphElement>(null);
@@ -207,22 +222,34 @@ function Empty({
       lift={false}
       className="fade-in flex flex-col items-center gap-3 py-10 text-center"
     >
-      {inQueue ? <SuccessMark celebrate={answered} /> : null}
+      {why === "reviewed" ? <SuccessMark celebrate={answered} /> : null}
       <p
         ref={title}
         tabIndex={-1}
         className="font-semibold text-base focus:outline-none"
       >
-        {inQueue ? "Todo revisado" : "Ningún comercio coincide con estos filtros"}
+        {why === "reviewed"
+          ? "Todo revisado"
+          : why === "page"
+            ? "En esta página no queda ninguno"
+            : inQueue
+              ? "Ninguno por revisar coincide con estos filtros"
+              : "Ningún comercio coincide con estos filtros"}
       </p>
-      {inQueue ? (
+      {why === "reviewed" ? (
         <p className="max-w-xs text-muted text-sm">
           Los comercios nuevos aparecerán aquí cuando lleguen.
         </p>
       ) : null}
-      <Button variant="ghost" onClick={onSeeAll}>
-        Ver todos los comercios
-      </Button>
+      {why === "page" ? (
+        <Button variant="ghost" onClick={onFirstPage}>
+          Ver los que quedan
+        </Button>
+      ) : (
+        <Button variant="ghost" onClick={onSeeAll}>
+          Ver todos los comercios
+        </Button>
+      )}
     </Card>
   );
 }

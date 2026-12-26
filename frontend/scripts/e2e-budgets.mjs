@@ -349,6 +349,63 @@ async function firstBudget(browser) {
       await page.getByText("Empieza con un tope para todo el mes").count(),
       0,
     );
+
+    // What was done is said once: paging away and back must not repeat it, nor
+    // take the focus from the arrow that was pressed.
+    await page.getByRole("button", { name: "Mes siguiente" }).click();
+    await page.waitForURL((url) => url.searchParams.has("mes"));
+    await page.getByRole("button", { name: "Mes anterior" }).click();
+    await page.waitForURL((url) => !url.searchParams.has("mes"));
+    await page.locator("[data-budget]").first().waitFor();
+    await page.waitForTimeout(100);
+    check(
+      "pasar de mes y volver deja el foco en la flecha",
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+      "Mes anterior",
+    );
+
+    // A slow answer must not close the sheet somebody opened while it came.
+    await call(`/financial/budgets/${view.budgets[0].id}`, { method: "DELETE" });
+    for (const label of ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"]) {
+      await call("/merchants/categories", {
+        method: "POST",
+        body: JSON.stringify({ label }),
+      });
+    }
+    await page.goto(`${WEB}/presupuestos`, { waitUntil: "networkidle" });
+    await page.route(`${API}/financial/budgets`, async (route) => {
+      if (route.request().method() === "POST") {
+        await new Promise((done) => setTimeout(done, 1500));
+      }
+      await route.continue();
+    });
+    await page
+      .getByLabel("¿Cuánto quieres gastar como máximo al mes?")
+      .fill("1.500.000");
+    await page.getByRole("button", { name: "Poner el tope" }).click();
+    await page.getByRole("button", { name: "Prefiero elegir categorías" }).click();
+    const sheet = page.getByRole("dialog", { name: "Poner un tope" });
+    const name = sheet.getByRole("textbox", { name: "Nombre", exact: true });
+    await name.fill("Salidas");
+    await page.locator("[data-budget]").first().waitFor({ state: "attached" });
+    await page.waitForTimeout(300);
+    check(
+      "un tope que tarda no cierra la hoja donde ya se escribe otro",
+      (await name.count()) ? await name.inputValue() : null,
+      "Salidas",
+    );
+
+    await sheet.getByRole("textbox", { name: "Tope", exact: true }).fill("100.000");
+    const options = sheet.locator('button[aria-pressed="false"]');
+    while (await options.count()) await options.first().click();
+    await sheet.getByRole("button", { name: "Poner el tope" }).click();
+    await sheet.getByRole("alert").waitFor();
+    await page.waitForTimeout(100);
+    check(
+      "con demasiadas categorías, el foco va a lo que lo impide",
+      await page.evaluate(() => document.activeElement?.textContent),
+      "Un tope cubre hasta 20 categorías. Déjalo sin ninguna para cubrir todo el mes.",
+    );
     check("esa pantalla no registró errores", problems, []);
   } finally {
     await context.close();

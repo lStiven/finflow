@@ -23,7 +23,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   type BudgetProgress,
   budgetsQuery,
@@ -95,6 +95,17 @@ function BudgetsScreen() {
   const [saved, setSaved] = useState<(Saved & { month: string }) | null>(null);
   const [first, setFirst] = useState(false);
   const [removed, setRemoved] = useState<string | null>(null);
+  // Read when an answer arrives, which may be after the sheet was opened.
+  const writing = useRef(false);
+
+  // What was done is said once: coming back to its month must not say it again,
+  // nor take the focus from the arrow that was pressed.
+  const [shown, setShown] = useState(view.month);
+  if (shown !== view.month) {
+    setShown(view.month);
+    setSaved(null);
+    setRemoved(null);
+  }
 
   const empty = view.budgets.length === 0;
   // Said on the month it happened in: another one did not just get a cap.
@@ -116,10 +127,16 @@ function BudgetsScreen() {
     setRemoved(null);
     setEditing(({ id }) => ({ budget, preset, id: id + 1 }));
     setSheetOpen(true);
+    writing.current = true;
+  }
+
+  function closeSheet() {
+    setSheetOpen(false);
+    writing.current = false;
   }
 
   function onSaved(id: string, isNew: boolean) {
-    setSheetOpen(false);
+    closeSheet();
     setFirst(empty);
     setSaved({ id, isNew, count: editing.id, month: view.month });
   }
@@ -176,7 +193,10 @@ function BudgetsScreen() {
             {empty ? (
               <FirstBudget
                 takeFocus={removed !== null}
-                onDeclared={(id) => onSaved(id, true)}
+                onDeclared={(id) => {
+                  // Somebody already writing the next one is left to it.
+                  if (!writing.current) onSaved(id, true);
+                }}
                 onChooseCategories={() => edit(null)}
               />
             ) : (
@@ -229,7 +249,7 @@ function BudgetsScreen() {
         open={sheetOpen}
         editing={editing}
         month={view.month}
-        onClose={() => setSheetOpen(false)}
+        onClose={closeSheet}
         onSaved={onSaved}
       />
     </>

@@ -217,7 +217,12 @@ function BudgetForm({
           })}
         </div>
         {wrong.categories ? (
-          <p role="alert" className="swap-in mt-2 text-outgoing text-sm">
+          <p
+            role="alert"
+            data-invalid
+            tabIndex={-1}
+            className="swap-in mt-2 text-outgoing text-sm focus:outline-none"
+          >
             {wrong.categories}
           </p>
         ) : null}

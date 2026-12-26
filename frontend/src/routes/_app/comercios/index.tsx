@@ -274,8 +274,11 @@ function MerchantsScreen() {
                   merchants={page.merchants}
                   filters={here}
                   inQueue={inQueue}
+                  left={page.needs_review}
+                  total={page.total}
                   labels={labels}
                   onReviewed={(text) => setReviewed({ text, on: here })}
+                  onFirstPage={() => apply({})}
                   onSeeAll={() => void navigate({ search: {} })}
                 />
               </div>

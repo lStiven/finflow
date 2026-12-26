@@ -252,7 +252,22 @@ async function main() {
         JSON.stringify(["comercios"]),
       );
     });
-    await page.goto(`${WEB}/comercios?review=true`, { waitUntil: "networkidle" });
+    await page.goto(`${WEB}/comercios?review=true&search=zzzz`, {
+      waitUntil: "networkidle",
+    });
+    check(
+      "buscar algo que no está en la cola no dice que todo está revisado",
+      [
+        await page.getByText("Todo revisado", { exact: true }).count(),
+        await page.getByText("Ninguno por revisar coincide con estos filtros").count(),
+      ],
+      [0, 1],
+    );
+    await page.goto(`${WEB}/comercios?review=true&page=2`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByRole("button", { name: "Ver los que quedan" }).click();
+    await page.waitForURL((url) => !url.searchParams.has("page"));
 
     const okFirst = page.getByRole("button", {
       name: `Está bien ${first.display_name}`,
