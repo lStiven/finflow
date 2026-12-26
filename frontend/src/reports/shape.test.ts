@@ -14,7 +14,6 @@ import {
   bucketDrilldown,
   bucketsOf,
   cashflowSeries,
-  categoryMonthOf,
   drilldown,
   perDay,
   rankedRows,
@@ -226,7 +225,12 @@ describe("rankedRows", () => {
     label: (group: { key: string | null; label: string }) =>
       group.key === null ? "Sin comercio" : group.label,
     link: (group: { key: string | null }) =>
-      group.key === null ? undefined : { category: group.key },
+      group.key === null
+        ? undefined
+        : {
+            to: "/transacciones" as const,
+            search: drilldown(VIEW, { category: group.key }),
+          },
   };
 
   it("puts the folded remainder last, unlinked and gray", () => {
@@ -259,7 +263,7 @@ describe("rankedRows", () => {
     // not look as though it can.
     expect(rows[1]?.to).toBeUndefined();
     expect(rows[1]?.tone).toBe(REMAINDER_FILL);
-    expect(rows[0]?.to?.search.category).toBe("groceries");
+    expect(rows[0]?.to?.search).toMatchObject({ category: "groceries" });
   });
 
   it("scales every bar against the largest row", () => {
@@ -434,30 +438,5 @@ describe("perDay", () => {
 
   it("never divides by zero on an empty window", () => {
     expect(perDay("50", { from: 0, to: 0 })).toBe("50.00");
-  });
-});
-
-describe("categoryMonthOf", () => {
-  /** 2026-09-01 00:00 and 2026-10-01 00:00 in Bogotá. */
-  const SEPTEMBER = 1_788_238_800;
-  const OCTOBER = 1_790_830_800;
-
-  it("opens the month a finished range ends in", () => {
-    expect(categoryMonthOf({ from: SEPTEMBER, to: OCTOBER }, "2026-11")).toBe(
-      "2026-09",
-    );
-  });
-
-  it("opens a custom range on its last month, not its first", () => {
-    const midAugust = SEPTEMBER - 15 * 86_400;
-    expect(categoryMonthOf({ from: midAugust, to: OCTOBER }, "2026-11")).toBe(
-      "2026-09",
-    );
-  });
-
-  it("leaves the running month to that screen's own default", () => {
-    expect(
-      categoryMonthOf({ from: SEPTEMBER, to: OCTOBER }, "2026-09"),
-    ).toBeUndefined();
   });
 });

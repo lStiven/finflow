@@ -696,7 +696,8 @@ function CategoryCard({
     <Card lift={false} className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-medium">Gastos por categoría</h2>
-        <Link to="/reportes" className={QUIET_LINK}>
+        {/* Said out loud: this card is the month, whatever Reportes last showed. */}
+        <Link to="/reportes" search={{ periodo: "mes" }} className={QUIET_LINK}>
           Ver en Reportes
         </Link>
       </div>

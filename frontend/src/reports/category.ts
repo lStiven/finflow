@@ -50,20 +50,46 @@ export type CategoryStats = {
   averagedOver: number;
 };
 
+/**
+ * What a month of this category normally costs, over the months given.
+ *
+ * From the first one that spent anything, and saying over how many: see the
+ * top of this file.
+ */
+export function averageMonth(months: readonly MonthFigure[]): {
+  average: string | null;
+  averagedOver: number;
+} {
+  const first = months.findIndex((month) => toChartValue(month.outgoing) > 0);
+  const counted = first === -1 ? [] : months.slice(first);
+
+  return {
+    average: averageOf(counted.map((month) => month.outgoing)),
+    averagedOver: counted.length,
+  };
+}
+
+/** The month that cost the most, or null when none cost anything. */
+export function dearestMonth(months: readonly MonthFigure[]): MonthFigure | null {
+  const dearest = months.reduce<MonthFigure | null>(
+    (best, month) =>
+      best === null || toChartValue(month.outgoing) > toChartValue(best.outgoing)
+        ? month
+        : best,
+    null,
+  );
+  return dearest && toChartValue(dearest.outgoing) > 0 ? dearest : null;
+}
+
 export function categoryStats(months: readonly MonthFigure[]): CategoryStats {
   const chosen = months.at(-1);
   const before = months.slice(0, -1);
   const total = chosen?.outgoing ?? "0";
   const previous = before.at(-1)?.outgoing ?? null;
 
-  const firstSpent = before.findIndex((month) => toChartValue(month.outgoing) > 0);
-  const counted = firstSpent === -1 ? [] : before.slice(firstSpent);
-  const average = averageOf(counted.map((month) => month.outgoing));
-
   return {
     total,
     previous,
-    average,
-    averagedOver: counted.length,
+    ...averageMonth(before),
   };
 }

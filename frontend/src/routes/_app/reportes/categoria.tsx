@@ -56,39 +56,37 @@ import {
   dayStringOf,
   formatDayMonth,
   formatMonthKey,
-  monthDayRange,
   monthKeyMinus,
+  monthKeyOf,
   monthRange,
 } from "@/lib/dates";
 import { dividedBy, isZero, toChartValue } from "@/lib/money";
+import { describeWhen, type Range, sameDaysBefore } from "@/lib/periods";
 import { categoryLabel, categoryLabels, labelFrom } from "@/merchants/categories";
-import { categoryStats, monthlyOutgoing } from "@/reports/category";
+import {
+  averageMonth,
+  categoryStats,
+  dearestMonth,
+  monthlyOutgoing,
+} from "@/reports/category";
+import { AccountSelect, CurrencySelect, PeriodSelect } from "@/reports/ReportFilters";
 import { bucketsOf } from "@/reports/shape";
+import {
+  type CategorySearch,
+  categoryPeriod,
+  parseCategorySearch,
+  resolveView,
+} from "@/reports/view";
 
 /** How many months the run shows, the chosen one included. */
 const MONTHS = 6;
 /** The merchants it ranks before folding the rest into «Otros». */
 const TOP_MERCHANTS = 6;
 /** The movements listed under the figures; the rest are one link away. */
-const LISTED = 30;
-
-type CategorySearch = { c?: string; mes?: string };
-
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
-}
-
-function monthKey(value: unknown): string | undefined {
-  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
-    ? value
-    : undefined;
-}
+const LISTED = 10;
 
 export const Route = createFileRoute("/_app/reportes/categoria")({
-  validateSearch: (raw: Record<string, unknown>): CategorySearch => ({
-    c: text(raw.c),
-    mes: monthKey(raw.mes),
-  }),
+  validateSearch: parseCategorySearch,
   loader: ({ context }) =>
     Promise.all([
       context.queryClient.query({ ...accountsQuery("all"), staleTime: "static" }),
@@ -97,21 +95,16 @@ export const Route = createFileRoute("/_app/reportes/categoria")({
   component: CategoryScreen,
 });
 
-/** The first currency this person holds, which every figure is read in. */
-function currencyOf(accounts: { net_worth: { currency: string }[] }): Currency {
-  return (accounts.net_worth[0]?.currency ?? "COP") as Currency;
-}
-
 function CategoryScreen() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: accounts } = useSuspenseQuery(accountsQuery("all"));
   const { data: categories } = useSuspenseQuery(categoriesQuery);
   const labels = categoryLabels(categories.categories);
-  const currency = currencyOf(accounts);
+  // Its account and its currency are the ones Reportes reads the same way.
+  const { currency, accountId } = resolveView(search, accounts);
   const thisMonth = currentMonthKey();
-  const month = search.mes && search.mes <= thisMonth ? search.mes : thisMonth;
-  const range = monthRange(month) ?? { from: 0, to: 86_400 };
+  const { range, month } = categoryPeriod(search);
 
   // Untold which one, the month's biggest — something to look at, not a form.
   // Never suspends: changing the month must not blank the screen (see below).
@@ -120,6 +113,7 @@ function CategoryScreen() {
       from: range.from,
       to: range.to,
       currency,
+      account_id: accountId,
       direction: "outgoing",
       transfers: "exclude",
       order: "amount",
@@ -153,7 +147,10 @@ function CategoryScreen() {
         lead="Cuánto se va en una categoría, frente a los meses anteriores y en qué comercios."
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <section
+        aria-label="Qué se muestra"
+        className="flex flex-wrap items-center gap-2"
+      >
         <Select
           variant="pill"
           icon={Tag}
@@ -165,12 +162,40 @@ function CategoryScreen() {
             label: categoryLabel(option.value, option.label),
           }))}
         />
-        <MonthPicker
-          month={month}
-          latest={thisMonth}
-          onChange={(next) => go({ mes: next === thisMonth ? undefined : next })}
+        <div className="flex items-center gap-2">
+          <PeriodSelect
+            value={
+              month === null ? (search.periodo ?? "") : month === thisMonth ? "mes" : ""
+            }
+            named={
+              month !== null && month !== thisMonth ? formatMonthKey(month) : undefined
+            }
+            onChange={(periodo) =>
+              go({ periodo: periodo === "mes" ? undefined : periodo, mes: undefined })
+            }
+            only={(id) => id !== "custom" || search.periodo === "custom"}
+          />
+          {month === null ? null : (
+            <MonthSteps
+              month={month}
+              latest={thisMonth}
+              onChange={(next) =>
+                go({ periodo: undefined, mes: next === thisMonth ? undefined : next })
+              }
+            />
+          )}
+        </div>
+        <AccountSelect
+          accounts={accounts.accounts}
+          value={accountId}
+          onChange={(cuenta) => go({ cuenta })}
         />
-      </div>
+        <CurrencySelect
+          currencies={accounts.net_worth.map((entry) => entry.currency)}
+          value={currency}
+          onChange={(moneda) => go({ moneda })}
+        />
+      </section>
 
       {category === undefined ? (
         <Card lift={false} aria-busy>
@@ -190,7 +215,9 @@ function CategoryScreen() {
           category={category}
           label={labelFrom(labels, category)}
           month={month}
+          range={range}
           currency={currency}
+          accountId={accountId}
           accounts={accounts.accounts}
         />
       )}
@@ -198,8 +225,8 @@ function CategoryScreen() {
   );
 }
 
-/** «‹ octubre 2026 ›», never past the current month. */
-function MonthPicker({
+/** One month back or forward, never past the current one. */
+function MonthSteps({
   month,
   latest,
   onChange,
@@ -209,28 +236,27 @@ function MonthPicker({
   onChange: (month: string) => void;
 }) {
   const next = nextMonthKey(month);
+  const step =
+    "press grid size-11 place-items-center rounded-xl border border-line bg-surface text-muted hover:border-cyan/40 hover:text-text disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         onClick={() => onChange(monthKeyMinus(month, 1))}
         aria-label="Mes anterior"
-        className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
+        className={step}
       >
-        <ChevronLeft className="size-4" />
+        <ChevronLeft className="size-4" aria-hidden />
       </button>
-      <span className="min-w-32 text-center text-sm first-letter:uppercase">
-        {formatMonthKey(month)}
-      </span>
       <button
         type="button"
         onClick={() => onChange(next)}
         disabled={next > latest}
         aria-label="Mes siguiente"
-        className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:cursor-not-allowed disabled:opacity-35"
+        className={step}
       >
-        <ChevronRight className="size-4" />
+        <ChevronRight className="size-4" aria-hidden />
       </button>
     </div>
   );
@@ -258,22 +284,31 @@ function CategoryDetail({
   category,
   label,
   month,
+  range,
   currency,
+  accountId,
   accounts,
 }: {
   category: string;
   label: string;
-  month: string;
+  /** The one month on screen, or null when the period is longer or custom. */
+  month: string | null;
+  range: Range;
   currency: Currency;
+  accountId: string | undefined;
   accounts: readonly Account[];
 }) {
-  const range = monthRange(month) ?? { from: 0, to: 86_400 };
-  const firstMonth = monthKeyMinus(month, MONTHS - 1);
-  const runFrom = monthRange(firstMonth)?.from ?? range.from;
-  const days = monthDayRange(month);
+  const lastMonth = monthKeyOf(range.to - 1);
+  // Six months at least, and every month of a longer period.
+  const runFrom = Math.min(
+    monthRange(monthKeyMinus(lastMonth, MONTHS - 1))?.from ?? range.from,
+    monthRange(monthKeyOf(range.from))?.from ?? range.from,
+  );
+  const before = sameDaysBefore(range);
   const scope = {
     category,
     currency,
+    account_id: accountId,
     direction: "outgoing" as const,
     transfers: "exclude" as const,
   };
@@ -300,20 +335,27 @@ function CategoryDetail({
     }),
     ...keep,
   });
+  // The same days of the month before, not all of it: the figure this is read
+  // beside has only lived that long.
+  const beforeRead = useQuery({
+    ...summaryQuery("month", { ...scope, from: before.from, to: before.to }),
+    ...keep,
+  });
   const movementsRead = useQuery({
     ...transactionsQuery({ ...scope, from: range.from, to: range.to, limit: LISTED }),
     ...keep,
   });
-  const budgetsRead = useQuery({ ...budgetsQuery(month), ...keep });
+  const budgetsRead = useQuery({ ...budgetsQuery(lastMonth), ...keep });
 
   const trend = trendRead.data;
   const merchants = merchantsRead.data;
   const movements = movementsRead.data;
   const budgets = budgetsRead.data;
-  const reads = [trendRead, merchantsRead, movementsRead, budgetsRead];
+  const earlier = beforeRead.data;
+  const reads = [trendRead, merchantsRead, movementsRead, budgetsRead, beforeRead];
   const failed = reads.find((read) => read.error)?.error ?? null;
 
-  if (failed && !(trend && merchants && movements && budgets)) {
+  if (failed && !(trend && merchants && movements && budgets && earlier)) {
     return (
       <Card lift={false}>
         <p role="alert" className="py-6 text-center text-outgoing text-sm">
@@ -323,7 +365,7 @@ function CategoryDetail({
     );
   }
 
-  if (!(trend && merchants && movements && budgets)) {
+  if (!(trend && merchants && movements && budgets && earlier)) {
     return (
       <Card lift={false} aria-busy>
         <p className="flex items-center justify-center gap-2 py-10 text-muted text-sm">
@@ -338,17 +380,29 @@ function CategoryDetail({
   const refreshing = reads.some((read) => read.isPlaceholderData || read.isFetching);
 
   const months = monthlyOutgoing(trend, currency);
-  const stats = categoryStats(months);
-  const totals = merchants.totals.find((entry) => entry.currency === currency);
-  const count = totals?.movements ?? 0;
-  const ticket = dividedBy(stats.total, count);
   const thisMonth = currentMonthKey();
-  // The chosen month is still running — not the bucket's own `partial`, which
-  // only says the window cut it, and this window always reaches the month's end.
+  const totals = merchants.totals.find((entry) => entry.currency === currency);
+  const total = totals?.outgoing ?? "0";
+  const count = totals?.movements ?? 0;
+  const ticket = dividedBy(total, count);
+  const previous = amountIn(earlier.totals, currency);
+  // A month over a month is held against the ones before it; a longer period
+  // is made of months, so its average is of the finished ones inside it.
+  const { average, averagedOver } =
+    month === null
+      ? averageMonth(
+          months.filter(
+            ({ key }) => key >= monthKeyOf(range.from) && key !== thisMonth,
+          ),
+        )
+      : categoryStats(months);
+  const dearest = dearestMonth(
+    months.filter(({ key }) => key >= monthKeyOf(range.from)),
+  );
+  const averageLabel = `Promedio de ${averagedOver} ${averagedOver === 1 ? "mes" : "meses"}`;
   const partial = month === thisMonth;
-  const monthName = monthLabel(month, thisMonth);
-  const previousName = monthLabel(monthKeyMinus(month, 1), thisMonth);
-  const averageLabel = `Promedio de ${stats.averagedOver} ${stats.averagedOver === 1 ? "mes" : "meses"}`;
+  const when =
+    month === null ? describeWhen(range) : `en ${monthLabel(month, thisMonth)}`;
   const cap = budgets.budgets.find(
     (budget) =>
       !budget.retired &&
@@ -359,8 +413,9 @@ function CategoryDetail({
     category,
     direction: "outgoing" as const,
     transfers: "exclude" as const,
-    from: days?.from,
-    to: days?.to,
+    account: accountId,
+    from: dayStringOf(range.from),
+    to: dayStringOf(range.to - 1),
   };
 
   const peak = Math.max(
@@ -387,7 +442,7 @@ function CategoryDetail({
       ? [
           {
             key: "otros",
-            label: `Otros (${merchants.folded})`,
+            label: `Los demás (${merchants.folded})`,
             amount: amountIn(merchants.others.totals, currency),
             fill:
               peak > 0
@@ -411,59 +466,87 @@ function CategoryDetail({
         <Figure
           wide
           icon={Sigma}
-          label={
-            partial ? `${label} en ${monthName}, hasta hoy` : `${label} en ${monthName}`
-          }
+          label={`${label} ${when}${partial ? ", hasta hoy" : ""}`}
           highlight
         >
-          <Money amount={stats.total} currency={currency} size="lg" />
+          <Money amount={total} currency={currency} size="lg" />
         </Figure>
 
-        <Figure icon={CalendarRange} label={`Frente a ${previousName}`}>
-          {stats.previous === null ? (
-            <span className="text-faint text-sm">Sin mes anterior</span>
-          ) : isZero(stats.previous) ? (
-            <span className="text-faint text-sm">No hubo gasto en {previousName}.</span>
-          ) : (
-            <>
-              <Money
-                amount={stats.previous}
-                currency={currency}
-                size="md"
-                tone="neutral"
-              />
-              <Against
-                than={stats.previous}
-                total={stats.total}
-                currency={currency}
-                partial={partial}
-              />
-            </>
-          )}
-        </Figure>
+        {month === null ? (
+          <Figure icon={CalendarRange} label="El mes que más costó">
+            {dearest ? (
+              <>
+                <Money
+                  amount={dearest.outgoing}
+                  currency={currency}
+                  size="sm"
+                  className="text-xl"
+                />
+                <span className="text-faint text-xs first-letter:uppercase">
+                  {monthLabel(dearest.key, thisMonth)}
+                </span>
+              </>
+            ) : (
+              <span className="text-faint text-sm">Ninguno costó nada</span>
+            )}
+          </Figure>
+        ) : (
+          <Figure
+            icon={CalendarRange}
+            label={`${describeWhen(before)[0]?.toUpperCase()}${describeWhen(before).slice(1)}`}
+          >
+            {isZero(previous) ? (
+              <span className="text-faint text-sm">No hubo gasto</span>
+            ) : (
+              <>
+                <Money
+                  amount={previous}
+                  currency={currency}
+                  size="sm"
+                  tone="neutral"
+                  className="text-xl"
+                />
+                <Change
+                  previous={previous}
+                  current={total}
+                  currency={currency}
+                  lowerIsBetter
+                />
+              </>
+            )}
+          </Figure>
+        )}
 
-        <Figure icon={Hash} label={stats.averagedOver > 0 ? averageLabel : "Promedio"}>
-          {stats.average === null ? (
+        <Figure icon={Hash} label={averagedOver > 0 ? averageLabel : "Promedio"}>
+          {average === null ? (
             <span className="text-faint text-sm">Aún no hay meses para comparar</span>
           ) : (
             <>
               <Money
-                amount={stats.average}
+                amount={average}
                 currency={currency}
-                size="md"
+                size="sm"
                 tone="neutral"
+                className="text-xl"
               />
-              <Against
-                than={stats.average}
-                total={stats.total}
-                currency={currency}
-                partial={partial}
-              />
+              {month === null ? null : (
+                <Change
+                  previous={average}
+                  current={total}
+                  currency={currency}
+                  lowerIsBetter
+                />
+              )}
+              {partial ? (
+                <span className="text-faint text-xs">
+                  Son meses completos; este va en curso
+                </span>
+              ) : null}
             </>
           )}
         </Figure>
 
-        <Figure icon={Store} label="Movimientos">
+        <Figure icon={Store} label="Movimientos" fill>
           <span className="font-semibold text-xl tabular-nums">{count}</span>
           {ticket ? (
             <span className="text-faint text-xs">
@@ -477,7 +560,7 @@ function CategoryDetail({
       {cap ? <CapLine cap={cap} currency={currency} /> : null}
 
       <Card lift={false} className="flex flex-col gap-3">
-        <h2 className="font-medium text-sm">Los últimos {MONTHS} meses</h2>
+        <h2 className="font-medium text-sm">Mes a mes</h2>
         <Columns
           buckets={bucketsOf(trend, "month")}
           series={[
@@ -493,12 +576,8 @@ function CategoryDetail({
           ]}
           mode="grouped"
           currency={currency}
-          average={
-            stats.average === null
-              ? null
-              : { amount: stats.average, label: averageLabel }
-          }
-          caption={`${label}, mes a mes, durante los últimos ${MONTHS} meses.`}
+          average={average === null ? null : { amount: average, label: averageLabel }}
+          caption={`${label}, mes a mes.`}
           movementsOf={(index) => {
             const bucket = trend.buckets[index];
             if (!bucket) return null;
@@ -507,6 +586,7 @@ function CategoryDetail({
               category,
               direction: "outgoing",
               transfers: "exclude",
+              account: accountId,
               from: dayStringOf(bucket.starts_at),
               to: dayStringOf(bucket.ends_at - 1),
             };
@@ -520,13 +600,13 @@ function CategoryDetail({
           <RankedBars
             rows={rows}
             currency={currency}
-            empty={`No hubo gastos de ${label} en ${monthName}.`}
+            empty={`No hubo gastos de ${label} ${when}.`}
           />
         </Card>
 
         <Card lift={false} className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-medium text-sm">Movimientos de {monthName}</h2>
+            <h2 className="font-medium text-sm">Movimientos</h2>
             <Link
               to="/transacciones"
               search={listSearch}
@@ -539,7 +619,7 @@ function CategoryDetail({
 
           {movements.transactions.length === 0 ? (
             <p className="py-6 text-center text-muted text-sm">
-              Ningún movimiento de {label} en {monthName}.
+              Ningún movimiento de {label} {when}.
             </p>
           ) : (
             <ul className="flex flex-col [&>*+*]:border-line/60 [&>*+*]:border-t">
@@ -597,6 +677,7 @@ function Figure({
   label,
   highlight = false,
   wide = false,
+  fill = false,
   children,
 }: {
   icon: typeof Tag;
@@ -604,13 +685,19 @@ function Figure({
   highlight?: boolean;
   /** Two columns wide: the figure the screen is about. */
   wide?: boolean;
+  /** Alone on its row on a phone, so it takes the whole of it. */
+  fill?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Card
       lift={false}
       glow={highlight ? "accent" : "none"}
-      className={cn("flex flex-col gap-2 p-4 sm:p-5", wide && "col-span-2")}
+      className={cn(
+        "flex flex-col gap-2 p-4 sm:p-5",
+        wide && "col-span-2",
+        fill && "col-span-2 lg:col-span-1",
+      )}
     >
       <div className="flex items-start justify-between gap-3">
         <p className="text-muted text-sm">{label}</p>
@@ -626,31 +713,6 @@ function Figure({
       </div>
       <div className="flex min-w-0 flex-col gap-1">{children}</div>
     </Card>
-  );
-}
-
-/**
- * The chosen month against another figure. A month that is not over says so,
- * because «$ 90.000 menos» on the 10th is not news.
- */
-function Against({
-  than,
-  total,
-  currency,
-  partial,
-}: {
-  than: string;
-  total: string;
-  currency: string;
-  partial: boolean;
-}) {
-  return (
-    <span className="flex flex-col gap-0.5">
-      <Change previous={than} current={total} currency={currency} lowerIsBetter />
-      {partial ? (
-        <span className="text-faint text-xs">El mes no ha terminado</span>
-      ) : null}
-    </span>
   );
 }
 

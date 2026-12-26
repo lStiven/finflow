@@ -15,6 +15,12 @@ import type { ReactNode } from "react";
 import { Change } from "@/components/Change";
 import { Money } from "@/components/Money";
 import { cn } from "@/lib/cn";
+import type { CategorySearch } from "@/reports/view";
+
+/** Where a row opens: the movements behind it, or its own report. */
+export type RowTarget =
+  | { to: "/transacciones"; search: Record<string, unknown> }
+  | { to: "/reportes/categoria"; search: CategorySearch };
 
 export type RankedRow = {
   key: string;
@@ -31,8 +37,8 @@ export type RankedRow = {
    * the same thing, and must not read as a fall to zero.
    */
   previous?: string | null;
-  /** Where the row opens as the movements behind it. Absent = not drillable. */
-  to?: { to: "/transacciones"; search: Record<string, unknown> };
+  /** Absent = nothing can show it. */
+  to?: RowTarget;
 };
 
 export function RankedBars({
@@ -119,12 +125,13 @@ function Row({
 
   if (!row.to) return <div className={cn(shell, "hover:bg-transparent")}>{body}</div>;
 
-  return (
-    <Link
-      to={row.to.to}
-      search={row.to.search}
-      className={cn(shell, "focus-visible:bg-surface-raised")}
-    >
+  const link = cn(shell, "focus-visible:bg-surface-raised");
+  return row.to.to === "/transacciones" ? (
+    <Link to={row.to.to} search={row.to.search} className={link}>
+      {body}
+    </Link>
+  ) : (
+    <Link to={row.to.to} search={row.to.search} className={link}>
       {body}
     </Link>
   );

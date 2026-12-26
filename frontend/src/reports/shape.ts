@@ -19,14 +19,8 @@ import type {
 } from "@/api/queries";
 import type { ColumnBucket, ColumnSeries } from "@/components/charts/Columns";
 import { categoryTone, REMAINDER_FILL } from "@/components/charts/palette";
-import {
-  currentMonthKey,
-  DISPLAY_TIMEZONE,
-  dayStringOf,
-  formatDate,
-  formatMonthKey,
-  monthKeyOf,
-} from "@/lib/dates";
+import type { RowTarget } from "@/components/charts/RankedBars";
+import { DISPLAY_TIMEZONE, dayStringOf, formatDate, formatMonthKey } from "@/lib/dates";
 import { dividedBy, sumOf, toChartValue } from "@/lib/money";
 import type { Range } from "@/lib/periods";
 
@@ -65,23 +59,6 @@ export function netOf(totals: SpendingTotals): number {
 
 export function elapsedDays({ from, to }: Range): number {
   return Math.max(1, Math.round((to - from) / DAY));
-}
-
-/**
- * The month «Por categoría» opens on, for the range this screen is showing:
- * the one its last instant falls in. Undefined for the running month, which
- * is that screen's own default — so its address stays the plain one.
- *
- * Without it the link always opened the running month, and so did that
- * screen's own link to Transacciones: somebody reading September landed on a
- * list of November.
- */
-export function categoryMonthOf(
-  range: Range,
-  thisMonth: string = currentMonthKey(),
-): string | undefined {
-  const month = monthKeyOf(range.to - 1);
-  return month === thisMonth ? undefined : month;
 }
 
 /** Spending per day of the window. */
@@ -277,8 +254,8 @@ export type RankedRowInput = {
   top?: number;
   tone: (key: string | null) => string;
   label: (group: SummaryGroup) => string;
-  /** The filters that open this row as a list, or undefined if it cannot be. */
-  link: (group: SummaryGroup) => Record<string, unknown> | undefined;
+  /** Where this row opens, or undefined if nothing can show it. */
+  link: (group: SummaryGroup) => RowTarget | undefined;
 };
 
 export type ShapedRow = {
@@ -288,7 +265,7 @@ export type ShapedRow = {
   fill: number;
   tone: string;
   previous?: string;
-  to?: { to: "/transacciones"; search: Record<string, unknown> };
+  to?: RowTarget;
 };
 
 /**
@@ -325,7 +302,6 @@ export function rankedRows(summary: Summary, options: RankedRowInput): ShapedRow
     ) || 1;
 
   const rows: ShapedRow[] = shown.map((group, index) => {
-    const target = link(group);
     return {
       key: group.key ?? `__row-${index}`,
       label: label(group),
@@ -333,9 +309,7 @@ export function rankedRows(summary: Summary, options: RankedRowInput): ShapedRow
       fill: toChartValue(amountOf(group)) / peak,
       tone: tone(group.key),
       previous: was(group.key),
-      to: target
-        ? { to: "/transacciones" as const, search: drilldown(view, target) }
-        : undefined,
+      to: link(group),
     };
   });
 

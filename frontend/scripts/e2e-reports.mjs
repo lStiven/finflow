@@ -17,6 +17,8 @@
  * 4. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
  * 5. **Another month stays that month** through «Por categoría» and on to
  *    Transacciones.
+ * 6. **It opens as it was left**: a link, then the last view, then this month;
+ *    «Atrás» undoes one change and «Volver a este mes» forgets the view.
  *
  * Read-only: it signs in as the seeded person and changes nothing.
  */
@@ -185,6 +187,7 @@ async function main() {
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
   const problems = [];
   page.on("pageerror", (error) => problems.push(`error: ${error.message}`));
   page.on("console", (message) => {
@@ -295,6 +298,103 @@ async function main() {
       "y «Ver en Transacciones» lista ese mes, no el actual",
       [unquoted(listed.get("from")), unquoted(listed.get("to"))],
       [`${lastMonth}-01`, `${lastMonth}-${lastDayOf(lastMonth)}`],
+    );
+
+    // ------------------------------------ how it was left, and the way back
+    const search = () => Object.fromEntries(new URL(page.url()).searchParams);
+    const settled = async () => {
+      await page.waitForLoadState("networkidle");
+      await page.locator('main [aria-busy="true"]').waitFor({ state: "detached" });
+    };
+    const period = page.getByRole("combobox", { name: "Periodo" });
+    const choosePeriod = async (name) => {
+      await period.click();
+      await page.getByRole("option", { name, exact: true }).click();
+      await settled();
+    };
+    const back = page.getByRole("button", { name: "Volver a este mes" });
+
+    await page.goto(`${WEB}/reportes?periodo=mes`, { waitUntil: "networkidle" });
+    check("en la vista inicial no hay a dónde volver", await back.isDisabled(), true);
+    await choosePeriod("3 meses");
+    await choosePeriod("6 meses");
+    check("el periodo queda en la dirección", search().periodo, "6-meses");
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("periodo") === "3-meses");
+    check("«Atrás» deshace el último cambio", await period.innerText(), "3 meses");
+    await settled();
+
+    const report = page.locator('a[href*="/reportes/categoria"][href*="c="]').first();
+    await report.click();
+    await page.waitForURL((url) => url.pathname === "/reportes/categoria");
+    check(
+      "tocar una categoría abre su reporte, con el mismo periodo",
+      [Boolean(search().c), search().periodo],
+      [true, "3-meses"],
+    );
+    await settled();
+
+    // Arriving with nothing in the address opens the last view, in its place.
+    await page.goto(`${WEB}/cuentas`, { waitUntil: "networkidle" });
+    const entries = await page.evaluate(() => history.length);
+    const opened = [];
+    const watch = (response) => {
+      if (response.url().includes("/financial/summary")) opened.push(response.url());
+    };
+    page.on("response", watch);
+    await page.evaluate(() => {
+      history.pushState({}, "", "/reportes");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.waitForURL((url) => url.searchParams.get("periodo") === "3-meses");
+    await settled();
+    page.off("response", watch);
+    check("al volver, abre como quedó", await period.innerText(), "3 meses");
+    check(
+      "sin sumar un paso al historial",
+      (await page.evaluate(() => history.length)) - entries,
+      1,
+    );
+    const kept = await page.evaluate(() =>
+      Object.entries(localStorage).filter(([key]) =>
+        key.startsWith("finflow.reports."),
+      ),
+    );
+    check(
+      "guarda la elección, por persona, y ningún monto",
+      kept.length === 1 && kept[0][1],
+      '{"periodo":"3-meses"}',
+    );
+
+    await page.goto(`${WEB}/reportes?periodo=mes-pasado`, { waitUntil: "networkidle" });
+    check("un enlace manda sobre lo guardado", await period.innerText(), "Mes pasado");
+
+    await page.goto(`${WEB}/reportes?periodo=siglo&cuenta=ajena&moneda=1`, {
+      waitUntil: "networkidle",
+    });
+    check(
+      "una dirección inválida abre igual, sin lo que no vale",
+      await page.getByRole("region", { name: "Qué se muestra" }).isVisible(),
+      true,
+    );
+
+    await page.goto(`${WEB}/reportes?periodo=6-meses`, { waitUntil: "networkidle" });
+    await back.click();
+    await page.waitForURL((url) => url.search === "");
+    await settled();
+    check(
+      "«Volver a este mes» deja la vista inicial",
+      await period.innerText(),
+      "Este mes",
+    );
+    check(
+      "y borra lo guardado",
+      await page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) => key.startsWith("finflow.reports."))
+            .length,
+      ),
+      0,
     );
 
     check("la pantalla no registró errores", problems, []);

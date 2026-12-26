@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { categoryStats, type MonthFigure } from "@/reports/category";
+import {
+  averageMonth,
+  categoryStats,
+  dearestMonth,
+  type MonthFigure,
+} from "@/reports/category";
 
 const month = (key: string, outgoing: string, partial = false): MonthFigure => ({
   key,
@@ -53,5 +58,18 @@ describe("una categoría, mes a mes", () => {
 
     expect(stats.average).toBe("150000.00");
     expect(stats.averagedOver).toBe(2);
+  });
+
+  it("dice cuál mes costó más, y calla si ninguno costó", () => {
+    const run = [
+      month("2026-09", "100000"),
+      month("2026-10", "300000"),
+      month("2026-11", "0"),
+    ];
+
+    expect(dearestMonth(run)?.key).toBe("2026-10");
+    expect(dearestMonth([month("2026-11", "0")])).toBeNull();
+    // Un mes en cero después del primero con gasto sí es un mes.
+    expect(averageMonth(run)).toEqual({ average: "133333.33", averagedOver: 3 });
   });
 });

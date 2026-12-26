@@ -439,7 +439,8 @@ function describeSlot(
   return `${period}: ${parts.join(", ")}`;
 }
 
-/** The period's own typical column: a dashed rule, named once at its right end. */
+/** The period's own typical column: a dashed rule, named once at its left end,
+ * because the running column on the right is the one that tends to cross it. */
 function AverageLine({
   value,
   ceiling,
@@ -458,7 +459,7 @@ function AverageLine({
         className="rise absolute inset-x-0 border-cyan/60 border-t border-dashed"
         style={{ bottom: `${(value / ceiling) * 100}%` }}
       >
-        <span className="absolute right-0 bottom-1 rounded bg-surface/80 px-1 text-[10px] text-cyan tabular">
+        <span className="absolute bottom-1 left-0 rounded bg-surface/80 px-1 text-[10px] text-cyan tabular">
           {text}
         </span>
       </div>

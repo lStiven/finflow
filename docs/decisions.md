@@ -2587,6 +2587,17 @@ to whatever ends up serving the bundle, which the bundle is not told.
   over $ 9.000 is correct and useless. Under a small base, or past 200%, the
   difference in money stands alone (`lib/change.ts`); the amount always leads.
 
+- **Reportes keeps its whole choice in the address, and the last one in this
+  browser.** A link that says anything wins, then the last view, then this
+  month; `reports/view.ts` holds the rule and the reading of both, equally
+  untrusted. The restore happens in `beforeLoad`, by replacing the address:
+  after rendering it would show the wrong view first, and pushing it would
+  leave an entry «Atrás» could never get past. It happens only on *arriving*,
+  because once there an empty address is «Volver a este mes» or «Atrás». What
+  is stored is the choice by name, never an amount and never the days «este
+  mes» meant. Per device on purpose: syncing it needs an endpoint, and it was
+  left for later.
+
 - **The interval is derived from the range, never picked per chart.** Filters
   belong in one row that scopes everything below it, so a per-chart control
   would let two charts on the same screen describe different windows. Day up
