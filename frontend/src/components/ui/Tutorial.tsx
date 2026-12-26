@@ -174,7 +174,9 @@ export function Tutorial({
           variant={index === last ? "quiet" : "ghost"}
           onClick={() => go(index + 1)}
           disabled={index === last}
-          className="px-3"
+          // `quiet` has no border: without this one the carousel would lose
+          // 2 px on its last slide, and the page would shift with it.
+          className={cn("px-3", index === last && "border border-transparent")}
         >
           <span className="max-sm:sr-only">Siguiente</span>
           <ArrowRight className="size-4" aria-hidden />

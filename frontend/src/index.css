@@ -56,6 +56,16 @@
 
   --radius-card: 1.15rem;
 
+  /*
+   * How long a movement takes, by how much of the screen it is. One curve for
+   * all of them: quick to leave, slow to settle.
+   */
+  --time-tap: 140ms;
+  --time-control: 200ms;
+  --time-panel: 360ms;
+  --time-card: 560ms;
+  --ease-settle: cubic-bezier(0.2, 0.7, 0.2, 1);
+
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   /* One word wears this: the beta mark. See `.beta-mark` below. */
   --font-script: "Caveat", "Segoe Script", "Bradley Hand", cursive;
@@ -840,5 +850,202 @@
     text-shadow:
       0 0 12px oklch(0.78 0.13 205 / 0.45),
       0 0 30px oklch(0.64 0.24 349 / 0.25);
+  }
+}
+
+/*
+ * What a person's own action looks like: pressing, opening, answering.
+ *
+ * The state is always in the resting rules and the movement in the media query
+ * under them, so with motion reduced everything is where it should be and only
+ * the travelling is gone. All of it is transitions rather than keyframes where
+ * it can be reversed half way, because a transition turns round from where it
+ * is and a keyframe starts over.
+ */
+@layer components {
+  /* A panel that opens in place: the row's own height, never a measured one. */
+  .collapse-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+  }
+
+  .collapse-panel[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+
+  .collapse-panel > div {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  .collapse-panel[data-open="true"] > div {
+    opacity: 1;
+  }
+
+  /* Open and still: a focus ring or a row in flight may leave the box. */
+  .collapse-panel[data-rest="true"] > div {
+    overflow: visible;
+  }
+
+  .sheet-backdrop[data-leaving="true"] {
+    opacity: 0;
+  }
+
+  .sheet-panel[data-leaving="true"] {
+    transform: translateY(100%);
+  }
+
+  @media (min-width: 640px) {
+    .sheet-panel[data-leaving="true"] {
+      transform: translateX(100%);
+    }
+  }
+
+  /* A share of the month, from the left. Only ever scaled. */
+  .share-bar {
+    transform: scaleX(var(--share, 0));
+    transform-origin: left;
+  }
+
+  .hold-fill {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  /*
+   * The month's line. A rule behind the circles joins one day to the next, and
+   * the green over it is the part of the month already answered.
+   */
+  .month-row {
+    position: relative;
+  }
+
+  .month-row::before,
+  .month-row[data-done="true"]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(0.5rem + 2.5rem + 1.375rem - 1px);
+    width: 2px;
+    background: var(--color-line);
+  }
+
+  .month-row[data-done="true"]::after {
+    background: var(--color-incoming);
+    transform-origin: top;
+  }
+
+  .month-row[data-first="true"]::before,
+  .month-row[data-first="true"]::after {
+    top: 1.625rem;
+  }
+
+  .month-row[data-last="true"]::before,
+  .month-row[data-last="true"]::after {
+    bottom: calc(100% - 1.625rem);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .press {
+      transition:
+        transform var(--time-tap) var(--ease-settle),
+        opacity var(--time-tap) linear,
+        background-color var(--time-tap) linear,
+        border-color var(--time-tap) linear,
+        color var(--time-tap) linear;
+    }
+
+    .press:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* Wide rows shrink less: the same share of a full-width row is a lurch. */
+    .press-wide:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .collapse-panel {
+      transition: grid-template-rows var(--time-panel) var(--ease-settle);
+    }
+
+    .collapse-panel > div {
+      transition: opacity var(--time-control) linear;
+    }
+
+    /* Opened by something landing in it: there is no box to open around it. */
+    .collapse-panel[data-instant="true"] {
+      transition: none;
+    }
+
+    .sheet-backdrop {
+      transition: opacity var(--time-control) linear;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    .sheet-panel {
+      transition: transform var(--time-panel) var(--ease-settle);
+
+      @starting-style {
+        transform: translateY(100%);
+      }
+    }
+
+    @media (min-width: 640px) {
+      .sheet-panel {
+        @starting-style {
+          transform: translateX(100%);
+        }
+      }
+    }
+
+    .share-bar {
+      transition: transform var(--time-card) var(--ease-settle);
+
+      @starting-style {
+        transform: scaleX(0);
+      }
+    }
+
+    .hold-fill {
+      transition: transform var(--time-control) var(--ease-settle);
+    }
+
+    .hold-fill[data-holding="true"] {
+      transform: scaleX(1);
+      transition: transform var(--hold, 800ms) linear;
+    }
+
+    .month-row[data-fresh="true"]::after {
+      animation: grow-y var(--time-card) var(--ease-settle) backwards;
+    }
+
+    /* Swiping follows the finger; letting go is what is animated. */
+    .swipe-row {
+      transition: transform var(--time-control) var(--ease-settle);
+    }
+
+    .swipe-row[data-swiping="true"] {
+      transition: none;
+    }
+
+    .chevron-turn {
+      transition: transform var(--time-control) var(--ease-settle);
+    }
+
+    /* Something that was not on the list a moment ago. */
+    .arrived::before {
+      content: "";
+      position: absolute;
+      inset: 0 -0.5rem;
+      border-radius: 0.75rem;
+      background: color-mix(in oklch, var(--color-accent) 16%, transparent);
+      pointer-events: none;
+      animation: arrive 1600ms ease-out both;
+    }
   }
 }

@@ -6,6 +6,7 @@ import {
   formatSignedMoney,
   isZero,
   signOf,
+  sumOf,
 } from "@/lib/money";
 
 /**
@@ -152,5 +153,17 @@ describe("differenceOf", () => {
   it("refuses what it cannot read rather than guessing", () => {
     expect(differenceOf("abc", "1")).toBeNull();
     expect(differenceOf("1.0000001", "1")).toBeNull();
+  });
+});
+
+describe("sumOf", () => {
+  it("adds exactly, where floats would not", () => {
+    expect(sumOf(["0.1", "0.2"])).toBe("0.3");
+    expect(sumOf(["120000", "61000.50", "0.50"])).toBe("181001");
+  });
+
+  it("is zero for nothing, and null for what it cannot read", () => {
+    expect(sumOf([])).toBe("0");
+    expect(sumOf(["10", "abc"])).toBeNull();
   });
 });

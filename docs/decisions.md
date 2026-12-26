@@ -1593,6 +1593,39 @@ way out, and still stores nothing.
   re-runnable without checking anything, because the charge's id makes the
   second write DynamoDB's problem.
 
+- **A charge is in exactly one place on the screen** (2026-12-26). The old
+  Facturas drew the same charge up to four times — a notice, a proposal card,
+  the timeline, the bill's own card — and nobody could tell which one to press.
+  `readMonth` now hands each charge to the tray ("Necesita tu respuesta"), to
+  what is coming, or to what is done, and never to two. The rule a charge still
+  adds up by did not move: one on a closed account sits in the tray *and* keeps
+  counting in "Falta por pagar", because it is owed whether or not it can be
+  answered from here.
+
+- **"Este mes" and "Mis facturas" are two views, not one page** (2026-12-26).
+  One is answered every few days, the other is edited a few times a year, and
+  stacked they made a phone scroll nine screens. Both are one column of cards
+  sharing their edges. A two-column desktop with the total in a sticky side
+  column was approved on the mockup, built, and rejected on sight by Stiven:
+  with real data one column ran out long before the other.
+
+- **The browser asks for a month and never computes a charge** (2026-12-26).
+  The arrows send `since`/`until` and draw what comes back, so which day a bill
+  falls on is still decided in one place. The sweep (`/bills/settle`) is not
+  tied to a month and is read once a visit: what it found in another month is
+  only shown in the current one, and only while its bill still exists.
+
+- **A bill's mutation stays pending until the list is back** (2026-12-26).
+  They return the invalidation instead of firing it. The row travels to its new
+  place once, with the server's answer; optimistic rows were rejected because a
+  confirmation that then fails would have shown money as moved.
+
+- **Holding "Borrar" deletes; tapping it asks; swiping never pays**
+  (2026-12-26). Every gesture has a button that does the same, and the one that
+  writes a movement only ever opens the confirmation. Reduced motion keeps the
+  global 0.01 ms rule rather than `none`, because `none` never fires
+  `transitionend` and leaves an exit waiting forever.
+
 ### A bill that charges itself, and the movement that answers one (2026-09-21)
 
 - **The match window closes *before* anything is written, and it is wider

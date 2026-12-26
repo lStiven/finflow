@@ -56,6 +56,8 @@ const NAME = `${PREFIX} ${Date.now()}`;
 /** The bill used for the reconciliation half, kept apart so the cleanup can
  * find both by their shared prefix. */
 const MATCHED_NAME = `${PREFIX} conciliado ${Date.now()}`;
+/** The one two movements could have paid. */
+const DOUBTFUL_NAME = `${PREFIX} dudoso ${Date.now()}`;
 const AMOUNT = "120.000";
 /** What `just seed` leaves four months of, and declares no bill for. */
 const DETECTED = "SPOTIFY COL";
@@ -248,6 +250,8 @@ async function main() {
 
   let call;
   let billId = null;
+  /** Movements this suite wrote and has not taken back yet. */
+  const written = [];
 
   try {
     const token = await signIn(page);
@@ -274,22 +278,32 @@ async function main() {
     // confirmation below be checked against a balance rather than against a
     // row count — a balance that moved by the wrong amount is the failure
     // worth catching, and an unassigned charge cannot show it.
+    await page
+      .getByRole("button", { name: "Cuenta, categoría y monto variable" })
+      .click();
     await choose(page, page, "Sale de", { index: 1 });
     // `exact`, and not by accident: the suggestions section at the foot of
     // this screen has buttons called «Declarar SPOTIFY COL como factura», and
     // Playwright matches an accessible name by substring unless told not to.
     await page.getByRole("button", { name: "Declarar", exact: true }).click();
 
-    // It shows twice on purpose — once as a declared bill and once as a
-    // charge of this month — so the locator has to say which.
-    const card = page.getByText(NAME, { exact: true }).first();
-    await card.waitFor({ timeout: 10_000 });
-    check("la factura aparece en la pantalla", await card.isVisible(), true);
+    // One charge, one place: the month holds it once, and the bill itself is
+    // in the other view. The old screen listed it twice.
+    const charge = page.getByText(NAME, { exact: true });
+    await charge.first().waitFor({ timeout: 10_000 });
+    check("el cobro sale una sola vez en el mes", await charge.count(), 1);
     check(
-      "y también entre los cobros del mes",
-      await page.getByText(NAME, { exact: true }).count(),
-      2,
+      "y la pantalla confirma que quedó declarada",
+      await page.getByText(`«${NAME}» quedó declarada`).isVisible(),
+      true,
     );
+    await openBill(page, NAME);
+    check(
+      "la factura está en «Mis facturas»",
+      await page.getByRole("button", { name: `Editar ${NAME}` }).isVisible(),
+      true,
+    );
+    await showMonth(page);
 
     // ------------------------------------------------- integrity: it is there
     let stored = await find(call, NAME);
@@ -315,15 +329,15 @@ async function main() {
     check(
       "la pantalla enseña las dos cifras, no una",
       [
-        await page.getByRole("figure", { name: "Este mes" }).isVisible(),
         await page.getByRole("figure", { name: "Falta por pagar" }).isVisible(),
+        await page.getByText("que cuesta el mes").isVisible(),
       ],
       [true, true],
     );
 
     // ------------------------------------------------------------ amend, UI
-    // A tile's actions sit behind one labelled «Opciones», each a word at 44 px.
-    await page.getByRole("button", { name: `Opciones de ${NAME}` }).click();
+    // A bill's actions are in its own row, each a word at 44 px.
+    await openBill(page, NAME);
     const sizes = [];
     for (const label of ["Editar", "Cobrar sola", "Pausar", "Borrar"]) {
       const box = await page
@@ -331,7 +345,7 @@ async function main() {
         .boundingBox();
       sizes.push(box ? Math.round(box.height) >= 44 : false);
     }
-    check("las cuatro acciones de la tarjeta son palabras de 44 px", sizes, [
+    check("las cuatro acciones de la factura son palabras de 44 px", sizes, [
       true,
       true,
       true,
@@ -346,19 +360,11 @@ async function main() {
     check("y sigue sin mover saldos", await moneyState(call), before);
 
     // ------------------------------------------------------- confirm, UI
-    // The one control on this screen that moves money. It lives on the
-    // timeline, not on the card, because what gets paid is one charge of one
-    // month rather than the bill.
-    check(
-      "un cobro pendiente dice qué va a pasar con él",
-      await page
-        .getByText("Tu banco no lo avisa: márcalo cuando lo pagues.", { exact: true })
-        .first()
-        .isVisible()
-        .catch(() => false),
-      true,
-    );
+    // The one control on this screen that moves money. It lives in the month,
+    // not on the bill, because what gets paid is one charge of one month.
+    await showMonth(page);
     await page.getByRole("button", { name: `Ya lo pagué ${NAME}` }).click();
+    check("abrir la confirmación no paga nada", await moneyState(call), before);
     await page.getByRole("button", { name: "Confirmar" }).click();
 
     const paid = await untilCharge(
@@ -425,6 +431,7 @@ async function main() {
     check("deshacer devuelve el saldo tal como estaba", await moneyState(call), before);
 
     // ---------------------------------------------------------- skip, UI
+    await openCharge(page, NAME, "Este mes no");
     await page.getByRole("button", { name: `Este mes no ${NAME}` }).click();
 
     const skipped = await untilCharge(
@@ -452,11 +459,11 @@ async function main() {
         body: JSON.stringify({ detail: "No se pudo pausar" }),
       }),
     );
-    await page.getByRole("button", { name: `Opciones de ${NAME}` }).click();
+    await openBill(page, NAME);
     await page.getByRole("button", { name: `Pausar ${NAME}` }).click();
     const said = page.getByRole("alert").filter({ hasText: /pausar|servidor/i });
     await said.first().waitFor({ timeout: 10_000 });
-    check("si pausar falla, la tarjeta lo dice", await said.first().isVisible(), true);
+    check("si pausar falla, la factura lo dice", await said.first().isVisible(), true);
     await page.unroute(`${API}/financial/bills/${billId}/pause`);
     forcing = false;
 
@@ -475,7 +482,7 @@ async function main() {
     );
 
     // ----------------------------------------------------------- resume, UI
-    await page.getByRole("button", { name: `Opciones de ${NAME}` }).click();
+    await openBill(page, NAME);
     await page.getByRole("button", { name: `Reanudar ${NAME}` }).click();
 
     stored = await until(call, "reanudar", (b) => b?.status === "active");
@@ -485,7 +492,7 @@ async function main() {
     // ----------------------------------------------------------- delete, UI
     // Deleting asks first, in place — a tap that removes something should
     // have to be meant.
-    await page.getByRole("button", { name: `Opciones de ${NAME}` }).click();
+    await openBill(page, NAME);
     await page.getByRole("button", { name: `Borrar ${NAME}` }).click();
     const confirm = page.getByRole("button", { name: `Sí, borrar ${NAME}` });
     check("borrar pregunta antes", await confirm.isVisible(), true);
@@ -563,9 +570,7 @@ async function main() {
 
     // And the way back, which is not the same undo: forgetting the link must
     // leave the bank's own movement exactly where it is.
-    // What is done is folded under what is still pending.
-    const showDone = page.getByRole("button", { name: /^Ver los (pagados|listos)/ });
-    if (await showDone.isVisible().catch(() => false)) await showDone.click();
+    // It is offered where it was announced, in «Necesita tu respuesta».
     await page
       .getByRole("button", { name: `No era este movimiento ${MATCHED_NAME}` })
       .first()
@@ -581,7 +586,7 @@ async function main() {
     check("y no borra el movimiento", await moneyState(call), withMovement);
 
     // ------------------------------------------------------- autopay, UI
-    await page.getByRole("button", { name: `Opciones de ${MATCHED_NAME}` }).click();
+    await openBill(page, MATCHED_NAME);
     await page.getByRole("button", { name: `Cobrar sola ${MATCHED_NAME}` }).click();
     check(
       "armar el cobro automático avisa antes de que escriba plata",
@@ -609,12 +614,75 @@ async function main() {
     });
     billId = null;
 
+    // --------------------------------------------------------- proposal, UI
+    // Two movements that could each be the charge: the app must not choose, and
+    // its owner choosing must write nothing.
+    const doubtful = await call("/financial/bills", {
+      method: "POST",
+      body: JSON.stringify({
+        name: DOUBTFUL_NAME,
+        amount: "87000",
+        currency: "COP",
+        cadence: "monthly",
+        starts_on: period,
+      }),
+    });
+    for (const amount of ["87000", "87000"]) {
+      const made = await call("/financial/transactions", {
+        method: "POST",
+        body: JSON.stringify({
+          direction: "outgoing",
+          amount,
+          currency: "COP",
+          occurred_at: Math.floor(Date.parse(`${period}T12:00:00Z`) / 1000) + 3600,
+          counterparty: DOUBTFUL_NAME,
+        }),
+      });
+      written.push(made.id);
+    }
+    const withDoubt = await moneyState(call);
+
+    await page.goto(`${WEB}/facturas`, { waitUntil: "networkidle" });
+    const candidates = page.getByRole("button", {
+      name: new RegExp(`^Es este: ${DOUBTFUL_NAME}`),
+    });
+    await candidates.first().waitFor({ timeout: 15_000 });
+    check("con dos movimientos posibles, pregunta", await candidates.count(), 2);
+    await candidates.first().click();
+    const linked = await untilCharge(
+      call,
+      "aceptar una propuesta",
+      (each) => each?.state === "paid",
+      10_000,
+      DOUBTFUL_NAME,
+    );
+    check("elegir uno responde el cobro con él", linked?.settled_by, "matched");
+    check("con uno de los dos", written.includes(linked?.movement_id), true);
+    check("y no escribe nada", await moneyState(call), withDoubt);
+    await candidates.first().waitFor({ state: "detached", timeout: 10_000 });
+    check("la pregunta deja de estar", await candidates.count(), 0);
+    await call(`/financial/bills/${doubtful.id}`, { method: "DELETE" });
+    for (const id of written.splice(0)) {
+      await call(`/financial/transactions/${id}`, { method: "DELETE" });
+    }
+
+    // ------------------------------------------------------- the months, UI
+    await page.getByRole("button", { name: "Mes anterior" }).click();
+    await page.waitForURL(/mes=\d{4}-\d{2}/, { timeout: 5_000 });
+    check(
+      "la flecha lleva al mes anterior, en la dirección",
+      new URL(page.url()).searchParams.get("mes"),
+      monthBefore(),
+    );
+    await page.getByRole("button", { name: "Mes siguiente" }).click();
+    await page.waitForURL((url) => !url.searchParams.has("mes"), { timeout: 5_000 });
+
     // ------------------------------------------------- suggestions, UI
     // The detector's half. `just seed` leaves four months of SPOTIFY COL in
     // the ledger and declares no bill for it, so the section has to be
     // proposing it — and accepting has to produce an ordinary declared bill
     // without moving a peso, because a guess may not be what moves money.
-    await page.goto(`${WEB}/facturas`, { waitUntil: "networkidle" });
+    await page.goto(`${WEB}/facturas?vista=facturas`, { waitUntil: "networkidle" });
     const suggestion = page.getByRole("button", {
       name: `Declarar ${DETECTED} como factura`,
     });
@@ -679,6 +747,10 @@ async function main() {
         }
 
         if (mine.length > 0) note(`${mine.length} factura(s) de prueba borradas`);
+
+        for (const id of written) {
+          await call(`/financial/transactions/${id}`, { method: "DELETE" });
+        }
       } catch {
         note("no pude limpiar las facturas de prueba — revísalas a mano");
       }
@@ -694,6 +766,42 @@ async function main() {
       : `\ne2e facturas: ${failures} problema(s).`,
   );
   process.exitCode = failures === 0 ? 0 : 1;
+}
+
+/** «Este mes»: the charges, each on its day. */
+async function showMonth(page) {
+  await page.getByRole("tab", { name: "Este mes" }).click();
+}
+
+/** Unfolds a bill in «Mis facturas», where everything about it is changed. */
+async function openBill(page, name) {
+  await page.getByRole("tab", { name: "Mis facturas" }).click();
+  const row = page.locator("li > button[aria-expanded]").filter({ hasText: name });
+  await row.waitFor({ timeout: 10_000 });
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+}
+
+/**
+ * Makes one of a charge's buttons reachable. A late one carries them in the
+ * tray; one still to come keeps them in its row, which has to be unfolded. It
+ * depends on the day of the month this runs, so both are handled.
+ */
+async function openCharge(page, name, label) {
+  const button = page.getByRole("button", { name: `${label} ${name}` });
+  if (await button.isVisible().catch(() => false)) return;
+  await page
+    .getByRole("list", { name: "Pendientes" })
+    .locator("button[aria-expanded]")
+    .filter({ hasText: name })
+    .click();
+}
+
+/** `YYYY-MM` for the month before this one. */
+function monthBefore() {
+  const now = new Date();
+  const at = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1));
+
+  return at.toISOString().slice(0, 7);
 }
 
 /** The first of the current month, so the charge falls inside the window. */
