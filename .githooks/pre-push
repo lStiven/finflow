@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Prove what this push changes before it leaves. Enabled by `just hooks`.
+set -euo pipefail
+
+# Git hands over one line per ref. Deleting a branch sends no code to check.
+sends_code=false
+while read -r _ local_sha _ _; do
+  [[ "$local_sha" =~ ^0+$ ]] || sends_code=true
+done
+$sends_code || exit 0
+
+# Git exports its own location to hooks; the tests that build a repository of
+# their own would write into this one.
+root="$(git rev-parse --show-toplevel)"
+unset $(git rev-parse --local-env-vars)
+cd "$root"
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "aviso: hay cambios sin commit; se verifica el árbol de trabajo, no exactamente lo que se sube" >&2
+fi
+exec just check-changed

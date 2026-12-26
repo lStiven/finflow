@@ -3,8 +3,9 @@
 # passed. A PR into master only runs the checks. See docs/ci.md for the
 # one-time setup this needs in AWS and GitHub.
 #
-#   changes   ── qué tocó el cambio: backend, frontend, ambos o solo texto
-#   backend   ── formato, lint, tipos, pruebas, contrato de la API, plantilla
+#   changes   ── qué tiene que probar el cambio (scripts/select_tests.py)
+#   backend   ── formato, lint, tipos, contrato y plantilla completos, y las
+#                pruebas que el cambio alcanza; en un push, todas
 #   frontend  ── formato, lint, tipos y pruebas de la web
 #   e2e       ── la pila local entera en el runner, flujo de dos usuarios y
 #                todas las e2e en un navegador; en PR y en master, no en dev
@@ -48,86 +49,78 @@ jobs:
     name: Qué cambió
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
-      backend: ${{ steps.scope.outputs.backend }}
-      frontend: ${{ steps.scope.outputs.frontend }}
-      code: ${{ steps.scope.outputs.code }}
-      python_deps: ${{ steps.filter.outputs.python_deps }}
-      web_deps: ${{ steps.filter.outputs.web_deps }}
+      base: ${{ steps.base.outputs.base }}
+      full: ${{ steps.base.outputs.full }}
+      backend: ${{ steps.plan.outputs.backend }}
+      web: ${{ steps.plan.outputs.web }}
+      code: ${{ steps.plan.outputs.code }}
     steps:
       - uses: actions/checkout@v4
-
-      # Lists what is code, so that a new kind of file runs the checks rather
-      # than skipping them unseen: the text is the exception. `.github/**` is in
-      # both, because a changed pipeline has to prove itself.
-      - uses: dorny/paths-filter@v3
-        id: filter
-        if: github.event_name != 'workflow_dispatch'
         with:
-          filters: |
-            backend:
-              - 'src/**'
-              - 'tests/**'
-              - 'scripts/**'
-              - 'infra/**'
-              - 'docs/openapi.json'
-              - 'pyproject.toml'
-              - 'uv.lock'
-              - '.python-version'
-              - 'justfile'
-              - 'Dockerfile'
-              - '.env.example'
-              - '.github/**'
-            python_deps:
-              - 'pyproject.toml'
-              - 'uv.lock'
-            web_deps:
-              - 'frontend/package.json'
-              - 'frontend/package-lock.json'
-            frontend:
-              - 'frontend/**'
-              # The contract the web's types come from: a changed API has to
-              # still compile against the screens.
-              - 'docs/openapi.json'
-              - 'justfile'
-              - '.github/**'
+          fetch-depth: 0 # the merge-base needs history
 
-      # A PR is judged by the part it touches. A push is about to deploy
-      # *both* halves together, so it checks both whenever it touches either:
+      # The selector parses the application's source, so it has to run on the
+      # version that source is written for. It installs nothing.
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      # A PR is judged by the part it touches. A push is about to deploy *both*
+      # halves together, so any code in it proves both whole (`--full`):
       # otherwise a frontend-only push would ship a backend that an earlier,
-      # red push never got to prove.
-      - name: Alcance
-        id: scope
+      # red push never got to prove. A run asked for by hand has no base, and
+      # an unknown one (a forced push) counts as none: everything runs.
+      - name: Contra qué se compara
+        id: base
         env:
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
-          PULL: ${{ github.event_name == 'pull_request' }}
-          BACKEND: ${{ steps.filter.outputs.backend }}
-          FRONTEND: ${{ steps.filter.outputs.frontend }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          code=false
-          if [ "$MANUAL" = true ]; then BACKEND=true; FRONTEND=true; fi
-          if [ "$BACKEND" = true ] || [ "$FRONTEND" = true ]; then code=true; fi
-          if [ "$PULL" != true ] && [ "$code" = true ]; then
-            BACKEND=true; FRONTEND=true
-          fi
+          case "$EVENT" in
+            pull_request) base="$PR_BASE"; full="" ;;
+            push) base="$BEFORE"; full="--full" ;;
+            *) base=""; full="" ;;
+          esac
           {
-            echo "backend=${BACKEND:-false}"
-            echo "frontend=${FRONTEND:-false}"
+            echo "base=$base"
+            echo "full=$full"
+          } >> "$GITHUB_OUTPUT"
+
+      # The same script the jobs below and the pre-push hook run.
+      - name: Qué hay que probar
+        id: plan
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          FULL: ${{ steps.base.outputs.full }}
+        run: |
+          plan="$(scripts/check-changed.sh "$BASE" ${FULL:+"$FULL"} --plan)"
+          printf '%s\n' "$plan"
+          eval "$plan"
+          {
+            echo "backend=$backend"
+            echo "web=$web"
             echo "code=$code"
           } >> "$GITHUB_OUTPUT"
-          echo "backend=${BACKEND:-false} frontend=${FRONTEND:-false} code=$code"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
 
   backend:
-    name: Backend (prepare, contrato, plantilla)
+    name: Backend (chequeos y pruebas afectadas)
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.backend != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # For the selector: the same interpreter in every job, or they could
+      # disagree on what the source says.
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -144,27 +137,26 @@ jobs:
       - name: Configuración local
         run: scripts/ci/local-env.sh
 
-      - name: Formato, lint, tipos, pruebas y contrato
-        run: just prepare openapi-check
-
-      - name: Plantilla desplegable en los dos entornos
-        run: just infra-check
-
-      # Only when the dependencies changed: the same code against the same
-      # lock is not a new risk, and an advisory published since then is not
-      # this change's to answer for.
-      - name: Vulnerabilidades en las dependencias
-        if: needs.changes.outputs.python_deps == 'true'
-        run: just py-audit
+      - name: Lo que este cambio tiene que probar
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+          FULL: ${{ needs.changes.outputs.full }}
+        run: scripts/check-changed.sh "$BASE" backend ${FULL:+"$FULL"}
 
   frontend:
     name: Frontend (check)
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.web != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
 
       - uses: actions/setup-node@v4
         with:
@@ -177,18 +169,11 @@ jobs:
       - name: Dependencias
         run: npm ci --prefix frontend
 
-      # The types the screens compile against are generated from the contract;
-      # a contract that changed without regenerating them type-checks against
-      # the old API.
-      - name: Tipos al día con el contrato
-        run: just web-types-check
-
-      - name: Formato, lint, tipos y pruebas
-        run: just web-check
-
-      - name: Vulnerabilidades en las dependencias
-        if: needs.changes.outputs.web_deps == 'true'
-        run: just web-audit
+      - name: Lo que este cambio tiene que probar
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+          FULL: ${{ needs.changes.outputs.full }}
+        run: scripts/check-changed.sh "$BASE" web ${FULL:+"$FULL"}
 
   # The whole stack in a browser, for any change to code: a PR is proven here
   # before it merges, and the push to master proves the merge commit again

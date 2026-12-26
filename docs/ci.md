@@ -12,8 +12,8 @@ recetas de `just` que se corren a mano: el pipeline no tiene un camino propio.
 | Trabajo | Qué hace | Si falla |
 | :--- | :--- | :--- |
 | **Qué cambió** | Decide qué trabajos tienen algo que probar (ver abajo) | — |
-| **Backend** | `just prepare` (formato, lint, tipos, pruebas), `just openapi-check` (el contrato) y `just infra-check` (la plantilla es desplegable en los dos entornos); si cambió `pyproject.toml` o `uv.lock`, también `just py-audit` | Nada llega a AWS |
-| **Frontend** | `just web-types-check` (los tipos generados coinciden con el contrato) y `just web-check` (formato, lint, tipos y pruebas de la web); si cambió `package.json` o su lockfile, también `just web-audit` | Nada llega a AWS |
+| **Backend** | `scripts/check-changed.sh <base> backend`: formato, lint, tipos, contrato y plantilla completos, y las pruebas que el cambio alcanza (en un push, todas); si cambió `uv.lock`, también `just py-audit` | Nada llega a AWS |
+| **Frontend** | `scripts/check-changed.sh <base> web`: `just web-types-check` y `just web-check` completos; si cambió `package-lock.json`, también `just web-audit` | Nada llega a AWS |
 | **Validaciones (check-all)** | La puerta: corre siempre y falla si algún trabajo, flujos incluidos, falló. Es la única que exige la protección de `master` | Nada llega a AWS |
 | **Flujos y pantallas** · en PR y en `master`, no en `dev` | Levanta la pila local entera en el runner (moto, datos, API, workers y Vite) y corre `just verify` —dos usuarios de punta a punta, con integridad y aislamiento— y `just e2e`, que incluye `e2e-views`: todas las pantallas en teléfono y escritorio | Nada llega a AWS; los logs quedan como artefacto |
 | **Desplegar y comprobar** | Despliega backend y web, corre el smoke contra lo desplegado (`smoke-prod`, que solo lee, en producción; `smoke` en desarrollo) y limpia las imágenes viejas de ECR | Vuelve sola a la versión anterior y la ejecución termina en rojo |
@@ -27,10 +27,50 @@ reversión como red.
 | **Backend y web salen siempre juntos** | Una web publicada contra una API que aún no existe rompe la pantalla (pasó el 2026-09-01). |
 | **Nunca dos a la vez en la misma rama, y nunca se cancelan a mitad** | Un despliegue cortado entre el backend y la web los deja desacompasados. |
 | **Las e2e corren en el PR y otra vez tras el merge** | Un cambio de comportamiento que no toca el contrato (un saldo mal calculado) solo lo ve un flujo de punta a punta. En el PR se detecta antes de mezclar; tras el merge se prueba el commit resultante, antes de desplegar. Un PR de solo texto no las corre. |
-| **Solo corre lo que el cambio toca** | Un PR que toca solo `frontend/` corre solo el frontend; uno que toca `src/`, `tests/`, `scripts/`, `infra/` o dependencias, solo el backend; `docs/openapi.json` corre los dos (es el contrato entre ambos). Un cambio en `.github/` o en el `justfile` también corre ambos. |
-| **Un cambio solo de texto no prueba ni despliega nada** | `.md`, `docs/` y todo lo que la lista de arriba no nombra. La ejecución arranca igual —es lo que hace que la puerta responda— y los trabajos se saltan. Un archivo de un tipo nuevo, en cambio, **sí** corre: lo que se enumera es el código, no el texto. |
+| **Solo corre lo que el cambio toca** | Lo decide `scripts/select_tests.py`, el mismo en el PR y en el `pre-push` ([abajo](#qué-corre-con-cada-cambio)). Un cambio en `.github/` o en el `justfile` corre todo. |
+| **Un cambio solo de texto no prueba ni despliega nada** | `.md` y `docs/`, salvo el contrato. La ejecución arranca igual —es lo que hace que la puerta responda— y los trabajos se saltan. Un archivo que ninguna regla nombra, en cambio, corre **todo**. |
 | **Un push que toca código valida las dos mitades** | Despliega backend y web juntos, así que no puede subir una mitad que un push anterior en rojo no llegó a probar. La separación ahorra en los PR, donde ocurre casi todo. |
-| **Un push solo de texto no despliega** | Ni las e2e ni el despliegue corren si no hay código nuevo. *Run workflow* siempre corre todo. |
+| **Un push solo de texto no despliega** | Ni las e2e ni el despliegue corren si no hay código nuevo. *Run workflow* corre todas las pruebas. |
+
+## Qué corre con cada cambio
+
+```bash
+just check-changed                        # contra el punto común con origin/master
+just check-changed origin/dev             # contra otra base
+just check-changed origin/master --plan   # solo decir qué correría
+```
+
+Es lo mismo que corren el PR y el hook `pre-push`, que se activa una vez por clon con
+`just hooks` (o `just sync`). Incluye lo que aún no tiene commit. `just check-all` sigue probándolo todo.
+
+Los chequeos baratos corren completos; **solo se eligen las pruebas de Python**. Las de
+la web tardan un par de segundos y van siempre todas.
+
+| Cambia | Corre |
+| :--- | :--- |
+| `src/` o `tests/` | Las pruebas que llegan a ese archivo por sus imports, y las guardianas si es `src/` |
+| `integration_events.py` de un contexto | Además, las de los contextos que escuchan sus eventos |
+| Un módulo de Python borrado o renombrado | Todo el backend |
+| `frontend/` | La web |
+| `docs/openapi.json` | Los chequeos del backend y la web |
+| `infra/` | La plantilla y las guardianas |
+| `scripts/` | Los chequeos del backend, sin pruebas |
+| Dependencias de Python, `Dockerfile`, `tests/conftest.py` | Todo el backend |
+| `justfile`, `.github/`, `.githooks/`, el propio selector | Todo |
+| `.md`, el resto de `docs/` | Nada, salvo las pruebas que lean ese archivo |
+| **Algo sin regla** | **Todo** |
+
+**Las guardianas** prueban el armado entre módulos, que los imports no cuentan:
+arranque de la API, handlers de Lambda, eventos y tablas. Están en `GUARDIANS`.
+
+**Un contexto nuevo no se registra en ninguna parte:** el grafo se lee del código en
+cada corrida. Basta con que sus eventos salgan de
+`application/integration_events.py` con una fuente `finflow.<contexto>`, y con que
+quien los escuche nombre esa fuente. Un **tipo de archivo** nuevo sí necesita una línea
+en `RULES`; mientras no la tenga corre todo, y una prueba falla pidiéndola.
+
+Las **auditorías** de dependencias solo corren cuando cambia su lockfile, tampoco en
+*Run workflow*: un aviso publicado hoy no es culpa de este cambio. A mano, `just audit`.
 
 ## Cómo sabe a qué volver
 

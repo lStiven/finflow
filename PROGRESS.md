@@ -345,6 +345,14 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Hooks de Claude Code** (`guard`, `format`, `verify`) en
+  `.claude/hooks/`, solo locales; qué hace cada uno, en `CLAUDE.md`. Falta que
+  Stiven los revise y borre `.claude/hooks/stop.py`, ya sin uso.
+- 2026-12-26 — **`just check-changed`: solo se prueba lo que el cambio alcanza.** Lo
+  usan el `pre-push` y el CI; reglas en [docs/ci.md](docs/ci.md). El pipeline nuevo
+  **aún no ha corrido en GitHub**, y `just audit` falla por avisos en `pyjwt`,
+  `urllib3` y `seroval`. De paso, corregido el contador de montos, que desbordaba
+  Resumen a 320 px y tumbaba `e2e-resumen`.
 - 2026-12-12 — **Movimiento: base, contador, pestañas, orden y deshacer** (mockup
   aprobado por Stiven). Monto por columnas de dígitos (sin `Number`); `Tabs` con
   indicador deslizante en Cuentas y Comercios; `useFlip` reordena filas en
@@ -362,13 +370,3 @@ AWS (ver Trabas).
   periodo. Gastos por categoría: segmentos tocables con variación contra el mes
   anterior a la misma altura. `Donut.tsx` (huérfano) borrado. Sin línea de deuda.
   `web-check` y `just e2e` (14 suites) en verde. Sin commit.
-- 2026-11-24 — **Reportes rediseñada con Hallmark, a la espera de que Stiven la
-  acepte.** Las cuatro tarjetas ganan el periodo anterior («Antes») y una línea de
-  tendencia; las gráficas animan al entrar, atenúan las columnas vecinas, marcan el
-  promedio y la más alta, y el tooltip da % del periodo y contra el promedio. Las
-  leyendas ocultan series y resaltan al pasar. `/reportes/categoria` sin rediseñar.
-  `e2e-reportes` en verde. Sin commit.
-- 2026-11-24 — **Transacciones rediseñada con Hallmark, a la espera de que Stiven
-  la acepte.** El día ancla cada fila (una vez por día, como un extracto), la
-  baldosa de flechas se fue, y búsqueda, dirección y filtros van en una línea.
-  `web-check` y las e2e de transacciones, exportar, guías y pantallas en verde. Sin commit.

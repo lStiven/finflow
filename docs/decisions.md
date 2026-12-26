@@ -2010,6 +2010,27 @@ way out, and still stores nothing.
   and nobody noticed because nothing ran it. Putting it in the gate is what
   found it.
 
+### Running only what a change reaches (2026-12-26)
+
+- **The graph is of files, not of bounded contexts.** Every context's router
+  imports `identity`, and `identity` and `ingestion` need each other, so by
+  context a change reached 63-87 % of the suite's running time; by file the
+  median is 6-30 %. An integration test still pulls in every context's tables
+  through its conftest and `provisioning.py`: that dependency is real, and it
+  is why a persistence change selects the whole integration suite.
+- **Only Python tests are selected.** The web's 633 take two seconds, less than
+  a selection would risk. No coverage floor either: `pytest-cov` was not
+  installed and nobody had a figure to start from.
+- **A push to `dev` or `master` proves both halves whole, not just the one it
+  touched**, because it deploys both and an earlier red push may have left the
+  other unproven.
+- **Audits run when a lockfile changes and at no other time**, a manual run
+  included. On the day this was written both failed on advisories published
+  after the dependencies were last touched; tying them to every run would have
+  blocked every deploy on something no change had caused.
+- **`lint` passes `--no-fix`.** `fix = true` in pyproject made `ruff check .`
+  repair the file and exit 0, so CI passed on code that was never fixed.
+
 ### Operations
 
 - **CORS is configuration, not code** (2026-08-24). `API_CORS_ORIGINS` is a
@@ -2553,7 +2574,9 @@ to whatever ends up serving the bundle, which the bundle is not told.
   through a JavaScript number. The columns first paint at the `from` digits and
   an effect arms them two frames later — arming in the first effect would show
   the final figure, snap back and roll. Assistive technology reads an
-  `sr-only` copy of the final text; the columns are `aria-hidden`.
+  `sr-only` copy of the final text; the columns are `aria-hidden`. A column has
+  no width of its own: `1ch` ignores the letter-spacing, and with it the large
+  figure pushed Resumen sideways at 320 px.
 
 - **The `prefers-reduced-motion: reduce` reset stays; new motion goes in
   `no-preference`.** The brief was to put all motion under `no-preference`,

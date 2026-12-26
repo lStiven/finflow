@@ -133,8 +133,10 @@ Bounded Contexts:
 * Work in small iterations; do not implement multiple bounded contexts unless explicitly requested.
 * Before editing, inspect the relevant code, `pyproject.toml`, and `justfile`.
 * Prefer this order: domain -> unit tests -> application -> port -> infrastructure adapter -> endpoint/worker -> integration test.
-* Run affected tests and existing lint/type-check recipes (`just prepare`) before
-  considering a change complete.
+* Run `just check-changed` before considering a change complete: every cheap
+  check, plus only the tests the change reaches (`just check-all` proves
+  everything). The pre-push hook and CI run the same script; what each kind of
+  file runs is in `docs/ci.md`. Never bypass it with `--no-verify`.
 * When a change affects a business rule or a flow — a new domain state or
   transition, how money/balances/matching work, a new cross-context
   interaction, anything auth- or security-relevant — run one `/code-review`
@@ -160,3 +162,25 @@ Bounded Contexts:
 * `just --list` / the `justfile` is the source of truth for everything else
   (formatting, lint, typecheck, AWS provisioning, inbox registration, the
   ingest/parse/merchant workers, prod-shaped runs, ...).
+
+## hooks
+
+Claude Code hooks live in `.claude/hooks/`, registered in `.claude/settings.json`.
+`.claude/` is kept out of git (`.git/info/exclude`), so they exist only in this
+clone. They give early feedback; the pre-push hook and CI remain the real gate.
+
+* `guard.py` (before Bash, Read, Grep and edits) blocks what is never wanted
+  here: skipping or forcing git, `rm -rf`, package managers other than `uv` and
+  `npm ci`, secrets in `.env*`, hand edits to lockfiles, generated types and the
+  hooks themselves, and anything that reaches real AWS (`just *-dev`,
+  `just *-prod`, `sam deploy`, ...). When it blocks, do not look for another way
+  in: ask the user to run it. It fails closed and is not a sandbox.
+* `format.py` (after an edit) formats that one file with Ruff or Biome and never
+  blocks. If it says the file changed, read it again before the next edit. Its
+  safe fixes remove unused imports, so add an import together with its first use.
+* `verify.py` (when a turn ends) runs lint, types and the related tests on what
+  this session changed, and hands failures back. It is partial: it does not
+  replace `just check-changed`. `session_start.py` records what was already
+  changed, so a session does not answer for earlier work.
+* `.githooks/pre-push` runs `just check-changed` before anything leaves the
+  machine; `just hooks` (also part of `just sync`) enables it in a clone.

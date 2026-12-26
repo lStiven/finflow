@@ -14,11 +14,18 @@ moto_endpoint := "http://localhost:" + moto_port
 default:
     just --list
 
-prepare:
-    uv run ruff format --check .
-    uv run ruff check .
-    uv run pyright
-    uv run pytest
+# The whole backend: formatting, lint, types and every test.
+prepare: check-static test
+
+# Every cheap check of the backend, whole.
+check-static: format-check lint typecheck
+
+# Cheap checks whole, tests only for what changed. The pre-push hook and CI run
+# this same script; `check-all` is still the one that proves everything.
+#
+# Prove what changed since the merge-base with `base`.
+check-changed base="origin/master" *args:
+    scripts/check-changed.sh "{{base}}" {{args}}
 
 fix:
     uv run ruff format .
@@ -30,8 +37,12 @@ format:
 format-check:
     uv run ruff format --check .
 
+# `--no-fix` because pyproject sets `fix = true`: without it this repairs the
+# file and passes, and in CI the repair is thrown away with the runner.
+#
+# Lint without touching anything.
 lint:
-    uv run ruff check .
+    uv run ruff check --no-fix .
 
 typecheck:
     uv run pyright
@@ -928,8 +939,12 @@ _require-env env_file:
         exit 1; \
     }
 
-sync:
+sync: hooks
     uv sync
+
+# Point git at the versioned hooks (`pre-push` runs `check-changed`).
+hooks:
+    git config core.hooksPath .githooks
 
 deps-update:
     uv lock --upgrade
