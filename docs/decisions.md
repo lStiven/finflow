@@ -3060,7 +3060,7 @@ to whatever ends up serving the bundle, which the bundle is not told.
   where one lands, and takes the focus: the button that did it is gone. Kept in
   memory and not in the address, or a reload would announce it again.
 
-- **The caps are counted on Resumen, never added up** (2026-12-26). Two budgets
+- **The caps are counted on Resumen and Presupuestos, never added up** (2026-12-26). Two budgets
   may cover the same category, so the sum of their limits is not an amount
   anybody has, and it read as one.
 
@@ -3075,6 +3075,14 @@ to whatever ends up serving the bundle, which the bundle is not told.
   `financing.ts` still read only decimals and did not have to learn a second
   way of writing them. Rates are left as typed: «19.56» is a percentage, and its
   dot is not a thousand.
+
+- **A cap is edited in the sheet, not where its card was** (2026-12-26). The card
+  used to be swapped for the whole form in one frame, which the owner called rude
+  and lifeless. Unfolding the form in place was the alternative: five fields and
+  sixteen categories push every other cap off the screen, and comparing them is
+  what the screen is for. The mutations wait for the list to refresh before they
+  settle, so the sheet closes onto the card already changed and never onto the
+  old one.
 
 ### Billing (2026-08-25)
 

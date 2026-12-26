@@ -345,6 +345,9 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
+  se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
+  se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.
 - 2026-12-26 — **Cuentas: lote 3 de 6 del rediseño.** Una sola tarjeta de posición,
   cerrar una cuenta ofrece reabrirla ahí mismo, los errores van en su campo y la
   tabla del crédito cabe en el teléfono. Solo frontend. Sigue el lote 4:
@@ -361,6 +364,3 @@ AWS (ver Trabas).
   cada cobro en un solo sitio, flechas de mes y una respuesta animada por cada
   acción. Solo frontend, sin cambios de API. Revisada a 390 y 1280 px, con teclado
   y con movimiento reducido. Falta que Stiven la vea en desarrollo.
-- 2026-12-26 — **`e2e-guias` ya no falla según lo lento del runner** (tumbó el
-  despliegue del PR #20): la prueba mide de una sola vez, y «Siguiente» conserva su
-  alto en el último paso. Va en el PR #21; el #20 se publicó en su segundo intento.
