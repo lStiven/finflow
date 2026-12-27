@@ -39,6 +39,7 @@ from personal_finance.contexts.financial.domain.entities import (
 )
 from personal_finance.contexts.financial.domain.exceptions import (
     AccountClosedError,
+    AccountKindWithdrawnError,
     CurrencyMismatchError,
     FinancialDomainError,
     InstrumentNotLinkedError,
@@ -495,6 +496,11 @@ class ManageAccountsUseCase:
         self._events = event_publisher
 
     def open(self, command: OpenAccountCommand) -> Account:
+        if not command.kind.declarable:
+            raise AccountKindWithdrawnError(
+                f"A {command.kind.value} account cannot be declared for now",
+            )
+
         account = Account.open(
             user_id=command.user_id,
             name=command.name,

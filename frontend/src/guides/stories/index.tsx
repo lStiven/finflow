@@ -1,12 +1,10 @@
 /**
- * The four flows worth seeing rather than reading.
+ * The three flows worth seeing rather than reading.
  *
  * Each one is a thing people get wrong when it is explained in a paragraph:
- * where a movement comes from, why a transfer is not spending, why a loan
- * payment lowers the debt by less than was paid, and when declaring a bill
- * moves money. Every figure is one the app really produces — the loan's is
- * the worked example its own tests hold — so a story never shows a number
- * Finflow would not.
+ * where a movement comes from, why a transfer is not spending, and when
+ * declaring a bill moves money. Every figure is one the app really produces,
+ * so a story never shows a number Finflow would not.
  */
 
 import {
@@ -14,31 +12,20 @@ import {
   Check,
   CreditCard,
   Dumbbell,
-  HandCoins,
   Landmark,
   Link2,
   Mail,
   PiggyBank,
   Send,
   Store,
-  Wallet,
   X,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Money } from "@/components/Money";
 import type { TutorialSlide } from "@/components/ui/Tutorial";
-import {
-  Balance,
-  Chip,
-  Leg,
-  Route,
-  Share,
-  Slip,
-  Stage,
-  Tile,
-} from "@/guides/stories/parts";
+import { Balance, Chip, Leg, Route, Slip, Stage, Tile } from "@/guides/stories/parts";
 
-export type StoryId = "movimiento" | "traslado" | "cuota" | "factura";
+export type StoryId = "movimiento" | "traslado" | "factura";
 
 export type Story = {
   id: StoryId;
@@ -264,93 +251,6 @@ const transfer: Story = {
   ],
 };
 
-/* ----------------------------------------------------------------- loan */
-
-const loan: Story = {
-  id: "cuota",
-  title: "De qué está hecha una cuota",
-  slides: [
-    {
-      title: "Pagas la cuota",
-      caption: "$2.000.000 a un crédito que debe $60.000.000.",
-      illustration: (
-        <Stage>
-          <Route>
-            <Tile icon={Wallet} label="Tu cuenta" tone="cyan" />
-            <Leg carries="money" />
-            <Tile icon={HandCoins} label="Tu crédito" tone="accent" at={120} />
-          </Route>
-          <div className="flex justify-center">
-            <Chip label="Cuota" value="$2.000.000" tone="accent" at={400} />
-          </div>
-        </Stage>
-      ),
-    },
-    {
-      title: "Primero se cobra el mes",
-      caption:
-        "Los intereses y los seguros de ese mes salen primero de lo que pagaste.",
-      illustration: (
-        <Stage>
-          <div className="flex gap-1">
-            <Share
-              label="Intereses y seguros"
-              amount={<Money amount="920622.87" currency="COP" size="sm" />}
-              share={0.46}
-              tone="accent"
-            />
-            <Share
-              label="Baja la deuda"
-              amount={<Money amount="1079377.13" currency="COP" size="sm" />}
-              share={0.54}
-              tone="cyan"
-              at={600}
-            />
-          </div>
-        </Stage>
-      ),
-    },
-    {
-      title: "Solo el resto baja la deuda",
-      caption: "Por eso pagar $2.000.000 no la deja en $58.000.000.",
-      illustration: (
-        <Stage>
-          <Balance
-            label="Tu crédito"
-            caption="Lo que debes"
-            from="60000000"
-            to="58920622.87"
-            tone="negative"
-          />
-          <p
-            className="rise text-center text-faint text-xs"
-            style={{ animationDelay: "500ms" }}
-          >
-            No <span className="line-through">$58.000.000</span>
-          </p>
-        </Stage>
-      ),
-    },
-    {
-      title: "Finflow lo escribe por ti",
-      caption:
-        "Con la tasa, el día de corte y los seguros declarados, cada corte queda como movimientos con nombre. Y el crédito se vigila sin sumar a tu patrimonio.",
-      illustration: (
-        <Stage>
-          <Slip className="flex items-center gap-2">
-            <CalendarDays className="size-4 text-accent" aria-hidden />
-            Intereses del corte
-          </Slip>
-          <Slip at={200} className="flex items-center gap-2">
-            <CalendarDays className="size-4 text-accent" aria-hidden />
-            Seguro de vida
-          </Slip>
-        </Stage>
-      ),
-    },
-  ],
-};
-
 /* ----------------------------------------------------------------- bill */
 
 const bill: Story = {
@@ -424,7 +324,7 @@ const bill: Story = {
   ],
 };
 
-export const STORIES: readonly Story[] = [movement, transfer, loan, bill];
+export const STORIES: readonly Story[] = [movement, transfer, bill];
 
 export function storyOf(id: StoryId): Story {
   return STORIES.find((story) => story.id === id) ?? movement;

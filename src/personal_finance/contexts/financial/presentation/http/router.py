@@ -85,7 +85,6 @@ from personal_finance.contexts.financial.application.commands import (
     RevalueAccountCommand,
     SetCreditLimitCommand,
     SetInvestmentTermsCommand,
-    SetLoanTermsCommand,
     UnlinkInstrumentCommand,
 )
 from personal_finance.contexts.financial.application.export import (
@@ -197,6 +196,7 @@ from personal_finance.contexts.financial.domain.budgets import (
 from personal_finance.contexts.financial.domain.entities import Account, Transaction
 from personal_finance.contexts.financial.domain.exceptions import (
     AccountClosedError,
+    AccountKindWithdrawnError,
     CurrencyMismatchError,
     FinancingTermsError,
     InstrumentNotLinkedError,
@@ -207,7 +207,6 @@ from personal_finance.contexts.financial.domain.exceptions import (
 from personal_finance.contexts.financial.domain.financing import (
     MAX_CHARGE_NAME_LENGTH,
     MAX_RATE,
-    MAX_TERM_MONTHS,
     AmortizationStyle,
     ChargeAmount,
     ChargeBasis,
@@ -865,10 +864,8 @@ class AccountKindOption(CatalogOption):
     group the dropdown — and say "money you owe" against a balance — without
     duplicating the rule that decides it.
 
-    `informational` is the other half of that: a loan and a mortgage keep a
-    balance and a schedule of their own and take part in no total, so a form
-    can say so while somebody is choosing rather than leaving them to notice
-    that their net worth did not move.
+    `informational` is the other half of that: an account that keeps a balance
+    of its own and takes part in no total. No kind offered today is one.
     """
 
     category: str
@@ -908,13 +905,11 @@ class FinancialCatalogResponse(BaseModel):
     transfer_views: list[CatalogOption]
     # How a rate is quoted. Not interchangeable: 19.56 % E.A. is 1.4999 % a
     # month, 19.56 % nominal anual is 1.63 %, and offering this as a free
-    # field is how a loan ends up projected at a tenth of its interest.
+    # field is how an investment ends up projected at a tenth of its return.
     rate_bases: list[CatalogOption]
     # What a recurring charge is a proportion of — the insurance on the debt,
     # the insurance on the property, the flat fee, the withholding.
     charge_bases: list[CatalogOption]
-    # How a loan's instalment is put together.
-    amortization_styles: list[CatalogOption]
     # Which side of a transfer a hand-entered leg is. `source` is money
     # leaving the named account, `destination` money arriving on it — and on a
     # credit card, arriving is the debt going down.
@@ -926,7 +921,10 @@ class OpenAccountPayload(BaseModel):
 
     Give it an instrument and every alert arriving under that bank and those
     last four digits lands here — including the ones that already arrived and
-    have been waiting. Leave it out for what never emails: cash, a mortgage.
+    have been waiting. Leave it out for what never emails, like cash.
+
+    `loan` and `mortgage` are withdrawn for now and answer 400: the catalogue
+    lists the kinds that can be declared.
     """
 
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
@@ -958,8 +956,8 @@ class OpenAccountPayload(BaseModel):
 
     @model_validator(mode="after")
     def _instrument_is_all_or_nothing(self) -> OpenAccountPayload:
-        # `bank` stands on its own — a mortgage names the bank that holds it
-        # and has no card. The kind and the digits are what go together:
+        # `bank` stands on its own — an account can name who holds it before
+        # its card is known. The kind and the digits are what go together:
         # matching on one of them would merge two real accounts.
         if (self.instrument_kind is None) != (self.last_four is None):
             raise ValueError(
@@ -1044,52 +1042,6 @@ class ChargePayload(BaseModel):
     rate: Decimal | None = Field(default=None, ge=0, le=MAX_RATE)
     base: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     charged_to_balance: bool = True
-
-
-class LoanTermsPayload(BaseModel):
-    """What a loan costs, so what is owed can be more than what is unpaid.
-
-    None of it can be read from a bank alert: an alert says a payment was
-    made, never what the payment was made of. Paying 2 000 000 against
-    60 000 000 does not leave 58 000 000, because the month charged interest
-    first and the insurance after it.
-
-    Amounts are bare figures in the account's own currency, like the credit
-    limit and the restated balance — asking a caller to restate the currency
-    only creates a way to get it wrong.
-
-    `accrue_from` is where the arithmetic starts. **Left out it means today**,
-    which is right for the ordinary case: somebody declaring a mortgage they
-    have paid for three years states the balance their bank shows, and that
-    figure already contains those three years of interest. Send the
-    disbursement date instead — with the amount disbursed as the opening
-    balance — to have the history rebuilt from the beginning.
-    """
-
-    rate: RatePayload
-    disbursed_on: dt.date
-    term_months: int = Field(ge=1, le=MAX_TERM_MONTHS)
-    # La fecha de corte: the day interest is charged and the statement closes.
-    statement_day: int = Field(ge=1, le=31)
-    # When the instalment is due, usually a few days after the cut. Defaults
-    # to the cut itself.
-    payment_day: int | None = Field(default=None, ge=1, le=31)
-    style: AmortizationStyle = AmortizationStyle.FRENCH
-    # What was disbursed. Optional: somebody declaring a loan halfway through
-    # its life knows what they owe and not always what they borrowed.
-    principal: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
-    # La cuota, when the bank fixed one. Left out, it is computed from the
-    # balance, the rate and what is left of the term.
-    installment: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
-    # Whether the number on the statement already includes the insurance.
-    # Getting this backwards misstates the capital portion by exactly the
-    # insurance, every month.
-    installment_covers_charges: bool = False
-    charges: list[ChargePayload] = Field(
-        default_factory=lambda: list[ChargePayload](),
-        max_length=12,
-    )
-    accrue_from: dt.date | None = None
 
 
 class InvestmentTermsPayload(BaseModel):
@@ -1527,6 +1479,7 @@ def get_catalog() -> FinancialCatalogResponse:
                 informational=kind.informational,
             )
             for kind in AccountKind
+            if kind.declarable
         ],
         instrument_kinds=options(InstrumentKind),
         account_categories=options(AccountCategory),
@@ -1544,7 +1497,6 @@ def get_catalog() -> FinancialCatalogResponse:
         transfer_roles=options(TransferRole),
         rate_bases=options(RateBasis),
         charge_bases=options(ChargeBasis),
-        amortization_styles=options(AmortizationStyle),
     )
 
 
@@ -1791,51 +1743,6 @@ def reopen_account(
     with _domain_errors():
         account = use_case.reopen(
             ReopenAccountCommand(user_id=user_id, account_id=_account_id(account_id)),
-        )
-
-    return _account_response(account)
-
-
-@router.put("/accounts/{account_id}/loan", response_model=AccountResponse)
-def set_loan_terms(
-    user_id: CurrentUser,
-    account_id: str,
-    payload: LoanTermsPayload,
-    use_case: Annotated[
-        ManageFinancingUseCase,
-        Depends(get_manage_financing_use_case),
-    ],
-) -> AccountResponse:
-    """State what this loan costs: the rate, the term, the cut, the insurance.
-
-    Only a loan or a mortgage takes these. A credit card is deliberately left
-    out even though it charges interest too: its interest is charged on
-    whatever part of the statement went unpaid, which nothing in this app
-    knows, and posting a month of it would invent a debt for everybody who
-    pays their card in full.
-
-    PUT because the body carries the whole fact — sending it again replaces
-    the terms rather than merging into them. Every period already posted stays
-    exactly as it was: a rate corrected today did not change what last March
-    actually charged.
-    """
-    with _domain_errors():
-        account = use_case.set_loan(
-            SetLoanTermsCommand(
-                user_id=user_id,
-                account_id=_account_id(account_id),
-                rate=_rate(payload.rate),
-                disbursed_on=payload.disbursed_on,
-                term_months=payload.term_months,
-                statement_day=payload.statement_day,
-                payment_day=payload.payment_day,
-                style=payload.style,
-                principal=payload.principal,
-                installment=payload.installment,
-                installment_covers_charges=payload.installment_covers_charges,
-                charges=[_charge(charge) for charge in payload.charges],
-                accrue_from=payload.accrue_from,
-            ),
         )
 
     return _account_response(account)
@@ -3424,6 +3331,11 @@ def _domain_errors() -> Generator[None]:
     except CurrencyMismatchError as error:
         # Never converted: an exchange rate is a fact about a moment nobody
         # recorded here.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+    except AccountKindWithdrawnError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error),

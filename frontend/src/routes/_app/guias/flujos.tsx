@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/guias/flujos")({
 });
 
 /**
- * The four flows, together: what people otherwise learn by getting a number
+ * The three flows, together: what people otherwise learn by getting a number
  * wrong. Each screen's «Cómo funciona» opens its own; this is where all of
  * them can be found from Guías.
  */
@@ -38,7 +38,7 @@ function FlowsScreen() {
 
       <PageHeader
         title="Así funciona Finflow"
-        lead="Cuatro recorridos cortos, paso a paso y a tu ritmo."
+        lead="Tres recorridos cortos, paso a paso y a tu ritmo."
       />
 
       <div

@@ -91,6 +91,7 @@ export const KIND_COPY: Record<string, KindCopy> = {
     openingLabel: "¿Cuánto llevas gastado?",
     openingHint: "Opcional. Lo que debes hoy, no el cupo.",
   },
+  // Neither is offered any more, but an account declared before still reads.
   loan: {
     label: "Préstamo",
     blurb: "Un crédito de libre inversión, de vehículo, de estudio.",
@@ -168,8 +169,7 @@ export function instrumentLabel(value: string, catalogLabel = value): string {
 /**
  * Whether to offer linking this kind's alerts at all.
  *
- * Only the kinds known to never email — cash, a mortgage — are answered
- * `false`. A kind this build has no copy for gets `true`: hiding the fields
+ * Only a kind known to never email, like cash, is answered `false`. A kind this build has no copy for gets `true`: hiding the fields
  * would leave an account the server accepts and nothing can ever link, which
  * is worse than four fields somebody skips.
  */

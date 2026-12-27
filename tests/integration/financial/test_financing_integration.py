@@ -108,22 +108,20 @@ def _cop(amount: str) -> Money:
 
 def _declare_mortgage(
     accounts: DynamoDBAccountRepository,
-    ledger: DynamoDBTransactionLedger,
 ) -> Account:
-    return ManageAccountsUseCase(
-        accounts=accounts,
-        ledger=ledger,
-        event_publisher=NullEventPublisher(),
-    ).open(
-        OpenAccountCommand(
-            user_id=USER_ID,
-            name="Hipoteca",
-            kind=AccountKind.MORTGAGE,
-            currency=Currency.COP,
-            opening_balance=_cop("60000000"),
-            bank="Bancolombia",
-        ),
+    """Written straight to the table: declaring one is withdrawn for now."""
+    mortgage = Account.open(
+        user_id=USER_ID,
+        name="Hipoteca",
+        kind=AccountKind.MORTGAGE,
+        currency=Currency.COP,
+        opened_at=PosixTime.now(),
+        opening_balance=_cop("60000000"),
+        bank="Bancolombia",
     )
+    assert accounts.add(mortgage)
+
+    return mortgage
 
 
 def _set_terms(
@@ -172,7 +170,7 @@ def test_the_terms_come_back_as_the_numbers_that_went_in(
     accounts: DynamoDBAccountRepository,
     ledger: DynamoDBTransactionLedger,
 ) -> None:
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
 
     stored = accounts.find(user_id=USER_ID, account_id=account.id)
@@ -204,7 +202,7 @@ def test_clearing_the_terms_removes_them_from_the_stored_account(
 ) -> None:
     # An update that only assigns leaves the old value in place, so this is
     # the half of `save` that has to actually remove an attribute.
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
     manage = ManageFinancingUseCase(
         accounts=accounts,
@@ -223,7 +221,7 @@ def test_a_month_of_interest_and_an_instalment_leave_the_stored_debt_right(
     accounts: DynamoDBAccountRepository,
     ledger: DynamoDBTransactionLedger,
 ) -> None:
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
 
     AccrueFinancingUseCase(
@@ -275,7 +273,7 @@ def test_replaying_the_rows_reproduces_the_balance(
     adds did. If it did not, the interest would be a figure nothing could
     repair.
     """
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
     AccrueFinancingUseCase(
         accounts=accounts,
@@ -308,7 +306,7 @@ def test_running_the_accrual_again_writes_nothing_to_the_table(
     accounts: DynamoDBAccountRepository,
     ledger: DynamoDBTransactionLedger,
 ) -> None:
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
     accrue = AccrueFinancingUseCase(
         accounts=accounts,
@@ -402,7 +400,7 @@ def test_the_payoff_reads_back_from_what_the_table_holds(
     accounts: DynamoDBAccountRepository,
     ledger: DynamoDBTransactionLedger,
 ) -> None:
-    account = _declare_mortgage(accounts, ledger)
+    account = _declare_mortgage(accounts)
     _set_terms(accounts, account)
     AccrueFinancingUseCase(
         accounts=accounts,

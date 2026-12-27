@@ -1,5 +1,5 @@
 /**
- * The pieces every flow in the guides is drawn with, so the four of them —
+ * The pieces every flow in the guides is drawn with, so the three of them —
  * and the connect guide's bank → Gmail → Finflow — read as one language:
  * a place is a tile, a trip is a dashed leg with something crossing it, a
  * fact that appears pops in, and a balance that moves counts to its new
@@ -159,38 +159,6 @@ export function Balance({
       </span>
       <CountUpMoney amount={to} from={from} currency="COP" size="sm" tone={tone} />
     </Slip>
-  );
-}
-
-/** A segment of a whole, filling in after the ones before it. */
-export function Share({
-  label,
-  amount,
-  share,
-  tone,
-  at = 0,
-}: {
-  label: string;
-  amount: ReactNode;
-  /** 0 to 1 of the whole bar. */
-  share: number;
-  tone: "accent" | "cyan";
-  at?: number;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5" style={{ width: `${share * 100}%` }}>
-      <span
-        className={cn(
-          "grow-x block h-3 rounded-full",
-          tone === "accent" ? "bg-accent/80" : "bg-cyan/80",
-        )}
-        style={delay(at)}
-      />
-      <span className="rise text-xs" style={delay(at + 300)}>
-        <span className="block text-faint">{label}</span>
-        <span className="block font-medium">{amount}</span>
-      </span>
-    </div>
   );
 }
 

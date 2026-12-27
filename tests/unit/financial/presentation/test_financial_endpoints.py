@@ -1,15 +1,20 @@
 """The surface a frontend calls, exercised end to end over fakes."""
 
 from collections.abc import Mapping, Sequence
+import datetime as dt
 from decimal import Decimal
 import time
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 import pytest
 
+from personal_finance.contexts.financial.application.commands import (
+    ChargeDraft,
+    SetLoanTermsCommand,
+)
 from personal_finance.contexts.financial.application.financing import (
     AccrueFinancingUseCase,
     ManageFinancingUseCase,
@@ -35,9 +40,15 @@ from personal_finance.contexts.financial.application.queries import (
     SummarizeSpendingUseCase,
 )
 from personal_finance.contexts.financial.domain.entities import Account, Transaction
+from personal_finance.contexts.financial.domain.financing import (
+    ChargeBasis,
+    InterestRate,
+    RateBasis,
+)
 from personal_finance.contexts.financial.domain.value_objects import (
     AccountFingerprint,
     AccountId,
+    AccountKind,
     InstrumentKind,
 )
 from personal_finance.contexts.financial.presentation.http.router import (
@@ -330,6 +341,7 @@ def _build() -> tuple[TestClient, InMemoryLedger, FakeDirectory]:
     ledger = InMemoryLedger()
     publisher = NullPublisher()
     app = FastAPI()
+    app.state.accounts = accounts
     app.include_router(router)
     app.dependency_overrides[get_current_user_id] = lambda: USER_ID
     app.dependency_overrides[get_manage_accounts_use_case] = lambda: (
@@ -483,12 +495,12 @@ def test_an_account_without_an_instrument_is_perfectly_valid(
 def test_an_account_can_name_its_bank_without_naming_a_card(
     client: TestClient,
 ) -> None:
-    # A mortgage names the bank that holds it and has no card at all.
+    # Somebody may know who holds the account before its card number.
     response = client.post(
         "/financial/accounts",
         json={
-            "name": "Hipoteca",
-            "kind": "mortgage",
+            "name": "Ahorros",
+            "kind": "savings",
             "currency": "COP",
             "bank": "Bancolombia",
             "opening_balance": "180000000",
@@ -1493,7 +1505,8 @@ def test_the_catalog_publishes_what_declaring_an_account_accepts(
     # lands on — derived here rather than restated by a client.
     assert kinds["savings"] == "asset"
     assert kinds["credit_card"] == "liability"
-    assert kinds["mortgage"] == "liability"
+    assert "loan" not in kinds
+    assert "mortgage" not in kinds
 
     # A currency code is not a word: "Cop" would be a typo, not a label.
     assert {"value": "COP", "label": "COP"} in catalog["currencies"]
@@ -1522,6 +1535,29 @@ def test_every_published_account_kind_is_one_the_api_actually_takes(
 
         assert response.status_code == 201, (option["value"], response.text)
         assert response.json()["kind"] == option["value"]
+
+
+@pytest.mark.parametrize("kind", ["loan", "mortgage"])
+def test_a_withdrawn_kind_cannot_be_declared(client: TestClient, kind: str) -> None:
+    response = client.post(
+        "/financial/accounts",
+        json={"name": "Crédito", "kind": kind, "opening_balance": "60000000"},
+    )
+
+    assert response.status_code == 400
+    assert client.get("/financial/accounts").json()["accounts"] == []
+
+
+def test_a_mortgage_declared_before_the_kind_was_withdrawn_still_reads(
+    client: TestClient,
+) -> None:
+    account_id = _declare_mortgage(client)
+
+    response = client.get(f"/financial/accounts/{account_id}")
+
+    assert response.status_code == 200
+    assert response.json()["kind"] == "mortgage"
+    assert response.json()["balance"] == "60000000"
 
 
 def test_declaring_an_account_with_an_account_kind_as_its_instrument_is_refused(
@@ -2529,20 +2565,12 @@ def test_a_cuota_to_a_mortgage_answers_with_the_spending_it_is(
     client: TestClient,
 ) -> None:
     savings, _ = _savings_and_card(client)
-    mortgage = _declare(
-        client,
-        name="Hipoteca",
-        kind="mortgage",
-        bank="",
-        instrument_kind=None,
-        last_four=None,
-        opening_balance="60000000",
-    )
+    mortgage_id = _declare_mortgage(client)
 
     response = _move(
         client,
         account_id=savings["id"],
-        counterpart_account_id=mortgage["id"],
+        counterpart_account_id=mortgage_id,
     )
 
     assert response.status_code == 201, response.text
@@ -2840,55 +2868,74 @@ def test_the_catalog_offers_every_new_reporting_vocabulary(
 
 
 def _declare_mortgage(client: TestClient, *, balance: str = "60000000") -> str:
-    created = client.post(
-        "/financial/accounts",
-        json={
-            "name": "Hipoteca",
-            "kind": "mortgage",
-            "currency": "COP",
-            "opening_balance": balance,
-            "bank": "Bancolombia",
-        },
+    """One from before the kind was withdrawn: the API no longer declares it."""
+    mortgage = Account.open(
+        user_id=USER_ID,
+        name="Hipoteca",
+        kind=AccountKind.MORTGAGE,
+        currency=Currency.COP,
+        opened_at=PosixTime.from_epoch_seconds(WHEN),
+        opening_balance=Money(amount=Decimal(balance), currency=Currency.COP),
+        bank="Bancolombia",
+    )
+    accounts = cast("InMemoryAccounts", cast("FastAPI", client.app).state.accounts)
+
+    assert accounts.add(mortgage)
+
+    return str(mortgage.id.value)
+
+
+def _set_loan_terms(
+    client: TestClient,
+    account_id: str,
+    *,
+    installment: str = "2000000",
+) -> None:
+    """Terms from when the API still took them: `PUT .../loan` is withdrawn."""
+    overrides = cast("FastAPI", client.app).dependency_overrides
+    manage = cast("ManageFinancingUseCase", overrides[get_manage_financing_use_case]())
+    manage.set_loan(
+        SetLoanTermsCommand(
+            user_id=USER_ID,
+            account_id=AccountId.from_string(account_id),
+            rate=InterestRate(
+                value=Decimal("0.1956"),
+                basis=RateBasis.EFFECTIVE_ANNUAL,
+            ),
+            disbursed_on=dt.date(2026, 1, 15),
+            term_months=60,
+            statement_day=15,
+            payment_day=20,
+            principal=Decimal("60000000"),
+            installment=Decimal(installment),
+            installment_covers_charges=True,
+            charges=[
+                ChargeDraft(
+                    name="Seguro de vida deudores",
+                    basis=ChargeBasis.OUTSTANDING_BALANCE,
+                    rate=Decimal("0.000345"),
+                ),
+            ],
+            accrue_from=dt.date(2026, 1, 15),
+        ),
     )
 
-    assert created.status_code == 201
 
-    return str(created.json()["id"])
+def test_loan_terms_can_no_longer_be_declared(client: TestClient) -> None:
+    account_id = _declare_mortgage(client)
 
+    response = client.put(f"/financial/accounts/{account_id}/loan", json={})
 
-def _loan_terms(**overrides: object) -> dict[str, object]:
-    payload: dict[str, object] = {
-        "rate": {"value": "0.1956", "basis": "effective_annual"},
-        "disbursed_on": "2026-01-15",
-        "term_months": 60,
-        "statement_day": 15,
-        "payment_day": 20,
-        "principal": "60000000",
-        "installment": "2000000",
-        "installment_covers_charges": True,
-        "charges": [
-            {
-                "name": "Seguro de vida deudores",
-                "basis": "outstanding_balance",
-                "rate": "0.000345",
-            },
-        ],
-        "accrue_from": "2026-01-15",
-    }
-    payload.update(overrides)
-
-    return payload
+    assert response.status_code == 404
 
 
-def test_declaring_loan_terms_answers_with_the_rate_converted(
+def test_loan_terms_already_stored_read_with_the_rate_converted(
     client: TestClient,
 ) -> None:
     account_id = _declare_mortgage(client)
+    _set_loan_terms(client, account_id)
 
-    response = client.put(
-        f"/financial/accounts/{account_id}/loan",
-        json=_loan_terms(),
-    )
+    response = client.get(f"/financial/accounts/{account_id}")
 
     assert response.status_code == 200
     loan = response.json()["loan"]
@@ -2901,28 +2948,19 @@ def test_declaring_loan_terms_answers_with_the_rate_converted(
     assert response.json()["accrued_through"] == "2026-01-15"
 
 
-def test_a_savings_account_is_refused_loan_terms(client: TestClient) -> None:
+def test_a_rate_typed_as_a_percentage_is_refused(client: TestClient) -> None:
     created = client.post(
         "/financial/accounts",
-        json={"name": "Ahorros", "kind": "savings", "currency": "COP"},
-    )
-    account_id = created.json()["id"]
-
-    response = client.put(
-        f"/financial/accounts/{account_id}/loan",
-        json=_loan_terms(),
+        json={"name": "CDT", "kind": "investment", "currency": "COP"},
     )
 
-    assert response.status_code == 400
-    assert "loan terms" in response.json()["detail"]
-
-
-def test_a_rate_typed_as_a_percentage_is_refused(client: TestClient) -> None:
-    account_id = _declare_mortgage(client)
-
     response = client.put(
-        f"/financial/accounts/{account_id}/loan",
-        json=_loan_terms(rate={"value": "19.56", "basis": "effective_annual"}),
+        f"/financial/accounts/{created.json()['id']}/investment",
+        json={
+            "opened_on": "2026-01-10",
+            "statement_day": 10,
+            "rate": {"value": "10.5", "basis": "effective_annual"},
+        },
     )
 
     assert response.status_code == 422
@@ -2930,7 +2968,7 @@ def test_a_rate_typed_as_a_percentage_is_refused(client: TestClient) -> None:
 
 def test_accruing_posts_the_month_and_moves_the_balance(client: TestClient) -> None:
     account_id = _declare_mortgage(client)
-    client.put(f"/financial/accounts/{account_id}/loan", json=_loan_terms())
+    _set_loan_terms(client, account_id)
 
     response = client.post(
         f"/financial/accounts/{account_id}/accrue",
@@ -2951,7 +2989,7 @@ def test_accruing_posts_the_month_and_moves_the_balance(client: TestClient) -> N
 
 def test_accruing_twice_charges_the_month_once(client: TestClient) -> None:
     account_id = _declare_mortgage(client)
-    client.put(f"/financial/accounts/{account_id}/loan", json=_loan_terms())
+    _set_loan_terms(client, account_id)
     client.post(
         f"/financial/accounts/{account_id}/accrue",
         json={"through": "2026-02-20"},
@@ -2969,7 +3007,7 @@ def test_accruing_twice_charges_the_month_once(client: TestClient) -> None:
 
 def test_the_sweep_brings_every_financed_account_up_to_date(client: TestClient) -> None:
     account_id = _declare_mortgage(client)
-    client.put(f"/financial/accounts/{account_id}/loan", json=_loan_terms())
+    _set_loan_terms(client, account_id)
     client.post(
         "/financial/accounts",
         json={"name": "Ahorros", "kind": "savings", "currency": "COP"},
@@ -2986,7 +3024,7 @@ def test_the_schedule_shows_what_the_instalment_is_actually_made_of(
     client: TestClient,
 ) -> None:
     account_id = _declare_mortgage(client)
-    client.put(f"/financial/accounts/{account_id}/loan", json=_loan_terms())
+    _set_loan_terms(client, account_id)
 
     response = client.get(
         f"/financial/accounts/{account_id}/financing",
@@ -3009,10 +3047,7 @@ def test_a_schedule_warns_when_the_instalment_does_not_cover_the_interest(
     client: TestClient,
 ) -> None:
     account_id = _declare_mortgage(client)
-    client.put(
-        f"/financial/accounts/{account_id}/loan",
-        json=_loan_terms(installment="500000"),
-    )
+    _set_loan_terms(client, account_id, installment="500000")
 
     response = client.get(
         f"/financial/accounts/{account_id}/financing",
@@ -3034,7 +3069,7 @@ def test_clearing_the_terms_stops_the_future_and_keeps_the_past(
     client: TestClient,
 ) -> None:
     account_id = _declare_mortgage(client)
-    client.put(f"/financial/accounts/{account_id}/loan", json=_loan_terms())
+    _set_loan_terms(client, account_id)
     client.post(
         f"/financial/accounts/{account_id}/accrue",
         json={"through": "2026-02-20"},
@@ -3192,7 +3227,7 @@ def test_a_cdt_projects_what_it_will_be_worth_net_of_the_withholding(
     assert body["performance"]["contributed"] == "0"
 
 
-def test_the_catalog_publishes_the_vocabularies_a_loan_form_needs(
+def test_the_catalog_publishes_the_vocabularies_an_investment_form_needs(
     client: TestClient,
 ) -> None:
     catalog = client.get("/financial/catalog").json()
@@ -3208,11 +3243,6 @@ def test_the_catalog_publishes_the_vocabularies_a_loan_form_needs(
         "original_principal",
         "insured_value",
         "earnings",
-    }
-    assert {option["value"] for option in catalog["amortization_styles"]} == {
-        "french",
-        "constant_principal",
-        "interest_only",
     }
     assert {option["value"] for option in catalog["transaction_origins"]} == {
         "bank_alert",

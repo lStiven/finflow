@@ -59,6 +59,10 @@ class TransferDeclarationError(FinancialDomainError):
     """
 
 
+class AccountKindWithdrawnError(FinancialDomainError):
+    """Raised when declaring an account of a kind that is not offered today."""
+
+
 class FinancingTermsError(FinancialDomainError):
     """Raised when the terms of a loan or an investment cannot describe one.
 

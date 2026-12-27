@@ -349,7 +349,7 @@ async function main() {
     // the one chosen lives in the address.
     await page.goto(`${WEB}/guias/flujos`, { waitUntil: "networkidle" });
     const tabs = await page.getByRole("tab").allTextContents();
-    check("los cuatro recorridos están", tabs.length, 4);
+    check("los tres recorridos están", tabs.length, 3);
     const walked = [];
     // Where «Siguiente» sits inside the carousel, slide after slide: one
     // value per story, or the button moved under the pointer.
@@ -402,9 +402,8 @@ async function main() {
           (await page.getByRole("button", { name: "Terminar" }).isVisible()),
       );
     }
-    check("cada recorrido llega a su último paso", walked, [true, true, true, true]);
+    check("cada recorrido llega a su último paso", walked, [true, true, true]);
     check("«Siguiente» no se mueve de un paso al siguiente", steady, [
-      true,
       true,
       true,
       true,
@@ -432,11 +431,11 @@ async function main() {
     );
     await page.goto(`${WEB}/guias/flujos`, { waitUntil: "networkidle" });
 
-    await page.getByRole("tab", { name: "De qué está hecha una cuota" }).click();
+    await page.getByRole("tab", { name: "Cómo se cobra una factura" }).click();
     check(
       "el recorrido elegido queda en la dirección",
       new URL(page.url()).searchParams.get("ver"),
-      "cuota",
+      "factura",
     );
     await page.setViewportSize({ width: 320, height: 640 });
     check("los recorridos no se van de lado a 320 px", await sideways(page), false);

@@ -149,15 +149,11 @@ Todo esto está en [overview.md → El tope del modelo](docs/overview.md#el-tope
 </details>
 
 <details>
-<summary><b>🏦 Créditos, inversiones y patrimonio</b></summary>
+<summary><b>🏦 Inversiones y patrimonio</b></summary>
 <br/>
 
-- **Los créditos se cobran solos lo que el mes les cobra.** Con la tasa, el
-  corte, la cuota y los seguros declarados, cada corte cerrado deja escritos
-  los intereses y cada seguro como movimientos, con su tabla de amortización.
-- **Un préstamo o una hipoteca se vigilan pero no se suman** al patrimonio;
-  una tarjeta sí, porque lo que debe *es* el gasto del mes.
-- **Las inversiones sí suman.** Un CDT acumula su rendimiento; un fondo se
+- **Una tarjeta resta del patrimonio**, porque lo que debe *es* el gasto del mes.
+- **Las inversiones suman.** Un CDT acumula su rendimiento; un fondo se
   valora a mano y la diferencia queda como movimiento.
 
 </details>

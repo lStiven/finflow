@@ -27,10 +27,11 @@
  * then written to the log instead.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { chromium } from "playwright";
 
 const WEB = process.env.FINFLOW_WEB_URL ?? "http://localhost:5173";
@@ -66,12 +67,20 @@ async function reachable(url) {
   }
 }
 
-const python = (...args) =>
-  execFileSync("uv", ["run", "python", ...args], {
+/**
+ * Awaited, never the blocking version: while that one runs, this process
+ * cannot see the API close an idle connection, and the next call dies on it.
+ */
+const run = promisify(execFile);
+
+async function python(...args) {
+  const { stdout } = await run("uv", ["run", "python", ...args], {
     cwd: ROOT,
     env: { ...process.env, ENV_FILE: ".env", PYTHONPATH: "src" },
     encoding: "utf8",
-  }).trim();
+  });
+  return stdout.trim();
+}
 
 /** Through the use case, not the endpoint: see `scripts/e2e_connect_fixture.py`. */
 const person = (email) =>
@@ -320,9 +329,9 @@ async function main() {
     }
   }
 
-  const token = person(LEAVES);
+  const token = await person(LEAVES);
   const call = caller(token);
-  const otherCall = caller(person(STAYS));
+  const otherCall = caller(await person(STAYS));
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -369,16 +378,16 @@ async function main() {
     });
     check("la sesión que estaba abierta ya no sirve", session.status, 401);
 
-    sweep(0);
+    await sweep(0);
     check("entre las dos pasadas tampoco se entra", await login(LEAVES), 401);
     await deliver(
       address,
       "Bancolombia: Compraste $99.000 en TARDE con tu T.Cred *1234, el 08/10/2026 a las 12:00",
     );
-    sweep(11);
+    await sweep(11);
     check("ni al terminar", await login(LEAVES), 401);
 
-    const again = caller(person(LEAVES));
+    const again = caller(await person(LEAVES));
     const reborn = await everything(again);
     check(
       "el mismo correo se registra de nuevo, como otra persona y sin nada",

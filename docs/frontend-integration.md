@@ -21,7 +21,7 @@ Complementos, no sustitutos de esta guía:
 | [openapi.json](openapi.json) | El mismo contrato, exportado y versionado (`just openapi`). De aquí salen los tipos TypeScript del frontend. |
 | [frontend/](../frontend/README.md) | La app que consume todo esto. Cómo levantarla y regenerar los tipos. |
 
-![La API: 91 operaciones en cinco contextos. /identity tiene 11, /ingestion 4, /merchants 12, /financial 55, /alerts 8 y /health 1.](assets/api-map.svg)
+![La API: 91 operaciones en cinco contextos. /identity tiene 12, /ingestion 4, /merchants 12, /financial 54, /alerts 8 y /health 1.](assets/api-map.svg)
 
 ---
 
@@ -704,11 +704,10 @@ POST  /financial/accounts/{id}/close
 GET   /financial/net-worth
 ```
 
-Un préstamo, una hipoteca y una inversión pueden además declarar **en qué
-condiciones** están, y ahí Finflow calcula lo que ninguna alerta trae:
+Una inversión puede además declarar **en qué condiciones** está, y ahí
+Finflow calcula lo que ninguna alerta trae:
 
 ```http
-PUT    /financial/accounts/{id}/loan          condiciones del crédito
 PUT    /financial/accounts/{id}/investment    condiciones de la inversión
 DELETE /financial/accounts/{id}/financing     dejar de calcular
 GET    /financial/accounts/{id}/financing?periods=12   tabla + saldo real hoy
@@ -719,15 +718,16 @@ POST   /financial/accounts/{id}/value         cuánto vale hoy (renta variable)
 
 Lo que hay que entender antes de dibujarlo:
 
-* **`informational` es `true` en un préstamo y en una hipoteca**, y viene en
-  cada `AccountResponse` y en cada opción de `account_kinds` del catálogo. Esas
-  cuentas **no entran** en `net_worth`, ni en lo que la app reporta como
-  deuda, ni en ningún total de `/summary`, `/trends` o `/history`. Su saldo se
+* **`loan` y `mortgage` están retirados por ahora** (2026-12-27): el catálogo
+  no los ofrece, `POST /financial/accounts` los rechaza con `400` y
+  `PUT .../loan` ya no existe. Una cuenta declarada antes se sigue leyendo, con
+  `informational: true`: **no entra** en `net_worth`, ni en lo que la app
+  reporta como deuda, ni en ningún total de `/summary`, `/trends` o `/history`. Su saldo se
   muestra en su propia tarjeta y en ningún agregado. La tarjeta de crédito
   **sí** entra: lo que debe es el gasto del mes sin pagar.
 * Los cobros de cada corte (`POST .../accrue`) quedan como movimientos con
-  `origin: "accrual"`. Salen en `/transactions` como cualquier otro y no
-  suman en ningún total, por la regla de arriba.
+  `origin: "accrual"`. Salen en `/transactions` y en los totales como
+  cualquier otro: lo que rinde una inversión es un ingreso.
 * `POST .../accrue` se puede llamar cuantas veces se quiera: cada cobro se
   identifica por su cuenta y su periodo, así que el segundo intento lo rechaza
   el propio ledger. `skipped` dice cuántos.
@@ -786,7 +786,7 @@ Reglas:
    hay tipo de cambio guardado en ninguna parte, y inventarlo corrompe el
    número. Si hay COP y USD, se muestran dos cifras, no una.
 9. **Cerrar no borra.** La cuenta deja de aceptar movimientos y conserva su
-   historia y su saldo (un crédito pagado que cierra en cero es justo lo que
+   historia y su saldo (una tarjeta pagada que cierra en cero es justo lo que
    hay que ver). Un movimiento nuevo para una cuenta cerrada se queda **sin
    asignar**, no se pierde. Cerrar dos veces no falla.
 10. **No hay borrado de cuentas.** No ofrezcas "eliminar".
@@ -1432,7 +1432,7 @@ Resumen para revisar contra la interfaz cuando esté hecha:
     lleva `counterpart_movement_id` justo para poder llegar a la otra.
 15. Nunca sumar una cuenta con `informational: true` al patrimonio, a lo que
     el usuario debe ni a los gastos del mes. El backend ya las deja fuera; la
-    interfaz tiene que decir *por qué*, o el saldo de la hipoteca en su
+    interfaz tiene que decir *por qué*, o el saldo de ese crédito en su
     tarjeta se lee como una contradicción con el "Debes" de arriba.
 16. Nunca mandar una tasa como porcentaje (`19.56`). Va como fracción
     (`0.1956`) y con su base; el backend rechaza cualquier valor sobre 10
@@ -1478,7 +1478,7 @@ aunque se reordenen los miembros. `label` es una comodidad en inglés; si tu
 interfaz está en español, construye tus propias etiquetas a partir de `value`.
 
 `category` solo aparece en `account_kinds`, y es derivada: nadie declara una
-hipoteca como activo. Sirve para agrupar el desplegable y para decir "dinero
+tarjeta como activo. Sirve para agrupar el desplegable y para decir "dinero
 que debes" junto a un saldo, sin duplicar la regla que lo decide.
 
 Llámalos una vez al arrancar la app y cachéalos. Son estáticos.
@@ -1492,7 +1492,7 @@ Para leer sin levantar el backend. La API manda; esto es una copia.
 | `direction` | `outgoing`, `incoming` |
 | `origin` (movimiento) | `bank_alert`, `manual` |
 | `status` (movimiento) | `assigned`, `unassigned` |
-| `kind` (cuenta) | `savings`, `checking`, `cash`, `investment`, `credit_card`, `loan`, `mortgage` |
+| `kind` (cuenta) | `savings`, `checking`, `cash`, `investment`, `credit_card` (`loan` y `mortgage`, retirados, solo en cuentas ya declaradas) |
 | `category` (cuenta, derivada) | `asset`, `liability` |
 | `currency` | `COP`, `USD` |
 | `instrument_kind` | `credit_card`, `debit_card`, `savings_account`, `checking_account`, `account` — **no** es `kind` |
@@ -1620,10 +1620,9 @@ que es otra cosa. Los activos siempre lo traen en `null`, y pedirles un
 | PUT | `/financial/accounts/{id}/balance` | ✔ | Corregir el saldo sin tocar ningún movimiento. |
 | POST | `/financial/accounts/{id}/close` | ✔ | Cerrar (no borra). |
 | POST | `/financial/accounts/{id}/reopen` | ✔ | Reabrir una cuenta cerrada por error. |
-| PUT | `/financial/accounts/{id}/loan` | ✔ | Condiciones del crédito: tasa, plazo, corte, cuota y seguros. Solo préstamo e hipoteca. |
 | PUT | `/financial/accounts/{id}/investment` | ✔ | Condiciones de la inversión. Sin tasa = renta variable. Solo inversión. |
 | DELETE | `/financial/accounts/{id}/financing` | ✔ | Dejar de calcular. Los cortes ya registrados se quedan. |
-| GET | `/financial/accounts/{id}/financing` | ✔ | Tabla de amortización, saldo real de hoy y cortes sin registrar. `409` si no hay condiciones. |
+| GET | `/financial/accounts/{id}/financing` | ✔ | Tabla de lo que va a rendir y cortes sin registrar. `409` si no hay condiciones. |
 | POST | `/financial/accounts/{id}/accrue` | ✔ | Registrar como movimientos lo que cobraron los cortes cerrados. Idempotente. |
 | POST | `/financial/accrue` | ✔ | Lo mismo para todas las cuentas financiadas del usuario. |
 | POST | `/financial/accounts/{id}/value` | ✔ | Cuánto vale hoy una inversión; la diferencia queda como movimiento. |

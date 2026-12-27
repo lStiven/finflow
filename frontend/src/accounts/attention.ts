@@ -3,11 +3,11 @@
  *
  * The accounts screen used to fold this into three identical panels at the
  * foot of every card, so the one thing worth doing — linking a card that
- * nothing reaches, or saying what a loan costs — looked exactly like the
+ * nothing reaches, or saying how a CDT yields — looked exactly like the
  * settings nobody needs. This picks it out, so the card can say it first.
  *
- * At most one answer per account, the most pressing one: a loan without its
- * rate is wrong every month, while an account without alerts is only empty.
+ * At most one answer per account, the most pressing one: an investment without
+ * its rate is wrong every month, while an account without alerts is only empty.
  */
 
 import { isFinanceable } from "@/accounts/financing";
@@ -16,8 +16,8 @@ import type { Account } from "@/api/queries";
 import { signOf } from "@/lib/money";
 
 export type Attention =
-  /** A loan or an investment whose rate and cut-off were never declared. */
-  | { kind: "terms"; shape: "loan" | "investment" }
+  /** An investment whose rate and cut-off were never declared. */
+  | { kind: "terms" }
   /**
    * Below zero on a kind the bank never lets go there: an income Finflow
    * never saw, or an opening balance that was not the real one. Never refused
@@ -31,9 +31,8 @@ export function attentionOf(account: Account): Attention | null {
   // A closed account takes nothing new, so nothing about it is pending.
   if (account.closed_at !== null) return null;
 
-  const shape = isFinanceable(account.kind);
-  if (shape !== null && (account.loan ?? account.investment ?? null) === null) {
-    return { kind: "terms", shape };
+  if (isFinanceable(account.kind) && (account.investment ?? null) === null) {
+    return { kind: "terms" };
   }
 
   // Before the link: a number that is wrong today outranks an account that is

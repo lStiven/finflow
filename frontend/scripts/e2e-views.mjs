@@ -136,9 +136,8 @@ async function ids() {
     get("/financial/accounts"),
   ]);
   const financed =
-    accounts.accounts.find((account) =>
-      ["loan", "credit_card"].includes(account.kind),
-    ) ?? accounts.accounts[0];
+    accounts.accounts.find((account) => account.kind === "investment") ??
+    accounts.accounts[0];
 
   return {
     $transactionId: movements.transactions[0]?.id,

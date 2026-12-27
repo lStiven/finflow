@@ -1,10 +1,9 @@
 /**
- * What the "¿cuánto cuesta este crédito?" form holds, said in Spanish.
+ * What the form for an investment's terms holds, said in Spanish.
  *
  * The backend refuses every one of these mistakes on its own. The point of
- * repeating them here is *where*: a rate typed as `19.56` instead of `0.1956`
- * is the difference between a mortgage and a loan shark, and finding that out
- * from a 400 after pressing guardar is finding it out in the wrong place.
+ * repeating them here is *where*: finding out from a 400 after pressing
+ * guardar is finding it out in the wrong place.
  *
  * Percentages are the one thing this file translates rather than passes
  * through. Nobody writes `0.1956` on a form — they write `19.56`, because
@@ -17,12 +16,7 @@
  * ever parses a peso as a float.
  */
 
-import type {
-  ChargeBasis,
-  InvestmentTermsPayload,
-  LoanTermsPayload,
-  RateBasis,
-} from "@/api/queries";
+import type { ChargeBasis, InvestmentTermsPayload, RateBasis } from "@/api/queries";
 import type { components } from "@/api/schema";
 import { plainAmount } from "@/lib/amount";
 
@@ -56,58 +50,34 @@ export const CHARGE_BASIS_COPY: Record<
     short: string;
     hint: string;
     needs: "amount" | "rate";
-    base: boolean;
+    /** Not offered for a new charge; one stored before still reads and saves. */
+    retired?: true;
   }
 > = {
   outstanding_balance: {
-    label: "% sobre el saldo de la deuda",
-    short: "mensual sobre el saldo de la deuda",
-    hint: "El seguro de vida deudores va aquí: baja a medida que pagas.",
+    label: "% sobre el saldo",
+    short: "mensual sobre el saldo",
+    hint: "La comisión de administración de un fondo. El porcentaje del mes, no el del año.",
     needs: "rate",
-    base: false,
   },
   insured_value: {
-    label: "% sobre el valor asegurado",
-    short: "mensual sobre el valor asegurado",
-    hint: "El seguro de incendio y terremoto: se cobra sobre el avalúo, no sobre la deuda.",
+    label: "% sobre un valor asegurado",
+    short: "mensual sobre un valor asegurado",
+    hint: "Ya no se ofrece. Se conserva como lo registraste.",
     needs: "rate",
-    base: true,
+    retired: true,
   },
   fixed: {
     label: "Un valor fijo cada mes",
     short: "fijos cada mes",
     hint: "Cuotas de manejo y administración.",
     needs: "amount",
-    base: false,
-  },
-  original_principal: {
-    label: "% sobre el monto desembolsado",
-    short: "mensual sobre el monto desembolsado",
-    hint: "Sobre lo que te prestaron al principio, que no cambia.",
-    needs: "rate",
-    base: false,
   },
   earnings: {
     label: "% sobre el rendimiento",
     short: "de lo que rinda cada corte",
     hint: "La retención en la fuente de un CDT: 4 % de lo que ganó, no del saldo.",
     needs: "rate",
-    base: false,
-  },
-};
-
-export const AMORTIZATION_COPY: Record<string, { label: string; hint: string }> = {
-  french: {
-    label: "Cuota fija",
-    hint: "La cuota es siempre la misma; al principio casi todo es interés.",
-  },
-  constant_principal: {
-    label: "Abono fijo a capital",
-    hint: "Abonas lo mismo al capital cada mes y la cuota va bajando.",
-  },
-  interest_only: {
-    label: "Solo intereses",
-    hint: "Pagas el interés y la deuda no baja. Periodos de gracia.",
   },
 };
 
@@ -126,24 +96,9 @@ export type ChargeDraft = {
   /** A percentage as a person writes it: `0.0345`, meaning 0.0345 % al mes. */
   rate: string;
   amount: string;
-  base: string;
+  /** What a retired basis is a proportion of: kept as stored, never typed. */
+  base: string | null;
   chargedToBalance: boolean;
-};
-
-export type LoanDraft = {
-  ratePercent: string;
-  rateBasis: RateBasis;
-  disbursedOn: string;
-  termMonths: string;
-  statementDay: string;
-  paymentDay: string;
-  style: string;
-  principal: string;
-  installment: string;
-  installmentCoversCharges: boolean;
-  charges: ChargeDraft[];
-  /** Empty means "desde hoy", which is the safe default. See `loanPayload`. */
-  accrueFrom: string;
 };
 
 export type InvestmentDraft = {
@@ -158,7 +113,6 @@ export type InvestmentDraft = {
 };
 
 export type FinancingField =
-  | keyof LoanDraft
   | keyof InvestmentDraft
   | `charges.${number}.${keyof ChargeDraft}`;
 
@@ -166,9 +120,6 @@ export type FinancingIssue = { field: FinancingField; message: string };
 
 const AMOUNT = /^\d+(\.\d+)?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Half a century of monthly periods, the same cap the API keeps. */
-export const MAX_TERM_MONTHS = 600;
 
 let nextChargeId = 0;
 
@@ -178,28 +129,11 @@ export function emptyCharge(): ChargeDraft {
   return {
     id: `charge-${nextChargeId}`,
     name: "",
-    basis: "outstanding_balance",
+    basis: "earnings",
     rate: "",
     amount: "",
-    base: "",
+    base: null,
     chargedToBalance: true,
-  };
-}
-
-export function emptyLoanDraft(): LoanDraft {
-  return {
-    ratePercent: "",
-    rateBasis: "effective_annual",
-    disbursedOn: "",
-    termMonths: "",
-    statementDay: "",
-    paymentDay: "",
-    style: "french",
-    principal: "",
-    installment: "",
-    installmentCoversCharges: true,
-    charges: [],
-    accrueFrom: "",
   };
 }
 
@@ -271,7 +205,7 @@ function checkRate(
 
   if (value === "") {
     if (required) {
-      issues.push({ field, message: "Escribe la tasa que te cobran." });
+      issues.push({ field, message: "Escribe el porcentaje." });
     }
     return;
   }
@@ -341,54 +275,7 @@ function checkCharges(charges: ChargeDraft[], issues: FinancingIssue[]): void {
         message: "Escribe cuánto te cobran cada mes.",
       });
     }
-
-    if (copy.base && !AMOUNT.test(charge.base.trim())) {
-      issues.push({
-        field: `charges.${index}.base`,
-        message: "Escribe el valor asegurado sobre el que lo calculan.",
-      });
-    }
   });
-}
-
-export function validateLoanDraft(draft: LoanDraft): FinancingIssue[] {
-  const issues: FinancingIssue[] = [];
-
-  checkRate(draft.ratePercent, "ratePercent", issues, { required: true });
-
-  if (!DATE.test(draft.disbursedOn)) {
-    issues.push({
-      field: "disbursedOn",
-      message: "¿Cuándo te desembolsaron el crédito?",
-    });
-  }
-
-  const term = Number(draft.termMonths.trim());
-  if (!Number.isInteger(term) || term < 1 || term > MAX_TERM_MONTHS) {
-    issues.push({
-      field: "termMonths",
-      message: `El plazo va de 1 a ${MAX_TERM_MONTHS} meses.`,
-    });
-  }
-
-  checkDay(draft.statementDay, "statementDay", issues);
-
-  if (draft.paymentDay.trim() !== "") {
-    checkDay(draft.paymentDay, "paymentDay", issues);
-  }
-
-  for (const [field, value] of [
-    ["principal", draft.principal],
-    ["installment", draft.installment],
-  ] as const) {
-    if (value.trim() !== "" && !AMOUNT.test(value.trim())) {
-      issues.push({ field, message: "Escribe solo números, sin puntos ni comas." });
-    }
-  }
-
-  checkCharges(draft.charges, issues);
-
-  return issues;
 }
 
 export function validateInvestmentDraft(draft: InvestmentDraft): FinancingIssue[] {
@@ -439,36 +326,8 @@ function chargePayload(charge: ChargeDraft): ChargePayload {
     basis: charge.basis as ChargeBasis,
     rate: copy?.needs === "rate" ? toFraction(charge.rate) : null,
     amount: copy?.needs === "amount" ? charge.amount.trim() : null,
-    base: copy?.base ? charge.base.trim() : null,
+    base: copy?.retired ? charge.base : null,
     charged_to_balance: charge.chargedToBalance,
-  };
-}
-
-/**
- * The payload, from a draft this file has already accepted.
- *
- * `accrue_from` is sent only when the owner asked for it. Left out, the API
- * starts charging from today — which is what somebody declaring a mortgage
- * they have been paying for years needs, because the balance they just typed
- * already contains all that interest.
- */
-export function loanPayload(draft: LoanDraft): LoanTermsPayload {
-  return {
-    rate: {
-      value: toFraction(draft.ratePercent),
-      basis: draft.rateBasis,
-    },
-    disbursed_on: draft.disbursedOn,
-    term_months: Number(draft.termMonths.trim()),
-    statement_day: Number(draft.statementDay.trim()),
-    payment_day:
-      draft.paymentDay.trim() === "" ? null : Number(draft.paymentDay.trim()),
-    style: draft.style as LoanTermsPayload["style"],
-    principal: draft.principal.trim() === "" ? null : draft.principal.trim(),
-    installment: draft.installment.trim() === "" ? null : draft.installment.trim(),
-    installment_covers_charges: draft.installmentCoversCharges,
-    charges: draft.charges.map(chargePayload),
-    accrue_from: draft.accrueFrom.trim() === "" ? null : draft.accrueFrom.trim(),
   };
 }
 
@@ -486,24 +345,13 @@ export function investmentPayload(draft: InvestmentDraft): InvestmentTermsPayloa
   };
 }
 
-/** Whether this kind of account has a cost worth declaring at all. */
 const plainCharges = (charges: ChargeDraft[]): ChargeDraft[] =>
   charges.map((charge) => ({
     ...charge,
     amount: plainAmount(charge.amount),
-    base: plainAmount(charge.base),
   }));
 
 /** The draft with its money as decimals: the fields show it with thousands. */
-export function plainLoan(draft: LoanDraft): LoanDraft {
-  return {
-    ...draft,
-    principal: plainAmount(draft.principal),
-    installment: plainAmount(draft.installment),
-    charges: plainCharges(draft.charges),
-  };
-}
-
 export function plainInvestment(draft: InvestmentDraft): InvestmentDraft {
   return { ...draft, charges: plainCharges(draft.charges) };
 }
@@ -516,9 +364,7 @@ export function financingIssue(
   return issues.find((issue) => issue.field === field)?.message;
 }
 
-export function isFinanceable(kind: string): "loan" | "investment" | null {
-  if (kind === "loan" || kind === "mortgage") return "loan";
-  if (kind === "investment") return "investment";
-
-  return null;
+/** Whether this kind of account has a yield worth declaring at all. */
+export function isFinanceable(kind: string): boolean {
+  return kind === "investment";
 }

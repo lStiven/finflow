@@ -566,6 +566,20 @@ about twenty thousand tokens. Search it for the specific "why" in question.
 
 ### Loans, mortgages and investments (2026-09-03)
 
+- **Loans and mortgages are withdrawn for now (2026-12-27).** The owner found
+  them confusing and their figures not accurate enough to keep. Nobody can
+  declare one: `AccountKind.declarable` is the single rule, and the catalogue
+  and `ManageAccountsUseCase.open` both obey it. `PUT .../loan`, its form, its
+  table, its story and its guide were deleted rather than hidden; git has them.
+
+  What stays is deliberate: the enum members, the terms, the accrual and the
+  persistence, because deleting a persisted kind would turn an account declared
+  before into one that cannot be read. Such an account keeps its card, its
+  balance and *Cerrar*. The endpoints it shares with investments (`/financing`,
+  `/accrue`) were left alone. Offering the kinds again is emptying
+  `_WITHDRAWN_KINDS` and restoring the deleted screen; the rest of this entry
+  is why it worked the way it did.
+
 - **A loan and a mortgage are watched, never counted.** They are outside net
   worth, outside what the app reports as owed, and outside every total. This
   is the frame the rest of the entry sits in, and it came from the owner:

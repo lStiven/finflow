@@ -160,14 +160,14 @@ lo anterior en un número que alguien puede mirar.
 | **Las cuentas se declaran, no se descubren** | Sin ninguna, cada alerta se registra igual *sin asignar*: es una respuesta completa, no degradada. Una cuenta se declara con tipo, moneda y, si quieres, banco, instrumento y últimos cuatro. |
 | **Declarar es retroactivo** | Las alertas anteriores se adoptan y el saldo se recalcula: una tarjeta declarada hoy abre con su historial, no en cero. |
 | **Una cuenta es (banco, instrumento, últimos cuatro)** | Solo banco y tipo fundiría todas las cuentas de ahorro de un banco. Una cuenta real puede tener varias huellas, pero enlazarlas lo decide su dueño. |
-| **El tipo decide activo o pasivo** | Ahorros, corriente, efectivo, inversión, tarjeta, préstamo, hipoteca. Nadie declara una hipoteca como activo, y por eso 1,2M en una tarjeta *resta*. |
+| **El tipo decide activo o pasivo** | Ahorros, corriente, efectivo, inversión, tarjeta. Nadie declara una tarjeta como activo, y por eso 1,2M en una tarjeta *resta*. |
 | **La identidad sale del contenido** | Usuario + banco + instrumento + dirección + monto + hora + contraparte, hasheado. Dos avisos, dos parseos o una reentrega de SQS: el dinero se movió una vez. |
 | **El ledger manda** | Fila y saldo en una escritura atómica: ningún saldo se mueve sin una fila que lo explique, y se puede recalcular reproduciendo el ledger. |
 | **Lo que no cuadra se conserva** | Sin cuenta, sin últimos cuatro o con un instrumento que no sabe leer: *sin asignar*, nunca adivinado. |
 | **Un correo puede ser dos movimientos** | Pagar la tarjeta desde una cuenta del mismo banco: `TransferExtracted`, dos mitades, ninguna es gasto ni ingreso. Solo lo produce una plantilla; al modelo se le dice que rechace esos correos. |
 | **Una autorización no es un movimiento** | La descarta el parser: las plantillas solo reconocen hechos consumados (`Compraste`, `Pagaste`, `Transferiste`, `Recibiste`) y al modelo se le dice que rechace lo aprobado, retenido o en proceso. |
 | **Lo que no llega por correo se escribe a mano** | Efectivo, un débito sin aviso. Cualquier movimiento se corrige después, y la primera corrección de una alerta guarda lo que dijo el banco. |
-| **Créditos e inversiones se calculan solos** | Cada corte de un crédito registra intereses y seguros con nombre. Préstamos e hipotecas se *vigilan* pero no suman al patrimonio; un CDT acumula su rendimiento y un fondo se valora a mano. |
+| **Las inversiones se calculan solas** | Un CDT acumula su rendimiento y un fondo se valora a mano. |
 
 Y tres cosas que **no mueven ningún saldo** por sí solas:
 

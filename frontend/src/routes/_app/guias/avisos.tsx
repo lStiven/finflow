@@ -73,8 +73,8 @@ function AlertsGuide() {
           ordene nada.
         </Line>
         <Line icon={Ban}>
-          Nunca los intereses que Finflow calcula de tus créditos: llegarían de a varios
-          mientras los estás mirando.
+          Nunca los rendimientos que Finflow calcula de tus inversiones: llegarían de a
+          varios mientras los estás mirando.
         </Line>
       </Section>
 

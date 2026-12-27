@@ -81,6 +81,15 @@ class AccountKind(enum.Enum):
         """
         return self in _INFORMATIONAL_KINDS
 
+    @property
+    def declarable(self) -> bool:
+        """Whether a new account of this kind may be declared today.
+
+        Not the same as existing: a kind withdrawn from here still reads back,
+        so an account declared before keeps its balance and its history.
+        """
+        return self not in _WITHDRAWN_KINDS
+
 
 _LIABILITY_KINDS = frozenset(
     {AccountKind.CREDIT_CARD, AccountKind.LOAN, AccountKind.MORTGAGE},
@@ -92,6 +101,10 @@ _LIABILITY_KINDS = frozenset(
 # mortgage is a commitment somebody already has, serviced from an account this
 # app is watching anyway.
 _INFORMATIONAL_KINDS = frozenset({AccountKind.LOAN, AccountKind.MORTGAGE})
+
+# Withdrawn on 2026-12-27, for now: the figures confused more than they
+# explained. Emptying this set is what offers them again.
+_WITHDRAWN_KINDS = frozenset({AccountKind.LOAN, AccountKind.MORTGAGE})
 
 
 class InstrumentKind(enum.Enum):

@@ -316,15 +316,16 @@ def test_a_cuota_to_a_mortgage_is_counted_once_where_it_leaves(
     """A mortgage is watched, never counted: the cuota is spending on the
     savings side, and the mortgage's own leg only lowers its debt."""
     savings = _savings(manage_accounts)
-    mortgage = manage_accounts.open(
-        OpenAccountCommand(
-            user_id=USER_ID,
-            name="Hipoteca",
-            kind=AccountKind.MORTGAGE,
-            currency=Currency.COP,
-            opening_balance=_cop("60000000"),
-        ),
+    # Written straight to the table: declaring one is withdrawn for now.
+    mortgage = Account.open(
+        user_id=USER_ID,
+        name="Hipoteca",
+        kind=AccountKind.MORTGAGE,
+        currency=Currency.COP,
+        opened_at=PosixTime.now(),
+        opening_balance=_cop("60000000"),
     )
+    assert accounts.add(mortgage)
 
     _pay(enter_transfer, savings, mortgage)
 
