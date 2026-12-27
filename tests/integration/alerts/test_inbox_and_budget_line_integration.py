@@ -17,6 +17,9 @@ import uuid
 from mypy_boto3_dynamodb.client import DynamoDBClient
 import pytest
 
+from personal_finance.contexts.alerts.application.bill_reminders import (
+    SendBillRemindersUseCase,
+)
 from personal_finance.contexts.alerts.application.commands import (
     DeliverMovementAlertCommand,
 )
@@ -26,17 +29,20 @@ from personal_finance.contexts.alerts.application.handlers import (
 )
 from personal_finance.contexts.alerts.application.inbox import InboxEntry, InboxKind
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     BudgetState,
     MovementAlert,
     MovementDirection,
     MovementOrigin,
     MovementRoute,
     RouteEnd,
+    UpcomingCharge,
     WeeklySummary,
 )
 from personal_finance.contexts.alerts.domain.value_objects import ChatId
 from personal_finance.contexts.alerts.infrastructure.financial.adapters import (
     FinancialBudgetStandings,
+    FinancialUpcomingCharges,
     FinancialWeeklySpending,
 )
 from personal_finance.contexts.alerts.infrastructure.persistence.dynamodb import (
@@ -53,6 +59,7 @@ from personal_finance.contexts.alerts.infrastructure.persistence.inbox import (
     DynamoDBInbox,
     DynamoDBRecipients,
 )
+from personal_finance.contexts.financial.application.bills import ListBillsUseCase
 from personal_finance.contexts.financial.application.budget_standing import (
     ReadMovementBudgetsUseCase,
 )
@@ -60,8 +67,15 @@ from personal_finance.contexts.financial.application.budgets import ReadBudgetsU
 from personal_finance.contexts.financial.application.queries import (
     SummarizeSpendingUseCase,
 )
+from personal_finance.contexts.financial.application.upcoming_charges import (
+    ReadUpcomingChargesUseCase,
+)
 from personal_finance.contexts.financial.application.weekly_spending import (
     ReadWeeklySpendingUseCase,
+)
+from personal_finance.contexts.financial.domain.bills import (
+    BillCadence,
+    ScheduledBill,
 )
 from personal_finance.contexts.financial.domain.budgets import Budget, BudgetScope
 from personal_finance.contexts.financial.domain.entities import Transaction
@@ -76,6 +90,7 @@ from personal_finance.contexts.financial.infrastructure.persistence.dynamodb imp
     SORT_KEY as FINANCIAL_SORT_KEY,
     DynamoDBAccountRepository,
     DynamoDBBudgetRepository,
+    DynamoDBScheduledBillRepository,
     DynamoDBTransactionLedger,
 )
 from personal_finance.contexts.merchant.application.categories import CategoryCatalog
@@ -126,6 +141,9 @@ class RecordingSender:
 
     def send_movement_alert(self, *, chat_id: ChatId, alert: MovementAlert) -> None:
         self.alerts.append(alert)
+
+    def send_bill_reminder(self, *, chat_id: ChatId, reminder: BillReminder) -> None:
+        raise NotImplementedError
 
     def send_weekly_summary(self, *, chat_id: ChatId, summary: WeeklySummary) -> None:
         self.summaries.append(summary)
@@ -264,6 +282,83 @@ def test_every_fact_survives_the_round_trip(tables: DynamoDBClient) -> None:
     [entry] = inbox.recent(user_id=USER, limit=5)
 
     assert entry.summary == summary
+
+
+def test_a_bill_reminder_survives_the_round_trip(tables: DynamoDBClient) -> None:
+    inbox = DynamoDBInbox(client=tables, table_name=ALERTS_TABLE)
+    reminder = BillReminder(
+        due_on=dt.date(2026, 12, 28),
+        charges=(
+            UpcomingCharge(
+                name="Hosting",
+                amount=Money(amount=Decimal("12.50"), currency=Currency.USD),
+                approximate=True,
+            ),
+        ),
+    )
+    inbox.record(
+        InboxEntry(
+            user_id=USER,
+            entry_id=uuid.uuid4(),
+            created_at=PosixTime.now(),
+            kind=InboxKind.BILL_REMINDER,
+            reminder=reminder,
+        ),
+    )
+
+    [entry] = inbox.recent(user_id=USER, limit=5)
+
+    assert entry.reminder == reminder
+
+
+def test_a_declared_bill_is_told_from_financials_own_table(
+    tables: DynamoDBClient,
+) -> None:
+    bills = DynamoDBScheduledBillRepository(client=tables, table_name=FINANCIAL_TABLE)
+    today = dt.datetime.now(dt.UTC).date()
+    tomorrow = today + dt.timedelta(days=1)
+
+    for owner, name in ((USER, "Gimnasio"), (OTHER, "Arriendo ajeno")):
+        bills.save(
+            ScheduledBill.declare(
+                user_id=owner,
+                name=name,
+                amount=Money(amount=Decimal(120000), currency=Currency.COP),
+                cadence=BillCadence.MONTHLY,
+                starts_on=tomorrow,
+            ),
+        )
+
+    recipients = DynamoDBRecipients(client=tables, table_name=ALERTS_TABLE)
+    recipients.remember(user_id=USER, now=PosixTime.now())
+    inbox = DynamoDBInbox(client=tables, table_name=ALERTS_TABLE)
+
+    run = SendBillRemindersUseCase(
+        recipients=recipients,
+        charges=FinancialUpcomingCharges(
+            use_case=ReadUpcomingChargesUseCase(
+                bills=ListBillsUseCase(
+                    bills=bills,
+                    accounts=DynamoDBAccountRepository(
+                        client=tables, table_name=FINANCIAL_TABLE
+                    ),
+                    charges=DynamoDBTransactionLedger(
+                        client=tables, table_name=FINANCIAL_TABLE
+                    ),
+                ),
+            ),
+            timezone=TIMEZONE,
+        ),
+        channels=DynamoDBAlertChannelRepository(client=tables, table_name=ALERTS_TABLE),
+        deliveries=DynamoDBDeliveryLog(client=tables, table_name=ALERTS_TABLE),
+        sender=RecordingSender(),
+        inbox=inbox,
+    ).execute(today=today)
+
+    assert run.reminders == 1
+    [entry] = inbox.recent(user_id=USER, limit=5)
+    assert entry.reminder is not None
+    assert [charge.name for charge in entry.reminder.charges] == ["Gimnasio"]
 
 
 def test_a_transfer_keeps_both_its_ends_through_the_round_trip(

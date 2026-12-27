@@ -1671,7 +1671,7 @@ que es otra cosa. Los activos siempre lo traen en `null`, y pedirles un
 | GET | `/alerts/channels` | ✔ | Los canales del usuario, vinculados o esperando. |
 | PATCH | `/alerts/channels/{id}` | ✔ | Cuánto quiere ese canal de un tipo de aviso: encendido o apagado, y monto mínimo. |
 | DELETE | `/alerts/channels/{id}` | ✔ | Desvincular. No se le manda nada más. |
-| GET | `/alerts/inbox` | ✔ | La campana: los avisos de los últimos 30 días, del más reciente al más antiguo. `kind` es `movement`, `weekly_summary` o `model_paused`. |
+| GET | `/alerts/inbox` | ✔ | La campana: los avisos de los últimos 30 días, del más reciente al más antiguo. `kind` es `movement`, `weekly_summary`, `model_paused` o `bill_reminder` (lo que se cobra mañana, en `reminder`). |
 | DELETE | `/alerts/inbox/{id}` | ✔ | Ocultar un aviso de la app. Telegram no se toca. |
 | DELETE | `/alerts/inbox` | ✔ | Ocultarlos todos. |
 | POST | `/alerts/telegram/webhook` | — | **Solo Telegram**, con su cabecera secreta. No es una ruta del frontend. |

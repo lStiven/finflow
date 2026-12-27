@@ -29,6 +29,7 @@ from personal_finance.contexts.alerts.infrastructure.notice_copy import (
     compose_model_pause_chat,
 )
 from personal_finance.contexts.alerts.infrastructure.telegram.messages import (
+    compose_bill_reminder,
     compose_chat_already_linked,
     compose_link_confirmation,
     compose_movement_alert,
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from pydantic import SecretStr
 
     from personal_finance.contexts.alerts.application.messages import (
+        BillReminder,
         ModelPause,
         MovementAlert,
         WeeklySummary,
@@ -84,6 +86,9 @@ class TelegramMessageSender:
 
     def send_weekly_summary(self, *, chat_id: ChatId, summary: WeeklySummary) -> None:
         self._send(chat_id, compose_weekly_summary(summary))
+
+    def send_bill_reminder(self, *, chat_id: ChatId, reminder: BillReminder) -> None:
+        self._send(chat_id, compose_bill_reminder(reminder))
 
     def send_model_pause(self, *, chat_id: ChatId, pause: ModelPause) -> None:
         self._send(
@@ -167,6 +172,9 @@ class LoggingMessageSender:
 
     def send_weekly_summary(self, *, chat_id: ChatId, summary: WeeklySummary) -> None:
         self._log(chat_id, compose_weekly_summary(summary))
+
+    def send_bill_reminder(self, *, chat_id: ChatId, reminder: BillReminder) -> None:
+        self._log(chat_id, compose_bill_reminder(reminder))
 
     def send_model_pause(self, *, chat_id: ChatId, pause: ModelPause) -> None:
         self._log(

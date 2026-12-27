@@ -78,6 +78,15 @@ export function weeklyPreference(
   );
 }
 
+/** The day-before reminder. Absent means on, like Monday's summary. */
+export function reminderPreference(
+  channel: AlertChannel | undefined,
+): AlertPreference | undefined {
+  return channel?.preferences.find(
+    (preference) => preference.alert_type === "bill_reminder",
+  );
+}
+
 export function movementPreference(
   channel: AlertChannel | undefined,
 ): AlertPreference | undefined {

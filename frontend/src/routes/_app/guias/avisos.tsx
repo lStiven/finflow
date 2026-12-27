@@ -65,6 +65,10 @@ function AlertsGuide() {
           mano, segundos después. Y los lunes, el resumen de tu semana.
         </Line>
         <Line>
+          El día antes, a las 8 de la mañana, las facturas que declaraste y que se
+          cobran mañana.
+        </Line>
+        <Line>
           El nombre es el texto del banco tal cual: el aviso no espera a que Finflow
           ordene nada.
         </Line>
@@ -166,7 +170,7 @@ function Status() {
           to="/perfil"
           className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-cyan text-sm hover:text-text"
         >
-          Ajustar el mínimo o el resumen
+          Elegir qué te avisa
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </Card>

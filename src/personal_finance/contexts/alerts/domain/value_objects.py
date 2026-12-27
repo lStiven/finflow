@@ -50,11 +50,13 @@ class AlertType(enum.Enum):
 
     Explicit string values because they are persisted. `MOVEMENT` is every
     purchase and income as it happens; `WEEKLY_SUMMARY` is Monday's look back
-    at the week before, against its owner's own normal.
+    at the week before, against its owner's own normal; `BILL_REMINDER` is
+    the declared bills that are charged tomorrow.
     """
 
     MOVEMENT = "movement"
     WEEKLY_SUMMARY = "weekly_summary"
+    BILL_REMINDER = "bill_reminder"
 
     @property
     def enabled_by_default(self) -> bool:

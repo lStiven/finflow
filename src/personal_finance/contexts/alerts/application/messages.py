@@ -170,6 +170,29 @@ class WeeklySummary:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class UpcomingCharge:
+    """One declared bill about to be charged."""
+
+    #: The owner's own words for it. Worded by the transport.
+    name: str
+    amount: Money
+    #: The bill varies every month, so the amount is what it usually costs.
+    approximate: bool
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class BillReminder:
+    """Everything charged on one day, told the day before."""
+
+    due_on: dt.date
+    charges: tuple[UpcomingCharge, ...]
+
+    def __post_init__(self) -> None:
+        if not self.charges:
+            raise ValueError("A bill reminder needs something to remind of")
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class ModelPause:
     """Ingestion stopped reading somebody's unrecognised mail with the model.
 

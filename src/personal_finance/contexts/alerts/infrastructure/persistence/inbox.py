@@ -31,6 +31,7 @@ import uuid
 
 from personal_finance.contexts.alerts.application.inbox import InboxEntry, InboxKind
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     BudgetStanding,
     BudgetState,
     CategoryRise,
@@ -40,6 +41,7 @@ from personal_finance.contexts.alerts.application.messages import (
     MovementOrigin,
     MovementRoute,
     RouteEnd,
+    UpcomingCharge,
     WeeklySummary,
 )
 from personal_finance.contexts.alerts.infrastructure.persistence.dynamodb import (
@@ -292,6 +294,9 @@ def _facts(entry: InboxEntry) -> JsonObject:
     if entry.pause is not None:
         return _pause_facts(entry.pause)
 
+    if entry.reminder is not None:
+        return _reminder_facts(entry.reminder)
+
     raise ValueError("An inbox entry without facts")  # pragma: no cover
 
 
@@ -304,6 +309,21 @@ def _pause_facts(pause: ModelPause) -> JsonObject:
             else pause.paused_until.as_epoch_seconds()
         ),
         "offenses": pause.offenses,
+    }
+
+
+def _reminder_facts(reminder: BillReminder) -> JsonObject:
+    return {
+        "due_on": reminder.due_on.isoformat(),
+        "charges": [
+            {
+                "name": charge.name,
+                "amount": str(charge.amount.amount),
+                "currency": charge.amount.currency.value,
+                "approximate": charge.approximate,
+            }
+            for charge in reminder.charges
+        ],
     }
 
 
@@ -400,6 +420,15 @@ def _entry_from_item(
                 created_at=created_at,
                 kind=kind,
                 pause=_pause_from(facts),
+            )
+
+        if kind is InboxKind.BILL_REMINDER:
+            return InboxEntry(
+                user_id=user_id,
+                entry_id=entry_id,
+                created_at=created_at,
+                kind=kind,
+                reminder=_reminder_from(facts),
             )
 
         return InboxEntry(
@@ -503,6 +532,27 @@ def _pause_from(facts: JsonObject) -> ModelPause:
             else PosixTime.from_epoch_seconds(int(cast("int", paused_until)))
         ),
         offenses=int(cast("int", facts["offenses"])),
+    )
+
+
+def _reminder_from(facts: JsonObject) -> BillReminder:
+    raw = facts["charges"]
+    if not isinstance(raw, list):
+        raise TypeError("charges")
+
+    return BillReminder(
+        due_on=dt.date.fromisoformat(_text(facts, "due_on")),
+        charges=tuple(
+            UpcomingCharge(
+                name=_text(charge, "name"),
+                amount=Money(
+                    amount=Decimal(_text(charge, "amount")),
+                    currency=Currency(_text(charge, "currency")),
+                ),
+                approximate=bool(charge.get("approximate")),
+            )
+            for charge in cast("list[JsonObject]", raw)
+        ),
     )
 
 

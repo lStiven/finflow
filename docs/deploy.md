@@ -387,6 +387,7 @@ Cuatro cosas, una sola vez, que no avisan si faltan:
 | `FinancialFunction` | `financial-events` | 10 | sin límite | Fila con condición y saldo con `ADD` atómico, en una transacción. |
 | `AlertsFunction` | `alerts-events` | 5 | **1** | [Por qué una sola](alerts.md#dos-decisiones-que-sorprenden-al-leer-el-código). Manda el correo de suspensión: necesita `MailFromAddress` y `MailAppPasswordParameter`. |
 | `WeeklySummaryFunction` | Lunes 08:00 de Bogotá | — | **1** | Correrlo dos veces no manda nada dos veces. |
+| `BillRemindersFunction` | Todos los días 08:00 de Bogotá | — | **1** | Lo que se cobra mañana. Repetirlo no manda nada dos veces. |
 
 - **El timeout no puede pasar del `VisibilityTimeout` de su cola (120 s)**: AWS
   rechazaría el enganche, y si se forzara el mensaje se trabajaría dos veces a

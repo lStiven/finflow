@@ -14,6 +14,8 @@ Los presupuestos se comprobaron contra la pila local el **2026-09-18**, con
 sobre el modelo de alcance.
 **2026-09-30:** las cinco e2e (`just e2e`) y las 21 pantallas a 390 y 1280 px,
 en `dev` y en `master`, sin errores ni desbordes.
+**2026-12-27:** GitHub Actions — el merge #25 pasó e2e, despliegue y smoke en
+producción.
 
 ## Qué hace hoy la aplicación
 
@@ -156,14 +158,15 @@ Todo el backend de la versión 1 está terminado y probado:
   abierta (se consulta cada 15 s) y una campana lista los últimos. Bajo una
   compra va **lo que queda de cada presupuesto que la cubre** —solo si alguno la
   cubre—, igual en Telegram. Y **cada lunes**, el resumen de la semana contra la
-  semana normal de uno mismo, a Telegram y a la campana.
+  semana normal de uno mismo, a Telegram y a la campana. **El día antes de cada
+  cobro declarado** avisa cuál es y cuánto cuesta, en un solo mensaje por día.
 
 Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
-**Estado técnico:** 88 operaciones de API en cinco contextos, siete procesos en
-la nube, 2502 pruebas de Python y 889 del frontend, todas en verde, y quince
-e2e en el navegador (`just e2e`); las del frontend, medidas el 2026-12-26. El contrato de la API y los tipos del
+**Estado técnico:** 88 operaciones de API en cinco contextos, ocho procesos en
+la nube, 2843 pruebas de Python y 892 del frontend, todas en verde, y quince
+e2e en el navegador (`just e2e`); contadas el 2026-12-27. El contrato de la API y los tipos del
 frontend están sincronizados.
 
 **Pantallas:** veintidós —la última, `/guias/flujos`, el 2026-10-10—, y están todas menos una. Resumen, Transacciones (incluido crear,
@@ -185,23 +188,16 @@ dirección. Abajo de 1024 px la barra inferior lleva Resumen, Transacciones,
 Cuentas y **Más**, que abre el resto —Reportes, Comercios, Guías, la cuenta y
 cerrar sesión—; de 1024 para arriba, la columna de la izquierda de siempre.
 
-## Lo publicado, medido el 2026-09-30
+## Lo publicado, medido el 2026-12-27
 
 | | Código | Estado |
 |---|---|---|
-| Desarrollo — API y web | `dev` (5474b9c), 88 operaciones | publicado el 2026-09-30, `UPDATE_COMPLETE` |
-| Producción — API y web | 43 operaciones, web anterior al 2 de septiembre | sin cambios |
-| Rama `master` | exportar + avisos en la app + resumen semanal, **sin presupuestos** | lista para producción, sin publicar |
+| Producción — API y web | `master` (4cd362a, PR #25), **todo lo de `dev`** | publicado el 2026-12-26 por el pipeline, smoke en verde |
+| Desarrollo — API y web | `dev` (0a34b4f) | publicado el 2026-12-26 por el pipeline |
 
-`master` lleva la exportación y las notificaciones pero no los presupuestos, la
-mesada ni las facturas propuestas: esos siguen solo en `dev`. Por eso en
-producción el aviso saldrá **sin** la línea de presupuesto; se enciende sola el
-día que presupuestos llegue a `master`.
-
-**Publicar la web ya no está trabado:** `wrangler` tiene sesión (OAuth) con la
-cuenta de Cloudflare. Y `just deploy-*` **pide confirmar el changeset** en la
-terminal (`confirm_changeset = true`): sin nadie que responda aborta sin tocar
-nada, y el changeset queda creado para revisarlo y ejecutarlo.
+Se publica solo: un push a `dev` despliega desarrollo y un merge a `master`
+despliega producción ([docs/ci.md](docs/ci.md)). A mano, `just deploy-*` pide
+confirmar el changeset en la terminal.
 
 | | Nombre | Buzón | Revisa cada |
 |---|---|---|---|
@@ -214,81 +210,39 @@ AWS (ver Trabas).
 
 ## Lo siguiente, en orden
 
-1. **Publicar `master` en producción.** Está lista y probada: `just deploy-prod`
-   (confirmar el changeset), `just web-publish` en la misma sentada —una web
-   vieja frente a una API nueva rompe la pantalla, ya pasó el 2026-09-01— y
-   `just smoke-prod`. Trae una función nueva, `WeeklySummaryFunction`, que sale
-   los lunes a las 8:00. Después, borrar a mano el índice viejo `by_user` de la
-   tabla de notificaciones. Presupuestos, mesada y facturas propuestas siguen
-   solo en `dev` hasta que se decida llevarlos.
+1. **Comprobar en producción lo que el pipeline no hace.** Nadie ha confirmado
+   ninguna de las tres:
+   - `just llm-limit-put production 20`: sin ese parámetro, todo correo que
+     vaya al modelo termina en la DLQ, y el código que lo lee ya está publicado.
+   - Los dos secretos del bot (`finflow_v2_bot`) y
+     `just telegram-webhook-prod <ApiUrl>/alerts/telegram/webhook`: sin lo
+     último, vincular parece funcionar y no pasa nada
+     ([docs/alerts.md](docs/alerts.md)).
+   - Borrar el índice viejo `by_user` de la tabla de notificaciones.
 
-2. **Desplegar el tope del modelo y los strikes.** Las tres entregas están
-   hechas y probadas, sin desplegar. El parámetro de development ya existe
-   (2026-10-31); falta `just llm-limit-put production 20` antes de publicar en
-   producción, o todo correo que vaya al modelo termina en la DLQ. El
-   aprovisionamiento cambió (índice `by_user_id` en `users`, regla de
-   `alerts-events`): el pipeline lo corre solo, a mano va antes de desplegar.
-   Quedan abiertos, a propósito: un correo que pasó el tope no se vuelve a leer,
-   y nadie verifica DKIM al recibir, así que quien suplante a un remitente
-   aprobado puede sumarle strikes a otro. Reglas y porqués en
-   [docs/decisions.md](docs/decisions.md), «Limiting the model».
+2. **Publicar el aviso previo de facturas.** En `dev`, con PR abierto a
+   `master`. Trae una función nueva, `BillRemindersFunction`, todos los días a
+   las 8:00: confirmar que el despliegue la crea y que corre a la mañana.
 
 3. **Nada agenda el cobro mensual de los créditos.** Hoy los intereses se
    registran cuando alguien abre la pantalla del crédito y pulsa *Actualizar*.
    Mientras tanto el saldo se queda atrás, y la propia pantalla lo dice ("Hay 4
    cortes sin registrar"). Ya existe una operación que barre todas las cuentas de
-   un usuario de una vez; falta el disparador diario en la nube, que necesita algo
-   que hoy no existe: una forma de recorrer todos los usuarios.
+   un usuario de una vez; falta el disparador diario en la nube. Alerts ya
+   recorre a los suyos cada mañana, pero su lista es de quien tuvo movimientos:
+   Financial necesita la propia.
 
-4. **La pantalla de Configuración**, la última que falta.
+4. **La pantalla de Configuración**, la última que falta. Es «cómo calcula y
+   cómo te habla la app», no un cajón de ajustes: qué avisos quieres (ya son
+   tres tipos, hoy en la tarjeta de Telegram de Perfil), tu zona horaria (hoy
+   una sola para todos) y borrar tu cuenta, que no existe.
 
-5. **Terminar de conectar los avisos en producción.** En desarrollo ya está
-   cerrado y comprobado el 2026-09-14: los dos secretos están en SSM, el
-   webhook quedó registrado y `getWebhookInfo` lo confirma entregando, sin
-   errores y sin cola. Falta la misma pareja de pasos en producción, con el
-   otro bot (`finflow_v2_bot`): `just secret-put /finflow/production/…` y
-   `just telegram-webhook-prod <ApiUrl>/alerts/telegram/webhook`. Sin lo
-   último, vincular parece funcionar y no pasa nada. Todo en
-   [docs/alerts.md](docs/alerts.md).
+5. **Presupuestos:** periodos libres (semanal, anual, un viaje), arrastre del
+   sobrante y alertas. Un tope sobre todo el mes no necesita categoría y se
+   puede avisar al escribir el movimiento; los de categoría esperan el
+   recorrido de usuarios del punto 3.
 
-6. **Lo que queda de los features en curso.** De las facturas (E2) están
-   A, B, C y D —declarar, confirmar o saltar a mano, que se cobren solas con
-   su ventana de conciliación, y que el detector proponga—; falta solo **E**
-   (avisar *antes* del cobro), **aplazada a propósito**. El tercer
-   feature (E3, el disponible del mes) está entregado, y el cuarto (E4, los
-   presupuestos) también salvo su aviso por Telegram — que **no depende de
-   E1**, como el plan creía, sino del punto 3 de esta misma lista: un
-   movimiento no tiene categoría cuando se registra, así que anunciar que se
-   cruzó un tope necesita el recorrido de usuarios que hoy no existe.
-   **El cuarto (E4) se rehízo el 2026-09-18**: un presupuesto pasó de ser una
-   categoría a ser un *alcance* con id propio, siguiendo el modelo de
-   TimelyBills. Quedan tres iteraciones de eso: periodos libres (semanal,
-   anual, un rango para un viaje), arrastre del sobrante al mes siguiente, y
-   las alertas. La de alertas tiene un atajo que este archivo no había visto:
-   **un tope sobre todo el mes no necesita categoría**, así que ese sí se
-   puede evaluar al escribir el movimiento, sin el recorrido de usuarios del
-   punto 3. Los de categoría siguen esperándolo.
-   El plan completo —las cinco entregas, los riesgos y los cuatro nombres que
-   se parecen— está en el artefacto, no aquí.
-   **Al desplegar esto, `alerts` va primero:** Financial ya publica
-   `origin: "scheduled"` y un consumidor que no sepa leerlo manda el mensaje a
-   la DLQ en minutos. Las dos funciones salen del mismo despliegue, así que en
-   la práctica es solo no partirlo en dos.
-
-7. **Publicar automáticamente: en marcha, falta el primer despliegue en verde.**
-   Un push a `dev` valida y despliega desarrollo; un PR a `master` solo valida;
-   un merge a `master` valida, corre las e2e y despliega producción. Los roles
-   OIDC existen y se asumen (el `sub` de GitHub lleva los ids numéricos del
-   repo). Pendiente: que `sam deploy`, la web y el smoke pasen en el runner
-   —el config de SAM ya va con ruta absoluta—, ver por qué la e2e se pasó de
-   tiempo en GitHub cuando corría en `dev` (en local pasa), y la regla de
-   protección de `master`. Detalle en [docs/ci.md](docs/ci.md).
-   **El merge #9 (2026-11-01) cayó en `e2e-comercios`**: 1 de 2 comercios
-   durante 90 s. En local pasa siempre, también con el `.env` de CI y moto
-   nuevo. Sospecha: el worker de comercios reclama el evento antes de
-   trabajar, así que cualquier fallo pasajero pierde para siempre un comercio
-   nuevo. Hasta ahora el artefacto `logs-e2e` nunca se subía (directorio
-   oculto); corregido en el árbol, sin commit.
+6. **Proteger `master` en GitHub.** Hoy se puede mezclar con el CI en rojo.
 
 ## Huecos conocidos, sin urgencia
 
@@ -347,6 +301,8 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-27 — **Facturas: aviso el día antes del cobro**, por Telegram y en la
+  campana. Cierra la entrega E de E2.
 - 2026-12-26 — **Reportes, rediseñado en cinco entregas.** En el PR #25. Solo
   frontend.
 - 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
@@ -359,6 +315,3 @@ AWS (ver Trabas).
 - 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
   (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
   hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.
-- 2026-12-26 — **Presupuestos: lote 4 de 6 del rediseño.** Poner o cambiar un tope
-  se abre en la hoja lateral, primero salen los que necesitan una mirada, y lo que
-  se quita se ve salir. Solo frontend. Sigue el lote 5: Comercios.

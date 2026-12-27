@@ -19,6 +19,7 @@ from personal_finance.contexts.alerts.application.inbox import (
     ManageInboxUseCase,
 )
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     BudgetStanding,
     BudgetState,
     CategoryRise,
@@ -28,6 +29,7 @@ from personal_finance.contexts.alerts.application.messages import (
     MovementOrigin,
     MovementRoute,
     RouteEnd,
+    UpcomingCharge,
     WeeklySummary,
 )
 from personal_finance.contexts.alerts.presentation.http.inbox import (
@@ -150,6 +152,38 @@ def client(inbox: Inbox) -> TestClient:
     )
 
     return TestClient(app)
+
+
+def test_a_bill_reminder_comes_back_as_facts(client: TestClient, inbox: Inbox) -> None:
+    inbox.entries.append(
+        InboxEntry(
+            user_id=USER,
+            entry_id=uuid.uuid4(),
+            created_at=PosixTime.from_epoch_seconds(1_790_200_000),
+            kind=InboxKind.BILL_REMINDER,
+            reminder=BillReminder(
+                due_on=dt.date(2026, 12, 28),
+                charges=(
+                    UpcomingCharge(
+                        name="Luz",
+                        amount=Money(amount=Decimal(96000), currency=Currency.COP),
+                        approximate=True,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    entry = client.get("/alerts/inbox").json()["entries"][0]
+
+    assert entry["kind"] == "bill_reminder"
+    assert entry["summary"] is None
+    assert entry["reminder"] == {
+        "due_on": "2026-12-28",
+        "charges": [
+            {"name": "Luz", "amount": "96000", "currency": "COP", "approximate": True},
+        ],
+    }
 
 
 def test_the_owners_alerts_come_back_newest_first_as_facts(client: TestClient) -> None:

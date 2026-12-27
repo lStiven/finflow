@@ -1995,6 +1995,17 @@ way out, and still stores nothing.
   person's first movement — averaging in weeks before they arrived would call
   every week of theirs expensive. Currencies are ordered by movement count,
   never by amount.
+- **The bill reminder goes out the day before, once a day, from Alerts' own
+  recipients** (2026-12-27). E2's piece E had been put off for the lack of a
+  way to walk users; the `RECIPIENTS` partition is enough here too. Accepted:
+  somebody who declares bills and never had a movement is not reminded. The
+  day before, not the same morning, because the only use of the message is
+  moving money in time. One message for the whole day, keyed on user and day
+  — so a bill declared after eight for tomorrow is not announced, rather than
+  sending a second message. Which charges count is Financial's answer: income,
+  settled charges, paused bills and closed accounts are left out. Any failure
+  makes the run raise at the end, not only a transport outage: tomorrow's run
+  asks about another day, so a miss that is not retried is final.
 - **A transport outage fails the weekly run at the end, not halfway**, so
   Lambda's asynchronous retry runs it again; the delivery log and the inbox's
   conditional write make the retry send only what was missed.
