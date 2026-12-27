@@ -153,7 +153,15 @@ class RequestEmailVerificationUseCase:
                 retry_after_seconds=60,
             )
 
-        if self._users.find_by_email(email) is not None:
+        user = self._users.find_by_email(email)
+
+        if user is not None and user.is_closed:
+            # Still taken, by an account nobody can enter any more. Only
+            # whoever reads that inbox learns it.
+            self._notifier.send_registration_notice_for_account_being_deleted(
+                email=email,
+            )
+        elif user is not None:
             # No code for an address that already has an account — but mail
             # all the same, so the answer and the timing are the same as for
             # an address that does not.
@@ -301,6 +309,10 @@ class RequestPasswordResetUseCase:
         user = self._users.find_by_email(email)
         token = self._generator.opaque_token()
 
+        if user is not None and user.is_closed:
+            # Being deleted: as far as anybody asking goes, there is no account.
+            user = None
+
         if user is not None:
             window.issued_token_hash = self._token_hasher.hash(token)
 
@@ -388,7 +400,7 @@ class ResetPasswordUseCase:
 
         user = self._users.find_by_email(ticket.email)
 
-        if user is None or user.id != ticket.user_id:
+        if user is None or user.is_closed or user.id != ticket.user_id:
             # The account moved or went away since the link was issued. Same
             # answer as an unknown link: nothing about it is the caller's
             # business.
@@ -430,7 +442,7 @@ class ChangePasswordUseCase:
     ) -> AccessToken:
         user = self._users.find_by_email(caller.email)
 
-        if user is None or user.id != caller.user_id:
+        if user is None or user.is_closed or user.id != caller.user_id:
             raise UserNotFoundError("No account found for this token")
 
         if not self._hasher.verify(command.current_password, user.password_hash):

@@ -64,6 +64,7 @@ from personal_finance.contexts.alerts.infrastructure.telegram.updates import (
 )
 from personal_finance.contexts.alerts.presentation.http.dependencies import (
     build_channel_repository,
+    build_erased_users,
     build_link_repository,
     build_message_sender,
 )
@@ -105,6 +106,7 @@ def _build_redeem_use_case() -> RedeemChannelLinkUseCase:
         hasher=Sha256TokenHasher(),
         sender=build_message_sender(),
         publisher=build_alerts_event_publisher(),
+        erased=build_erased_users(),
     )
 
 

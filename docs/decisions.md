@@ -1295,7 +1295,7 @@ way out, and still stores nothing.
   and a client that did not replace it would see what looks like a
   spontaneous logout.
 
-- **Deleting an account: designed and approved 2026-12-27, not built yet.**
+- **Deleting an account: two sweeps, and the user goes last** (2026-12-27).
   The person confirms with their password, access closes at once, and a
   scheduled function does the rest: it sweeps every fifteen minutes, erases,
   sweeps once more at least ten minutes later, and removes the user last. Not
@@ -1307,27 +1307,50 @@ way out, and still stores nothing.
     idle SQS trigger is billed for polling, which was the smaller reason.
   - **`account_erasures` is Identity's own table**, not rows in
     `credential_challenges`, which holds short-lived proofs. Opening an erasure
-    and closing the account are one transaction. A finished row keeps the id
-    and the dates, never the email: after restoring a backup it is the list of
-    who has to be erased again.
+    and closing the account are one transaction. It holds the id and the
+    dates and never the email, not even while pending: the address is looked
+    up through the user, who is there until the end. After restoring a backup
+    it is the list of who has to be erased again, so it is the one table that
+    must never be restored itself.
   - **Each context erases its own** through a published use case and keeps an
     "erased" marker in its table. Deleting rows is not enough: messages for
     Financial, Merchant and Alerts carry the whole fact and would write it
     back. The check lives in the use cases, not in the queue workers, so no
     entry point can skip it. The marker never expires, because a redrive from
-    a dead-letter queue has no deadline.
+    a dead-letter queue has no deadline. Ingestion has none: its messages name
+    a stored email instead of carrying it.
+  - **Only the use cases that act without a session ask for the marker** —
+    queues, schedules, the Telegram link. An HTTP one cannot be reached: the
+    session check reads the user with a consistent read on every request, and
+    a closed account fails it. A request already past that check is what the
+    second sweep is for.
   - **The second sweep closes the race** with whatever was already past the
     check; nothing here runs longer than five minutes.
   - **`CHAT#` goes before the channel.** It is found through the channel, so
     the other order, cut in half, leaves that Telegram reserved for good.
   - **The Gmail mailbox is part of it.** It keeps every original email, so the
-    person's go to the trash, and from then on so does mail for an address
-    nobody owns. This changes the "read-only in practice" rule in `CLAUDE.md`,
-    which moves in the same commit as the code.
+    person's go to the trash, and from then on so does mail for an alias
+    nobody owns. Moved, not expunged: depending on the account's settings an
+    expunge only archives. Gmail's search matches words, so it only proposes;
+    each message's own headers are compared with the exact address before it
+    moves, and one sent to several people stays. Never from a developer's
+    machine: it does not know who owns the aliases of a shared mailbox.
+    Throwing away mail for nobody is a setting of its own and off by
+    default: with one mailbox behind two deployments, each would take the
+    other's users for nobody. A mailbox that refuses only logs it, because
+    raising there stopped everybody's intake.
+  - **Whoever leaves is mailed what only they can do** — the forwarding and
+    filter in their Gmail, the Telegram chat, the files they exported. Sent
+    once the account is closed and never retried: an error there would say
+    the deletion failed when it had not.
+  - **The table test is the contract.** `test_account_erasure_flow.py` reads
+    every provisioned table whole, and fails when a new one does not say how
+    it is erased.
   - **Accepted:** a new registration starts with no strikes from the model
     (remembering them would mean keeping the email of somebody who asked to be
-    forgotten); backups hold the rows for up to 35 days; what Telegram already
-    delivered and what Gemini already read are out of reach.
+    forgotten); backups hold the rows for up to 35 days, queues their messages
+    for 14 and logs for 30; what Telegram already delivered and what Gemini
+    already read are out of reach.
 
 - **`Retry-After` is exposed through CORS.** Only a handful of response
   headers are readable across origins by default and this is not one of them,

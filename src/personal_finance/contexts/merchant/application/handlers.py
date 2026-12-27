@@ -19,6 +19,7 @@ from personal_finance.contexts.merchant.application.commands import (
 )
 from personal_finance.contexts.merchant.application.ports import (
     CategoryChoice,
+    ErasedUsers,
     MerchantAdvisor,
     MerchantCandidate,
     MerchantRepository,
@@ -67,6 +68,8 @@ class Resolution(enum.Enum):
     CREATED = "created"
     # This integration event had already been applied.
     DUPLICATE = "duplicate"
+    # Its owner deleted their account. Nothing was written, on purpose.
+    OWNER_ERASED = "owner_erased"
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -106,9 +109,11 @@ class ResolveMerchantUseCase:
         repository: MerchantRepository,
         processed_events: ProcessedEventStore,
         event_publisher: EventPublisher,
+        erased: ErasedUsers,
         advisor: MerchantAdvisor | None = None,
         categories: CategoryCatalog | None = None,
     ) -> None:
+        self._erased = erased
         self._repository = repository
         self._processed_events = processed_events
         self._event_publisher = event_publisher
@@ -116,6 +121,10 @@ class ResolveMerchantUseCase:
         self._categories = categories
 
     def execute(self, command: RecordSightingCommand) -> ResolveMerchantResult:
+        # Before the claim, which is itself a row in this person's partition.
+        if self._erased.includes(command.user_id):
+            return ResolveMerchantResult(resolution=Resolution.OWNER_ERASED)
+
         if not self._processed_events.claim(
             user_id=command.user_id,
             event_id=command.event_id,

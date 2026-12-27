@@ -79,11 +79,13 @@ class AlertChannelRepository(Protocol):
         ...
 
     def delete(self, *, user_id: UserId, channel_id: ChannelId) -> ChatId | None:
-        """Remove a channel and free the chat it held, in that order.
+        """Free the chat a channel held and remove the channel, in that order.
 
-        Returns the address it was bound to, so the caller needs no prior
-        read that a concurrent delete could invalidate. None when there was
-        no such channel, or when it never got as far as being bound.
+        The reservation is found through the channel, so a delete cut short
+        must leave the channel standing: the caller repeats it and it ends.
+
+        Returns the address it was bound to. None when there was no such
+        channel, or when it never got as far as being bound.
 
         The reservation is freed only if it still names this channel: a
         delete arriving late must not release a chat that by now belongs to
@@ -383,4 +385,39 @@ class Recipients(Protocol):
 
     def remember(self, *, user_id: UserId, now: PosixTime) -> None: ...
 
+    def forget(self, user_id: UserId) -> None:
+        """Take somebody off the list. Forgetting them twice is not an error."""
+        ...
+
     def everyone(self) -> Sequence[UserId]: ...
+
+
+class ErasedUsers(Protocol):
+    """Who deleted their account, remembered for good.
+
+    Deleting the rows is not enough: a message already in a queue carries the
+    whole fact and would write it back, and one moved out of a dead-letter
+    queue can arrive at any time. So the record never expires.
+    """
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        """Remember somebody. Adding them twice keeps the first date."""
+        ...
+
+    def includes(self, user_id: UserId) -> bool:
+        """Read consistently: the answer decides whether something is written."""
+        ...
+
+
+class UserData(Protocol):
+    """What this context holds under one person's own partition."""
+
+    def erase(self, user_id: UserId, *, deadline: PosixTime) -> bool:
+        """Delete all of it but the `ErasedUsers` record and any channel.
+
+        A channel is the only way to find the chat it reserved, so it is
+        never deleted here: `AlertChannelRepository.delete` frees both.
+
+        Whether nothing is left; False when the deadline came first.
+        """
+        ...

@@ -299,6 +299,44 @@
                 "description": "Changes the caller's name — the only editable field for now, since the email is the account's identity. Whose account is edited comes from the token, so there is no id to pass. Returns the updated account, the same shape as `GET /identity/me`."
               },
               "response": []
+            },
+            {
+              "name": "Delete account",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/identity/me/deletion",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "identity",
+                    "me",
+                    "deletion"
+                  ]
+                },
+                "description": "Closes the caller's account and starts deleting everything of theirs. **There is no way back.**\n\n202 and an empty body: from here on every session is over and nobody can log in or reset the password. The data goes over the next half hour or so, in two passes, and the email stays taken until then. In the cloud a schedule does it every fifteen minutes; against a local run, `just account-erasures` and then `just account-erasures --minutes-later 11`.\n\nWrong password: 403, counted against the same door as **Change password** (429 with `Retry-After`).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"password\": \"a-long-enough-passphrase\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
             }
           ]
         },

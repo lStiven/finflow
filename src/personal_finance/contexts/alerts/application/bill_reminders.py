@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from personal_finance.contexts.alerts.application.ports import (
         AlertChannelRepository,
         DeliveryLog,
+        ErasedUsers,
         Inbox,
         Recipients,
         ReminderSender,
@@ -93,7 +94,9 @@ class SendBillRemindersUseCase:
         deliveries: DeliveryLog,
         sender: ReminderSender,
         inbox: Inbox,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._recipients = recipients
         self._charges = charges
         self._channels = channels
@@ -149,6 +152,10 @@ class SendBillRemindersUseCase:
         return run
 
     def _reminder(self, user_id: UserId, due_on: dt.date) -> BillReminder | None:
+        # Deleted while this run was walking the list it had already read.
+        if self._erased.includes(user_id):
+            return None
+
         charges = tuple(self._charges.due_on(user_id=user_id, day=due_on))
 
         return BillReminder(due_on=due_on, charges=charges) if charges else None

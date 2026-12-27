@@ -73,6 +73,12 @@ class InMemoryUserRepository:
 
         return True
 
+    def close(self, user: User) -> bool:
+        raise NotImplementedError
+
+    def delete(self, user: User) -> None:
+        raise NotImplementedError
+
 
 class FakeHasher:
     def hash(self, password: str) -> PasswordHash:

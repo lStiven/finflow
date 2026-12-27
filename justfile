@@ -225,6 +225,33 @@ bill-reminders *args: (_require-env ".env")
     {{local_env}} uv run python -m \
         personal_finance.contexts.alerts.presentation.cli.run_bill_reminders {{args}}
 
+# An account takes two passes at least ten minutes apart, so locally the
+# second is run with `just account-erasures --minutes-later 11`. In the cloud
+# a schedule runs this every fifteen minutes. Locally it never touches a
+# mailbox.
+#
+# Delete now the data of every account whose deletion was asked for.
+account-erasures *args: (_require-env ".env")
+    {{local_env}} uv run python -m \
+        personal_finance.contexts.identity.presentation.cli.run_account_erasures {{args}}
+
+# A restored backup brings back people who had already left. This closes their
+# accounts again and queues them; the sweep above deletes them. Never restore
+# `account_erasures` itself: it is the list this reads.
+#
+# After restoring a backup, delete again everybody who had already left.
+account-erasures-repeat: (_require-env ".env")
+    {{local_env}} uv run python -m \
+        personal_finance.contexts.identity.presentation.cli.repeat_account_erasures
+
+account-erasures-repeat-dev: (_require-env ".env.development")
+    {{dev_env}} uv run python -m \
+        personal_finance.contexts.identity.presentation.cli.repeat_account_erasures
+
+account-erasures-repeat-prod: (_require-env ".env.production")
+    {{prod_env}} uv run python -m \
+        personal_finance.contexts.identity.presentation.cli.repeat_account_erasures
+
 # Telegram cannot reach a laptop and `setWebhook` wants a public HTTPS name,
 # so the inbound half of linking is the one part the network will not allow
 # locally. Everything else stays real. Pass the `start=` payload from the
@@ -836,6 +863,17 @@ e2e-comercios *args:
 e2e-acceso *args:
     cd {{frontend_dir}} && node scripts/e2e-access.mjs {{args}}
 
+# Deleting an account, in a real browser and against the real stack, with two
+# people of its own: a wrong password deletes nothing, the export works first,
+# the door says what is left to do in Gmail, the sweep's two passes leave
+# nothing, and the other person reads exactly what they read before. It runs
+# the sweep itself. Needs `just up` (the workers too) and `just web`; with
+# `IDENTITY_MAIL_FROM_ADDRESS=` in front of the first, no mail really leaves.
+#
+# Delete an account from the screen and check that only that one is gone.
+e2e-borrar-cuenta *args:
+    cd {{frontend_dir}} && node scripts/e2e-delete-account.mjs {{args}}
+
 # The reports screen, in a real browser and against the real stack,
 # read-only: choosing a column of the cashflow chart stays on the screen and
 # offers its movements, and the API's rows for that filter add up to the
@@ -922,7 +960,7 @@ e2e-views *args:
     cd {{frontend_dir}} && node scripts/e2e-views.mjs {{args}}
 
 # The browser suites, in order.
-e2e: e2e-bills e2e-allowance e2e-budgets e2e-export e2e-transacciones e2e-cuentas e2e-resumen e2e-reportes e2e-comercios e2e-acceso e2e-guias e2e-guia-avisos e2e-alerts e2e-connect e2e-views
+e2e: e2e-bills e2e-allowance e2e-budgets e2e-export e2e-transacciones e2e-cuentas e2e-resumen e2e-reportes e2e-comercios e2e-acceso e2e-borrar-cuenta e2e-guias e2e-guia-avisos e2e-alerts e2e-connect e2e-views
 
 # Format check, lint and typecheck the frontend.
 web-check:

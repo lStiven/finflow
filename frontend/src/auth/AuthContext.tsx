@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { api, unwrap } from "@/api/client";
+import { forgetPersonHere } from "@/auth/forget";
 import {
   clearSession,
   millisecondsUntilExpiry,
@@ -18,12 +19,13 @@ import {
 } from "@/auth/token";
 
 /**
- * Why the session ended, when it ended by itself.
+ * Why the session ended, when there is something to say about it.
  *
  * `null` covers both "there never was one" and "they signed out" — neither is
- * news. Only an expiry is worth interrupting somebody with.
+ * news. `deleted` is the account itself: what is left to do is outside the
+ * app, and the login screen is the last place that can say so.
  */
-export type SessionEnd = "expired" | null;
+export type SessionEnd = "expired" | "deleted" | null;
 
 type AuthValue = {
   session: Session | null;
@@ -56,6 +58,8 @@ type AuthValue = {
    * sign-out.
    */
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Close the account for good, and forget the person on this browser. */
+  deleteAccount: (password: string) => Promise<void>;
   logout: () => void;
 };
 
@@ -84,7 +88,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const expire = useCallback(() => {
     clearSession();
-    setState({ session: null, sessionEnd: "expired" });
+    // A request that was in the air when the account closed also comes back
+    // 401, and "tu sesión expiró" must not cover what really happened.
+    setState((current) =>
+      current.sessionEnd === "deleted"
+        ? current
+        : { session: null, sessionEnd: "expired" },
+    );
     queryClient.clear();
   }, [queryClient]);
 
@@ -180,9 +190,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ),
         );
       },
+      deleteAccount: async (password) => {
+        await unwrap(api.POST("/identity/me/deletion", { body: { password } }));
+        if (session) forgetPersonHere(session.userId);
+        clearSession();
+        setState({ session: null, sessionEnd: "deleted" });
+        queryClient.clear();
+      },
       logout,
     }),
-    [session, sessionEnd, dismissSessionEnd, adopt, logout],
+    [session, sessionEnd, dismissSessionEnd, adopt, logout, queryClient],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

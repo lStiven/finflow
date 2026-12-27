@@ -85,6 +85,18 @@ SALIDAS = BudgetStanding(
 # ------------------------------------------------------------------- fakes
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class Channels:
     def __init__(self, *channels: AlertChannel) -> None:
         self._channels = list(channels)
@@ -209,6 +221,9 @@ class Recipients:
         if user_id not in self.users:
             self.users.append(user_id)
 
+    def forget(self, user_id: UserId) -> None:
+        raise NotImplementedError
+
     def everyone(self) -> Sequence[UserId]:
         return list(self.users)
 
@@ -311,6 +326,7 @@ def _deliverer(
         budgets=budgets,
         inbox=inbox,
         recipients=recipients,
+        erased=NobodyErased(),
     )
 
 
@@ -558,6 +574,7 @@ def _weekly(
         deliveries=deliveries or Deliveries(),
         sender=sender,
         inbox=inbox,
+        erased=NobodyErased(),
     )
 
 

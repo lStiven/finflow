@@ -2074,6 +2074,21 @@
         "title": "DeclareTransferPayload",
         "type": "object"
       },
+      "DeleteAccountPayload": {
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "DeleteAccountPayload",
+        "type": "object"
+      },
       "DeletedCategoryResponse": {
         "description": "What was removed, and how much moved with it.",
         "properties": {
@@ -10409,6 +10424,51 @@
           }
         ],
         "summary": "Update Profile",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/identity/me/deletion": {
+      "post": {
+        "description": "Close the caller's account and start deleting everything of theirs.\n\n202 because only the closing happens here: every session ends, and nobody\ncan log in or reset the password. The data goes in the following half\nhour or so, and the email stays taken until then. There is no way back.\n\nThe password is asked for again, and wrong ones are counted at the same\ndoor as when changing it: both are the same guess at the same secret, and\ntwo doors would mean twice the attempts.",
+        "operationId": "delete_account_identity_me_deletion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Account",
         "tags": [
           "identity"
         ]

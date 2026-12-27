@@ -166,13 +166,13 @@ Todo el backend de la versión 1 está terminado y probado:
 Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
-**Estado técnico:** 88 operaciones de API en cinco contextos, ocho procesos en
-la nube, 2843 pruebas de Python y 893 del frontend, todas en verde, y quince
+**Estado técnico:** 92 operaciones de API en cinco contextos, nueve procesos en
+la nube, 2928 pruebas de Python y 895 del frontend, todas en verde, y dieciséis
 e2e en el navegador (`just e2e`); contadas el 2026-12-27. El contrato de la API y los tipos del
 frontend están sincronizados.
 
 **Pantallas:** veinticuatro —la última, `/configuracion`, el 2026-12-27—, y no
-falta ninguna; a Configuración le faltan dos partes (ver «Lo siguiente»).
+falta ninguna; a Configuración le falta una parte (ver «Lo siguiente»).
 Resumen, Transacciones (incluido crear, trasladar y borrar), Cuentas (con la pantalla de financiación y su tabla de
 amortización), Comercios, Reportes, Perfil, la guía para conectar el banco y las
 cuatro guías, más **Facturas** desde el 2026-09-14 y **Presupuestos** desde el
@@ -231,13 +231,13 @@ AWS (ver Trabas).
    recorre a los suyos cada mañana, pero su lista es de quien tuvo movimientos:
    Financial necesita la propia.
 
-4. **Configuración, entregas 2 y 3.** La 1 (qué avisos quieres) está en `dev`
-   local, sin subir: espera a que se mezcle el PR #26. La 2, **borrar tu
-   cuenta**, tiene el diseño aprobado (2026-12-27; en `docs/decisions.md`,
-   «Deleting an account») y nada construido. Va en cinco pasos: arreglar el
-   desvincular de Telegram, el borrado en cada contexto, Identity con su tabla y
-   su función programada, el buzón de Gmail, y la pantalla de última. La 3, tu
-   zona horaria, empieza por un diseño corto y espera visto bueno.
+4. **Configuración: publicar la 2 y diseñar la 3.** La 1 (qué avisos quieres) está
+   en `dev` local sin subir, y la 2, **borrar tu cuenta**, terminada y sin commit.
+   Orden: mezclar el PR #26, subir a `dev` y, **antes de producción**, borrar una
+   cuenta de prueba en desarrollo: contra el Gmail real no se ha probado. En los dos
+   buzones, «Todos» y «Papelera» tienen que verse por IMAP. Por decidir: un segundo
+   correo que confirme que el borrado terminó. La 3, tu zona horaria, empieza por un
+   diseño corto y espera visto bueno.
 
 5. **Presupuestos:** periodos libres (semanal, anual, un viaje), arrastre del
    sobrante y alertas. Un tope sobre todo el mes no necesita categoría y se
@@ -303,6 +303,8 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-27 — **Borrar tu cuenta**, desde Configuración, con un correo que dice lo que
+  cada quien debe quitar por su lado. Suite nueva: `just e2e-borrar-cuenta`.
 - 2026-12-27 — **Configuración: qué avisos quieres.** Los interruptores y el monto
   mínimo salen de Perfil, que se queda con conectar y desvincular Telegram.
 - 2026-12-27 — **Facturas: aviso el día antes del cobro**, por Telegram y en la
@@ -311,8 +313,3 @@ AWS (ver Trabas).
   frontend.
 - 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
   muestra un código QR para el teléfono y un botón «Copiar enlace». Solo frontend.
-- 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
-  errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
-  despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
-  `just e2e-acceso`. Además, el aviso de conectar el banco ya no empuja la página y
-  un registro que falla se reintenta sin pedir otro código. Solo frontend.

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Self
 
 from personal_finance.contexts.identity.domain.events import (
+    AccountClosed,
     PasswordChanged,
     UserRegistered,
 )
@@ -35,6 +36,9 @@ class User(AggregateRoot[UserId]):
     # millisecond after registration from the registration itself, and that
     # is precisely the case where a token must stop working.
     credential_version: int = 1
+    # Set the moment its owner deletes the account. The record stays, holding
+    # the email, until everything else of theirs is gone.
+    closed_at: PosixTime | None = None
 
     @classmethod
     def register(
@@ -57,6 +61,15 @@ class User(AggregateRoot[UserId]):
         )
 
         return user
+
+    @property
+    def is_closed(self) -> bool:
+        return self.closed_at is not None
+
+    def close(self, now: PosixTime) -> None:
+        """End every session and every way back in, for good."""
+        self.closed_at = now
+        self.record_event(AccountClosed(user_id=self.id))
 
     def rename(self, name: PersonName) -> None:
         """Change what the user is called. Nothing else about the account

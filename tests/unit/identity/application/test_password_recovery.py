@@ -106,6 +106,12 @@ class InMemoryUserRepository:
 
         return True
 
+    def close(self, user: User) -> bool:
+        raise NotImplementedError
+
+    def delete(self, user: User) -> None:
+        raise NotImplementedError
+
 
 class InMemoryPasswordResetRepository:
     def __init__(self) -> None:
@@ -180,6 +186,16 @@ class RecordingNotifier:
 
     def send_password_reset_for_unknown_account(self, *, email: Email) -> None:
         self.unknown_account_notices.append(email.value)
+
+    def send_registration_notice_for_account_being_deleted(
+        self,
+        *,
+        email: Email,
+    ) -> None:
+        raise NotImplementedError
+
+    def send_account_closed(self, *, email: Email) -> None:
+        raise NotImplementedError
 
 
 class RecordingEventPublisher:

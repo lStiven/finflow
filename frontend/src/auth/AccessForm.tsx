@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/Button";
 import { Collapse } from "@/components/ui/Collapse";
 import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 import { Tabs } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
 
@@ -143,6 +144,11 @@ export function AccessForm({
           <ExpiredNotice onDismiss={dismissSessionEnd} />
         </div>
       </Collapse>
+      {sessionEnd === "deleted" ? (
+        <div className="pb-6">
+          <DeletedNotice />
+        </div>
+      ) : null}
 
       <Tabs
         label="Entrar o crear cuenta"
@@ -423,6 +429,35 @@ function CodeStep({
           </span>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * The account is closed, and the one thing left is not in our hands. No button
+ * to dismiss it: nothing else here says it, and it goes when somebody signs in.
+ */
+function DeletedNotice() {
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div ref={box} role="status" tabIndex={-1} className="focus:outline-none">
+      <Notice tone="success" icon={Check} title="Tu cuenta está cerrada">
+        <p>Borrar tus datos tarda unos 30 minutos. No tienes que esperar aquí.</p>
+        <p className="mt-2">
+          <strong className="font-medium text-text">
+            Falta algo que solo puedes hacer tú:
+          </strong>{" "}
+          quita el reenvío en tu Gmail, o los correos de tu banco seguirán llegando
+          aquí. En Gmail, abre Configuración → «Reenvío y correo POP/IMAP» e
+          inhabilítalo. Borra también el filtro que reenvía a Finflow. Te enviamos estos
+          pasos por correo.
+        </p>
+      </Notice>
     </div>
   );
 }

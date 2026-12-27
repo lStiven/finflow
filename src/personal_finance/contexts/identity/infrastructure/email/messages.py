@@ -136,3 +136,100 @@ def password_reset_for_unknown_account() -> MailMessage:
             "<p>Si no fuiste tú, ignora este mensaje.</p>",
         ),
     )
+
+
+def registration_attempt_on_account_being_deleted() -> MailMessage:
+    """Sent instead of a code while the previous account is being emptied.
+
+    The address stays taken until then, and "you already have an account"
+    would send its owner to a door that no longer opens.
+    """
+    return MailMessage(
+        subject="Tu cuenta anterior de Finflow todavía se está borrando",
+        text=(
+            "Alguien intentó crear una cuenta de Finflow con este correo, "
+            "pero la anterior todavía se está borrando.\n\n"
+            "Si fuiste tú, inténtalo de nuevo en una hora: cuando termine, "
+            "podrás registrarte desde cero.\n"
+            "Si no fuiste tú, no hay nada que hacer." + _SIGNATURE_TEXT
+        ),
+        html=_page(
+            "<p>Alguien intentó crear una cuenta de Finflow con este correo, "
+            "pero la anterior todavía se está borrando.</p>"
+            "<p>Si fuiste tú, inténtalo de nuevo en una hora: cuando termine, "
+            "podrás registrarte desde cero.</p>"
+            "<p>Si no fuiste tú, no hay nada que hacer.</p>",
+        ),
+    )
+
+
+# What only the person can do. Finflow never had access to their Gmail, and a
+# bot cannot delete a chat from somebody's phone.
+_STEPS_LEFT = (
+    (
+        "Quita el reenvío en Gmail",
+        "En un computador, abre Gmail y entra a Configuración → Ver toda la "
+        "configuración → «Reenvío y correo POP/IMAP». Si el reenvío está "
+        "activo, elige «Inhabilitar el reenvío», y quita la dirección de "
+        "Finflow de la lista.",
+    ),
+    (
+        "Borra el filtro",
+        "En la misma pantalla, en «Filtros y direcciones bloqueadas», borra "
+        "el que reenvía los correos de tu banco a Finflow. Mientras exista, "
+        "esos correos seguirán saliendo; los que lleguen aquí van a la "
+        "papelera, sin guardarse en la aplicación.",
+    ),
+    (
+        "Borra el chat de Telegram",
+        "Si lo conectaste, abre el chat del bot de Finflow, bórralo y "
+        "bloquea el bot. Los avisos que ya te mandamos están en tu "
+        "teléfono y nosotros no podemos quitarlos.",
+    ),
+    (
+        "Revisa lo que descargaste",
+        "Si exportaste tus movimientos, el archivo sigue en tu equipo.",
+    ),
+)
+
+
+def account_closed() -> MailMessage:
+    """The steps left after deleting an account.
+
+    It names nothing of theirs — no address, bank or figure — and says what
+    outlives the deletion, because "everything is gone" would not be true.
+    """
+    steps_text = "\n\n".join(
+        f"{number}. {title}\n{detail}"
+        for number, (title, detail) in enumerate(_STEPS_LEFT, start=1)
+    )
+    steps_html = "".join(
+        f"<li><strong>{html.escape(title)}.</strong> {html.escape(detail)}</li>"
+        for title, detail in _STEPS_LEFT
+    )
+
+    return MailMessage(
+        subject="Cerraste tu cuenta de Finflow: lo que te queda por hacer",
+        text=(
+            "Tu cuenta está cerrada y ya estamos borrando tus datos. Tarda "
+            "unos 30 minutos y no se puede deshacer.\n\n"
+            "Hay cosas que solo puedes hacer tú:\n\n"
+            f"{steps_text}\n\n"
+            "Lo que tarda más: las copias de seguridad se borran solas en "
+            "un máximo de 35 días, y los correos que recibimos pasan 30 días "
+            "en la papelera de nuestro buzón.\n\n"
+            "Si no fuiste tú, alguien conoce tu contraseña: cámbiala en "
+            "cualquier otro sitio donde la uses." + _SIGNATURE_TEXT
+        ),
+        html=_page(
+            "<p>Tu cuenta está cerrada y ya estamos borrando tus datos. "
+            "Tarda unos 30 minutos y no se puede deshacer.</p>"
+            "<p>Hay cosas que solo puedes hacer tú:</p>"
+            f"<ol>{steps_html}</ol>"
+            "<p>Lo que tarda más: las copias de seguridad se borran solas en "
+            "un máximo de 35 días, y los correos que recibimos pasan 30 días "
+            "en la papelera de nuestro buzón.</p>"
+            "<p>Si no fuiste tú, alguien conoce tu contraseña: cámbiala en "
+            "cualquier otro sitio donde la uses.</p>",
+        ),
+    )

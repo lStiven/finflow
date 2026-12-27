@@ -50,6 +50,12 @@ class InMemoryUserRepository:
 
         return True
 
+    def close(self, user: User) -> bool:
+        raise NotImplementedError
+
+    def delete(self, user: User) -> None:
+        raise NotImplementedError
+
 
 def _user(*, email: str = EMAIL, name: str | None = None) -> User:
     return User.register(

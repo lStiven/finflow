@@ -78,6 +78,18 @@ USER_ID = UserId.from_string("11111111-1111-1111-1111-111111111111")
 AUGUST_MIDDAY = PosixTime.from_epoch_seconds(1_787_500_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullEventPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -141,6 +153,7 @@ def test_the_file_names_the_declared_account_and_the_owners_own_category(
             table_name=MERCHANT_TABLE,
         ),
         event_publisher=NullEventPublisher(),
+        erased=NobodyErased(),
     ).execute(
         RecordSightingCommand(
             user_id=USER_ID,

@@ -116,6 +116,16 @@ class SmtpCredentialNotifier:
     def send_password_reset_for_unknown_account(self, *, email: Email) -> None:
         self._send(email, messages.password_reset_for_unknown_account())
 
+    def send_registration_notice_for_account_being_deleted(
+        self,
+        *,
+        email: Email,
+    ) -> None:
+        self._send(email, messages.registration_attempt_on_account_being_deleted())
+
+    def send_account_closed(self, *, email: Email) -> None:
+        self._send(email, messages.account_closed())
+
     def _send(self, email: Email, message: MailMessage) -> None:
         recipient = _checked_recipient(email)
         envelope = EmailMessage()
@@ -190,3 +200,16 @@ class LoggingCredentialNotifier:
 
     def send_password_reset_for_unknown_account(self, *, email: Email) -> None:
         _logger.warning("[local] no account for %s; no reset link sent", email.value)
+
+    def send_registration_notice_for_account_being_deleted(
+        self,
+        *,
+        email: Email,
+    ) -> None:
+        _logger.warning(
+            "[local] %s is still being deleted; no code sent",
+            email.value,
+        )
+
+    def send_account_closed(self, *, email: Email) -> None:
+        _logger.warning("[local] %s was closed; the steps left were sent", email.value)

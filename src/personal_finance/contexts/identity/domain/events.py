@@ -24,3 +24,11 @@ class PasswordChanged(Event):
 
     user_id: UserId
     email: Email
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class AccountClosed(Event):
+    """Somebody deleted their account. Without the email, unlike the others:
+    the audit log outlives the account, and should not name who left."""
+
+    user_id: UserId

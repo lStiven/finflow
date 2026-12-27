@@ -39,6 +39,9 @@ from personal_finance.contexts.identity.infrastructure.persistence.dynamodb impo
     USER_ID_ATTRIBUTE as USERS_USER_ID_ATTRIBUTE,
     USERS_BY_ID_INDEX,
 )
+from personal_finance.contexts.identity.infrastructure.persistence.erasures_dynamodb import (  # noqa: E501
+    PARTITION_KEY as ERASURES_PARTITION_KEY,
+)
 from personal_finance.contexts.ingestion.infrastructure.persistence.dynamodb import (
     NOTIFICATIONS_BY_USER_INDEX,
     PARTITION_KEY,
@@ -144,6 +147,7 @@ class ProvisionedResources:
     inboxes_table_name: str
     users_table_name: str
     challenges_table_name: str
+    erasures_table_name: str
     merchants_table_name: str
     financial_table_name: str
     alerts_table_name: str
@@ -915,6 +919,22 @@ def provision() -> ProvisionedResources:
     )
     _done(started)
 
+    started = _step(f"table {identity_settings.erasures_table}")
+    provision_table(
+        get_dynamodb_client(),
+        table_name=identity_settings.erasures_table,
+        partition_key=ERASURES_PARTITION_KEY,
+        billing_mode=settings.dynamodb_billing_mode,
+        read_capacity=settings.dynamodb_read_capacity,
+        write_capacity=settings.dynamodb_write_capacity,
+        max_read_units=settings.dynamodb_max_read_units,
+        max_write_units=settings.dynamodb_max_write_units,
+        # A finished erasure is kept for good: it is the list of who has to
+        # be erased again after a backup is restored.
+        enable_ttl=False,
+    )
+    _done(started)
+
     started = _step(f"table {api_settings.throttle_table}")
     provision_table(
         get_dynamodb_client(),
@@ -1081,6 +1101,7 @@ def provision() -> ProvisionedResources:
         inboxes_table_name=settings.user_inboxes_table,
         users_table_name=identity_settings.users_table,
         challenges_table_name=identity_settings.challenges_table,
+        erasures_table_name=identity_settings.erasures_table,
         merchants_table_name=merchant_settings.merchants_table,
         financial_table_name=financial_settings.accounts_table,
         alerts_table_name=alerts_settings.channels_table,
@@ -1126,6 +1147,7 @@ def main() -> None:
         f"  DynamoDB table : {resources.challenges_table_name} "
         f"({capacity}, TTL on {TTL_ATTRIBUTE})",
     )
+    print(f"  DynamoDB table : {resources.erasures_table_name} ({capacity})")
     print(f"  DynamoDB table : {resources.merchants_table_name} ({capacity})")
     print(f"  DynamoDB table : {resources.financial_table_name} ({capacity})")
     print(

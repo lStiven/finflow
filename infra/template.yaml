@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 
 Description: >
-  Finflow's compute plane: the five functions, what triggers them, and what
+  Finflow's compute plane: the functions, what triggers them, and what
   they are allowed to touch.
 
   It deliberately does not create the tables, queues, bus or rules. Those are
@@ -32,6 +32,15 @@ Parameters:
   IngestMailboxAddress:
     Type: String
     Description: The Gmail account every user forwards their bank mail to.
+
+  DiscardUnownedMail:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      Whether mail for an alias nobody owns goes to the trash. Only for a
+      stack whose mailbox is its own: with one mailbox behind two stacks, each
+      would throw away the bank mail of the other's users.
 
   JwtSecretParameter:
     Type: String
@@ -193,6 +202,7 @@ Globals:
         INGESTION_INGEST_MAILBOX_PORT: "993"
         IDENTITY_USERS_TABLE: users
         IDENTITY_CHALLENGES_TABLE: credential_challenges
+        IDENTITY_ERASURES_TABLE: account_erasures
         IDENTITY_JWT_ALGORITHM: HS256
         IDENTITY_ACCESS_TOKEN_TTL_MINUTES: "1440"
         MERCHANT_MERCHANTS_TABLE: merchants
@@ -284,6 +294,10 @@ Resources:
         # somebody can read their own mail.
         - DynamoDBCrudPolicy:
             TableName: !Sub "${ResourcePrefix}credential_challenges"
+        # Asking to delete an account writes one row here and nothing more:
+        # reading it, and doing the deleting, is AccountErasureFunction's.
+        - DynamoDBWritePolicy:
+            TableName: !Sub "${ResourcePrefix}account_erasures"
         - DynamoDBCrudPolicy:
             TableName: !Sub "${ResourcePrefix}user_inboxes"
         # Wrong passwords, wrong codes and wrong webhook secrets, counted per
@@ -347,6 +361,7 @@ Resources:
         Variables:
           # Only this function opens the mailbox.
           INGESTION_INGEST_MAILBOX_APP_PASSWORD: !Sub "ssm:${MailboxPasswordParameter}"
+          INGESTION_DISCARD_UNOWNED_MAIL: !Ref DiscardUnownedMail
       LoggingConfig:
         LogGroup: !Ref IngestLogGroup
       ImageConfig:
@@ -751,6 +766,79 @@ Resources:
                   kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
 
   # ------------------------------------------------------------------
+  # Account erasure — a fifteen-minute tick, no queue
+  # ------------------------------------------------------------------
+  #
+  # Deletes what is left of the accounts whose owners asked for it. Most ticks
+  # find an empty list and cost one small read.
+  AccountErasureFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      DockerContext: ..
+      Dockerfile: Dockerfile
+      DockerTag: erasure
+    Properties:
+      PackageType: Image
+      LoggingConfig:
+        LogGroup: !Ref AccountErasureLogGroup
+      ImageConfig:
+        Command:
+          - personal_finance.contexts.identity.presentation.awslambda.account_erasures_handler.handler
+      MemorySize: 256
+      # It paces its own writes and stops by itself a minute earlier; whatever
+      # is left waits for the next tick.
+      Timeout: 300
+      # Two at once would delete at twice the pace chosen to leave room for
+      # everybody else.
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          # Both mailboxes: what reached the person's address is in one, and
+          # the codes and links sent to them are in the other. Usually they
+          # are the same account.
+          INGESTION_INGEST_MAILBOX_APP_PASSWORD: !Sub "ssm:${MailboxPasswordParameter}"
+          IDENTITY_MAIL_FROM_ADDRESS: !Ref MailFromAddress
+          IDENTITY_MAIL_APP_PASSWORD: !Sub "ssm:${MailAppPasswordParameter}"
+      Events:
+        Tick:
+          Type: Schedule
+          Properties:
+            Schedule: rate(15 minutes)
+            Description: Delete the data of closed accounts.
+      Policies:
+        # The one function that touches every table that knows about a person,
+        # because deleting them is touching all of them. `throttle` is absent:
+        # its rows expire on their own.
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}account_erasures"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}users"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}credential_challenges"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}user_inboxes"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}bank_notifications"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}financial"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}merchants"
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}alert_channels"
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MailboxPasswordParameter}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MailAppPasswordParameter}"
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: !Sub "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*"
+              Condition:
+                StringEquals:
+                  kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
+
+  # ------------------------------------------------------------------
   # Logs — retention set explicitly, per function
   # ------------------------------------------------------------------
   # ------------------------------------------------------------------
@@ -808,6 +896,12 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub "/finflow/${AWS::StackName}/bill-reminders"
+      RetentionInDays: !Ref LogRetentionDays
+
+  AccountErasureLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/finflow/${AWS::StackName}/account-erasures"
       RetentionInDays: !Ref LogRetentionDays
 
   # ------------------------------------------------------------------
@@ -919,6 +1013,30 @@ Resources:
           Value: !Sub "${ResourcePrefix}alerts-events-dlq"
       Statistic: Maximum
       Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  # The one alarm on a function's own errors rather than on a dead-letter
+  # queue: this function has no queue. A failed tick is retried by the next
+  # one, so nothing is lost, but somebody was promised their data would go.
+  AccountErasureErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-account-erasure-errors"
+      AlarmDescription: >
+        Somebody's account could not be deleted completely. The next run tries
+        again; if this repeats, see the function's log for which part fails.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AccountErasureFunction
+      Statistic: Sum
+      Period: 900
       EvaluationPeriods: 1
       Threshold: 0
       ComparisonOperator: GreaterThanThreshold

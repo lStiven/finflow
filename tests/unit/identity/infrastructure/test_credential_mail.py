@@ -63,6 +63,18 @@ def test_a_reset_link_is_escaped_into_the_html() -> None:
     assert "token=a&b" in message.text
 
 
+def test_the_mail_for_whoever_leaves_says_their_steps_and_what_stays() -> None:
+    message = messages.account_closed()
+
+    for body in (message.text, message.html):
+        assert "Reenvío y correo POP/IMAP" in body
+        assert "Telegram" in body
+        assert "35 días" in body
+        # It goes to an inbox this deployment does not control, so it names
+        # nothing of theirs.
+        assert "@" not in body
+
+
 def test_the_local_notifier_never_pretends_to_have_sent_anything() -> None:
     # It exists only where no mailbox is configured and the environment is a
     # developer's own machine; the router is what enforces that.

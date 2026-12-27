@@ -32,6 +32,7 @@ from personal_finance.shared.domain.value_objects import PosixTime, UserId
 
 
 USER_ID = UserId.from_string("11111111-1111-1111-1111-111111111111")
+MAILBOX = "finflowingest@gmail.com"
 ALIAS = f"finflowingest+{USER_ID.value.hex}@gmail.com"
 BANK_DOMAIN = "an.notificacionesbancolombia.com"
 BANK_SENDER = f"alertasynotificaciones@{BANK_DOMAIN}"
@@ -52,6 +53,7 @@ class FakeReader:
     def __init__(self, *emails: InboundEmail) -> None:
         self._emails = list(emails)
         self.acked: list[InboundEmail] = []
+        self.discarded: list[InboundEmail] = []
         self.ack_calls = 0
 
     def fetch_new(self) -> Sequence[InboundEmail]:
@@ -60,6 +62,9 @@ class FakeReader:
     def ack(self, emails: Sequence[InboundEmail]) -> None:
         self.ack_calls += 1
         self.acked.extend(emails)
+
+    def discard(self, emails: Sequence[InboundEmail]) -> None:
+        self.discarded.extend(emails)
 
 
 class InMemoryUserInboxRepository:
@@ -205,6 +210,7 @@ def _make(
     queue: NullQueuePublisher | None = None,
     confirmer: FakeConfirmer | None = None,
     inboxes: InMemoryUserInboxRepository | None = None,
+    discard_unowned: bool = True,
 ) -> tuple[PollIngestMailboxUseCase, NullQueuePublisher]:
     queue = queue if queue is not None else NullQueuePublisher()
     inboxes = (
@@ -225,6 +231,9 @@ def _make(
             inbox_repository=inboxes,
             confirmer=confirmer if confirmer is not None else FakeConfirmer(),
         ),
+        inbox_repository=inboxes,
+        base_address=EmailAddress(MAILBOX),
+        discard_unowned=discard_unowned,
     )
 
     return use_case, queue
@@ -252,7 +261,7 @@ def test_a_message_from_an_unapproved_sender_is_recorded_but_not_queued() -> Non
     assert len(reader.acked) == 1
 
 
-def test_a_message_for_an_unregistered_alias_is_acknowledged_and_not_recorded() -> None:
+def test_a_message_for_an_unregistered_alias_goes_to_the_trash_unrecorded() -> None:
     stranger = InboundEmail(
         recipient=EmailAddress("finflowingest+doesnotexist@gmail.com"),
         sender=EmailAddress(BANK_SENDER),
@@ -266,9 +275,103 @@ def test_a_message_for_an_unregistered_alias_is_acknowledged_and_not_recorded() 
 
     result = use_case.execute()
 
-    assert result.unknown_recipient == 1
+    assert (result.unknown_recipient, result.discarded) == (1, 1)
     assert queue.enqueued == []
+    assert reader.discarded == [stranger]
+    assert reader.acked == []
+
+
+def _addressed_to(recipient: str, *, message_id: str = "m1") -> InboundEmail:
+    return dataclasses.replace(
+        _email(message_id=message_id),
+        recipient=EmailAddress(recipient),
+    )
+
+
+def test_only_the_mail_nobody_owns_goes_to_the_trash() -> None:
+    mine = _email(message_id="shared")
+    # The same email forwarded by two people keeps its Message-ID.
+    gone = _addressed_to(f"finflowingest+{'2' * 32}@gmail.com", message_id="shared")
+    reader = FakeReader(mine, gone)
+    use_case, queue = _make(reader)
+
+    use_case.execute()
+
+    assert reader.acked == [mine]
+    assert reader.discarded == [gone]
+    assert len(queue.enqueued) == 1
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        # Google's security notices about the account land here.
+        "finflowingest@gmail.com",
+        "somebody@example.com",
+        "finflowingest+x@example.com",
+    ],
+)
+def test_mail_that_is_not_for_an_alias_is_never_thrown_away(address: str) -> None:
+    reader = FakeReader(_addressed_to(address))
+    use_case, _ = _make(reader)
+
+    result = use_case.execute()
+
+    assert reader.discarded == []
+    assert result.discarded == 0
     assert len(reader.acked) == 1
+
+
+def test_a_mailbox_that_refuses_the_trash_does_not_stop_everybodys_mail() -> None:
+    """Left unread it would come back in every poll, a longer list each time,
+    until the poll no longer fits and nobody's mail comes in."""
+
+    class NoTrash(FakeReader):
+        def discard(self, emails: Sequence[InboundEmail]) -> None:
+            raise RuntimeError("no folder is marked as trash")
+
+    mine = _email(message_id="m1")
+    gone = _addressed_to(f"finflowingest+{'2' * 32}@gmail.com", message_id="m2")
+    reader = NoTrash(mine, gone)
+    use_case, _ = _make(reader)
+
+    result = use_case.execute()
+
+    assert (result.accepted, result.discarded) == (1, 0)
+    assert reader.acked == [mine, gone]
+
+
+def test_a_developers_machine_throws_nothing_away() -> None:
+    """Its tables do not know the owners of a mailbox another deployment uses,
+    so an alias it has never seen proves nothing."""
+    reader = FakeReader(_addressed_to(f"finflowingest+{'2' * 32}@gmail.com"))
+    use_case, _ = _make(reader, discard_unowned=False)
+
+    use_case.execute()
+
+    assert reader.discarded == []
+    assert len(reader.acked) == 1
+
+
+def test_not_knowing_whose_a_message_is_neither_deletes_nor_settles_it() -> None:
+    class FailsTheSecondTime(InMemoryUserInboxRepository):
+        lookups = 0
+
+        def find_by_address(self, address: EmailAddress) -> UserInbox | None:
+            self.lookups += 1
+
+            if self.lookups > 1:
+                raise RuntimeError("throttled")
+
+            return super().find_by_address(address)
+
+    reader = FakeReader(_addressed_to(f"finflowingest+{'2' * 32}@gmail.com"))
+    use_case, _ = _make(reader, inboxes=FailsTheSecondTime())
+
+    result = use_case.execute()
+
+    assert reader.discarded == reader.acked == []
+    assert result.failed == 1
 
 
 def test_a_redelivered_message_is_counted_as_duplicate_and_still_acknowledged() -> None:
@@ -529,7 +632,7 @@ def test_a_refused_link_marks_nothing() -> None:
 
 def test_a_forwarding_request_for_an_unregistered_alias_is_never_followed() -> None:
     """Confirming it would route a stranger's mail into the one mailbox this
-    deployment reads, on the say-so of an email. Acknowledged so it does not
+    deployment reads, on the say-so of an email. Thrown away so it does not
     come round every poll, and counted apart so a trickle of them is visible.
     """
     stranger = InboundEmail(
@@ -549,7 +652,8 @@ def test_a_forwarding_request_for_an_unregistered_alias_is_never_followed() -> N
     assert confirmer.confirmed == []
     assert result.unclaimed_confirmations == 1
     assert result.confirmations == 0
-    assert len(reader.acked) == 1
+    assert reader.discarded == [stranger]
+    assert reader.acked == []
 
 
 def test_the_first_accepted_alert_marks_the_inbox() -> None:

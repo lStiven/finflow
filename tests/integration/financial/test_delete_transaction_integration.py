@@ -65,6 +65,18 @@ WHEN = PosixTime.from_datetime(datetime(2026, 8, 23, 14, 5, tzinfo=UTC))
 LATER = PosixTime.from_datetime(datetime(2026, 8, 24, 9, 30, tzinfo=UTC))
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullEventPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -127,6 +139,7 @@ def record_transfer(
         accounts=accounts,
         ledger=ledger,
         event_publisher=NullEventPublisher(),
+        erased=NobodyErased(),
     )
 
 

@@ -136,6 +136,11 @@ class SQSFinancialWorker(SQSPollingWorker):
 
             return MessageOutcome.RETRY
 
+        if result.outcome is Outcome.OWNER_ERASED:
+            _logger.info("discarding a movement of a deleted account")
+
+            return MessageOutcome.DISCARDED
+
         _logger.info(
             "movement recorded",
             # By id and outcome only. The payload is a line of somebody's
@@ -237,6 +242,11 @@ class SQSFinancialWorker(SQSPollingWorker):
             )
 
             return MessageOutcome.RETRY
+
+        if result.outcome is Outcome.OWNER_ERASED:
+            _logger.info("discarding a transfer of a deleted account")
+
+            return MessageOutcome.DISCARDED
 
         _logger.info(
             "transfer recorded",

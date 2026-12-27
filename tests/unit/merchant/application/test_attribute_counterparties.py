@@ -30,6 +30,18 @@ OTHER_USER_ID = UserId.from_string("22222222-2222-2222-2222-222222222222")
 NOW = PosixTime.from_epoch_seconds(1_700_000_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class InMemoryMerchantRepository:
     def __init__(self) -> None:
         self.merchants: dict[tuple[UserId, MerchantId], Merchant] = {}
@@ -120,6 +132,7 @@ def _sight(repository: InMemoryMerchantRepository, counterparty: str) -> None:
         repository=repository,
         processed_events=InMemoryProcessedEventStore(),
         event_publisher=NullPublisher(),
+        erased=NobodyErased(),
     ).execute(
         RecordSightingCommand(
             user_id=USER_ID,

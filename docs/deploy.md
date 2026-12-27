@@ -5,7 +5,7 @@ desde tu máquina —en local, o contra una cuenta real— ver
 [running.md](running.md). Lo que hace el pipeline solo en cada push está en
 [ci.md](ci.md).
 
-![Un despliegue en tres piezas: aprovisionar tablas y colas, desplegar las siete Lambda con SAM y publicar el frontend en Cloudflare Pages; la primera vez, el origen publicado va a CorsOrigins y se vuelve a desplegar.](assets/deploy-order.svg)
+![Un despliegue en tres piezas: aprovisionar tablas y colas, desplegar las nueve Lambda con SAM y publicar el frontend en Cloudflare Pages; la primera vez, el origen publicado va a CorsOrigins y se vuelve a desplegar.](assets/deploy-order.svg)
 
 | Quiero | Ir a |
 | :--- | :--- |
@@ -232,7 +232,7 @@ aws sso login --profile finflow-dev            # si usas SSO
 just provision-dev          # tablas, colas, DLQ, bus y reglas, todo `dev-`
 # pega en .env.development las cinco URLs de cola que imprime
 
-just deploy-dev             # construye la imagen y despliega las siete funciones
+just deploy-dev             # construye la imagen y despliega las nueve funciones
 just deploy-outputs-dev     # la ApiUrl y lo demás que publica el stack
 just smoke <ApiUrl>         # comprueba que responde de verdad
 ```
@@ -341,7 +341,7 @@ Dos ficheros de `frontend/public/` hacen lo que hacía CloudFront:
 
 ## Comprobar que sirve
 
-Que el despliegue termine bien dice que existen siete funciones, no que la app
+Que el despliegue termine bien dice que existen nueve funciones, no que la app
 funcione. Eso lo dice `just smoke`, **por HTTP contra la URL desplegada**: lo
 único que ejerce el arranque en frío, el adaptador y la lectura del secreto de
 firma en SSM.
@@ -353,7 +353,7 @@ firma en SSM.
 | `just smoke-prod <url>` | Salud y el guardián de autenticación. No escribe nada. | Solo la URL |
 
 Producción se comprueba en solo lectura porque cada escritura dejaría un usuario
-que ningún endpoint puede borrar, y no depende de que te acuerdes: el script le
+inventado entre los de verdad, y no depende de que te acuerdes: el script le
 pregunta a `/health` contra qué despliegue está y se niega a escribir si
 responde `production`. Sale con 0 solo si pasó todo: sirve de puerta en CI.
 
@@ -364,7 +364,7 @@ Cuatro cosas, una sola vez, que no avisan si faltan:
 | | Qué | Si falta |
 | :--- | :--- | :--- |
 | **Webhook de Telegram** | `just telegram-webhook-dev https://<ApiUrl>/alerts/telegram/webhook` ([alerts.md](alerts.md#registrar-el-webhook)) | Vincular parece funcionar y no pasa nada |
-| **Suscripción de las alarmas** | Pulsar el enlace que AWS manda a `AlertEmail` | Las cuatro alarmas de DLQ parecen funcionar y no avisan a nadie |
+| **Suscripción de las alarmas** | Pulsar el enlace que AWS manda a `AlertEmail` | Las cinco alarmas parecen funcionar y no avisan a nadie |
 | **Poda de ECR** | `just ecr-prune-dev 3` / `just ecr-prune-prod 3` (el pipeline lo hace en cada despliegue) | Siete copias de ~250 MB por despliegue, para siempre |
 | **Logs** | `just deploy-logs-prod ApiFunction` | — |
 
@@ -388,6 +388,7 @@ Cuatro cosas, una sola vez, que no avisan si faltan:
 | `AlertsFunction` | `alerts-events` | 5 | **1** | [Por qué una sola](alerts.md#dos-decisiones-que-sorprenden-al-leer-el-código). Manda el correo de suspensión: necesita `MailFromAddress` y `MailAppPasswordParameter`. |
 | `WeeklySummaryFunction` | Lunes 08:00 de Bogotá | — | **1** | Correrlo dos veces no manda nada dos veces. |
 | `BillRemindersFunction` | Todos los días 08:00 de Bogotá | — | **1** | Lo que se cobra mañana. Repetirlo no manda nada dos veces. |
+| `AccountErasureFunction` | Cada 15 minutos | — | **1** | Borra las cuentas que lo pidieron, en dos pasadas. Lee y mueve a la papelera el buzón: necesita las dos App Password. La única con alarma sobre sus propios errores (`<stack>-account-erasure-errors`): no tiene cola de fallidos. |
 
 - **El timeout no puede pasar del `VisibilityTimeout` de su cola (120 s)**: AWS
   rechazaría el enganche, y si se forzara el mensaje se trabajaría dos veces a
@@ -411,6 +412,7 @@ despliegue, salvo el *valor* del tope del modelo.
 | `EnvironmentName` | `development` / `production` | Llega como `ENVIRONMENT`: de él salen los nombres de los recursos, lo que responde `/health` y lo que impide a `smoke` escribir en producción. |
 | `ResourcePrefix` | `dev-` / `""` | Solo para los ARN de los permisos; tiene que coincidir con el prefijo que deriva la app. En producción va entre comillas: SAM rechaza un vacío sin ellas. |
 | `IngestMailboxAddress` | una Gmail por entorno | El buzón de ingesta ([uno por stack](#cada-stack-tiene-su-propio-buzón)). |
+| `DiscardUnownedMail` | `true` en los dos | Manda a la papelera los correos a una dirección sin dueño. Solo con un buzón por entorno: compartido, cada uno tiraría los del otro. |
 | `IngestScheduleExpression` | `rate(5 minutes)` / `rate(1 minute)` | Cada cuánto se lee el buzón. Es lo que más gasta del free tier de Lambda. |
 | `IngestScheduleState` | `ENABLED` / `ENABLED` | Apagar la ingesta sin desmontar nada. |
 | `JwtSecretParameter`, `MailboxPasswordParameter`, `MailAppPasswordParameter`, `LlmApiKeyParameter`, `TelegramBotTokenParameter`, `TelegramWebhookSecretParameter` | `/finflow/<entorno>/…` | [Los secretos](#4-los-secretos-en-parameter-store). |

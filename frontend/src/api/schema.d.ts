@@ -1508,6 +1508,34 @@ export interface paths {
         patch: operations["update_profile_identity_me_patch"];
         trace?: never;
     };
+    "/identity/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Account
+         * @description Close the caller's account and start deleting everything of theirs.
+         *
+         *     202 because only the closing happens here: every session ends, and nobody
+         *     can log in or reset the password. The data goes in the following half
+         *     hour or so, and the email stays taken until then. There is no way back.
+         *
+         *     The password is asked for again, and wrong ones are counted at the same
+         *     door as when changing it: both are the same guess at the same secret, and
+         *     two doors would mean twice the attempts.
+         */
+        post: operations["delete_account_identity_me_deletion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity/password/change": {
         parameters: {
             query?: never;
@@ -2962,6 +2990,11 @@ export interface components {
             counterpart_account_id?: string | null;
             /** Counterpart Movement Id */
             counterpart_movement_id?: string | null;
+        };
+        /** DeleteAccountPayload */
+        DeleteAccountPayload: {
+            /** Password */
+            password: string;
         };
         /**
          * DeletedCategoryResponse
@@ -6882,6 +6915,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_identity_me_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

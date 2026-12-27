@@ -327,6 +327,10 @@ class IngestionSettings(BaseSettings):
     ingest_mailbox_port: int = 993
     # How often the ingest worker polls, in seconds.
     ingest_poll_interval_seconds: int = 60
+    # Whether mail for an alias nobody here owns goes to the trash. Off unless
+    # said: with a mailbox shared by two deployments, each would throw away
+    # the bank mail of the other's users.
+    discard_unowned_mail: bool = False
 
     @field_validator("ingest_mailbox_app_password")
     @classmethod
@@ -493,6 +497,8 @@ class IdentitySettings(BaseSettings):
     # verification code, the ticket it becomes, and the live reset links.
     # Everything in it expires, and DynamoDB's own sweep is what removes it.
     challenges_table: str = "credential_challenges"
+    # Who asked for their account to be deleted, and how far that has got.
+    erasures_table: str = "account_erasures"
     # Empty by default so a deployment that forgot to set it fails loudly at
     # startup instead of signing every token with a well-known value.
     jwt_secret: SecretStr = SecretStr("")
@@ -537,6 +543,10 @@ class IdentitySettings(BaseSettings):
         )
         self.challenges_table = _namespaced(
             self.challenges_table,
+            environment=self.environment,
+        )
+        self.erasures_table = _namespaced(
+            self.erasures_table,
             environment=self.environment,
         )
 

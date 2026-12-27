@@ -68,6 +68,18 @@ USER_ID = UserId.from_string("11111111-1111-1111-1111-111111111111")
 NOW = PosixTime.from_epoch_seconds(1_700_000_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class InMemoryMerchantRepository:
     def __init__(self) -> None:
         self.merchants: dict[tuple[UserId, MerchantId], Merchant] = {}
@@ -207,6 +219,7 @@ def seed(repository: InMemoryMerchantRepository) -> ResolveMerchantUseCase:
         repository=repository,
         processed_events=AlwaysNewProcessedEventStore(),
         event_publisher=NullEventPublisher(),
+        erased=NobodyErased(),
     )
 
 

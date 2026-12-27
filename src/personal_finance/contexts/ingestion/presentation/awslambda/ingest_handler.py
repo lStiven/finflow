@@ -41,6 +41,7 @@ class PollSummary(TypedDict):
     confirmations: int
     refused_confirmations: int
     unclaimed_confirmations: int
+    discarded: int
 
 
 @functools.lru_cache(maxsize=1)
@@ -80,6 +81,7 @@ def handler(_event: object, _context: object) -> PollSummary:
                 "confirmations": result.confirmations,
                 "refused_confirmations": result.refused_confirmations,
                 "unclaimed_confirmations": result.unclaimed_confirmations,
+                "discarded": result.discarded,
             },
         )
 
@@ -92,4 +94,5 @@ def handler(_event: object, _context: object) -> PollSummary:
         "confirmations": result.confirmations,
         "refused_confirmations": result.refused_confirmations,
         "unclaimed_confirmations": result.unclaimed_confirmations,
+        "discarded": result.discarded,
     }

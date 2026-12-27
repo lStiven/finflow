@@ -31,6 +31,16 @@ def forwarding_address(*, base: EmailAddress, user_id: UserId) -> EmailAddress:
     return EmailAddress(f"{local_part}+{alias}@{domain}")
 
 
+def is_alias(address: EmailAddress, *, base: EmailAddress) -> bool:
+    """Whether an address is the mailbox with a `+` something, which is the
+    only shape a person's address ever has. The bare mailbox is not one."""
+    local_part, domain = base.value.split("@", 1)
+
+    return address.value.startswith(f"{local_part}+") and address.value.endswith(
+        f"@{domain}",
+    )
+
+
 GMAIL_FILTER_SEPARATOR = " OR "
 
 

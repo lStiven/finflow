@@ -48,6 +48,18 @@ PAID = Money(amount=Decimal("3540258"), currency=Currency.COP)
 # The same in-memory doubles the single-movement tests use, kept local rather
 # than shared: a fake that grows to serve two suites stops being a stand-in
 # for one repository and starts being a second implementation to reason about.
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_id: dict[str, Account] = {}
@@ -224,6 +236,7 @@ def _use_case(
         accounts=accounts,
         ledger=ledger,
         event_publisher=publisher,
+        erased=NobodyErased(),
     )
 
 

@@ -27,6 +27,7 @@ from personal_finance.contexts.financial.application.commands import (
 from personal_finance.contexts.financial.application.ports import (
     AccountRepository,
     BalanceReversal,
+    ErasedUsers,
     TransactionLedger,
     TransferPairs,
 )
@@ -88,6 +89,8 @@ class Outcome(enum.Enum):
     UNASSIGNED = "unassigned"
     # This exact movement was already in the ledger. Nothing was applied.
     DUPLICATE = "duplicate"
+    # Its owner deleted their account. Nothing was written, on purpose.
+    OWNER_ERASED = "owner_erased"
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -105,6 +108,16 @@ class RecordMovementResult:
     account: Account | None = None
     # Why an assignable movement ended up unassigned anyway, when that happened.
     reason: str | None = None
+
+
+def _discarded(transaction: Transaction) -> RecordMovementResult:
+    """A movement whose owner deleted their account: not written, not told."""
+    transaction.pull_events()
+
+    return RecordMovementResult(
+        outcome=Outcome.OWNER_ERASED,
+        transaction=transaction,
+    )
 
 
 class RecordMovementUseCase:
@@ -143,7 +156,9 @@ class RecordMovementUseCase:
         accounts: AccountRepository,
         ledger: TransactionLedger,
         event_publisher: EventPublisher,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._placer = MovementPlacer(
             accounts=accounts,
             ledger=ledger,
@@ -151,17 +166,22 @@ class RecordMovementUseCase:
         )
 
     def execute(self, command: RecordMovementCommand) -> RecordMovementResult:
+        transaction = Transaction.from_alert(
+            user_id=command.user_id,
+            bank=command.bank,
+            direction=command.direction,
+            amount=command.amount,
+            occurred_at=command.occurred_at,
+            counterparty=command.counterparty,
+            instrument_kind=command.instrument_kind,
+            last_four=command.last_four,
+        )
+
+        if self._erased.includes(command.user_id):
+            return _discarded(transaction)
+
         return self._placer.place(
-            Transaction.from_alert(
-                user_id=command.user_id,
-                bank=command.bank,
-                direction=command.direction,
-                amount=command.amount,
-                occurred_at=command.occurred_at,
-                counterparty=command.counterparty,
-                instrument_kind=command.instrument_kind,
-                last_four=command.last_four,
-            ),
+            transaction,
             named_kind=_named_without_digits(command),
         )
 
@@ -190,6 +210,10 @@ class RecordTransferResult:
 
         if outcomes == {Outcome.DUPLICATE}:
             return Outcome.DUPLICATE
+
+        # Asked once for the pair, so both sides always agree on it.
+        if Outcome.OWNER_ERASED in outcomes:
+            return Outcome.OWNER_ERASED
 
         if Outcome.APPLIED in outcomes:
             return Outcome.APPLIED
@@ -227,7 +251,9 @@ class RecordTransferUseCase:
         accounts: AccountRepository,
         ledger: TransactionLedger,
         event_publisher: EventPublisher,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._accounts = accounts
         self._placer = MovementPlacer(
             accounts=accounts,
@@ -246,6 +272,13 @@ class RecordTransferUseCase:
             destination_instrument_kind=command.destination_instrument_kind,
             destination_last_four=command.destination_last_four,
         )
+
+        if self._erased.includes(command.user_id):
+            return RecordTransferResult(
+                source=_discarded(source),
+                destination=_discarded(destination),
+            )
+
         # Before either side is placed and published: the side that speaks
         # for the pair goes first, and it names both ends.
         names = (self._account_name(source), self._account_name(destination))

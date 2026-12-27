@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 import dataclasses
 from typing import Protocol
 
@@ -10,6 +11,7 @@ from personal_finance.contexts.identity.domain.credentials import (
     VerificationState,
 )
 from personal_finance.contexts.identity.domain.entities import User
+from personal_finance.contexts.identity.domain.erasure import AccountErasure
 from personal_finance.contexts.identity.domain.value_objects import (
     Email,
     PasswordHash,
@@ -50,6 +52,20 @@ class UserRepository(Protocol):
         Guarded the same way `rename` is, and for a sharper reason: this write
         is what ends every session opened with the old password, so it must
         land on the account that was actually read and on no other.
+        """
+        ...
+
+    def close(self, user: User) -> bool:
+        """Write `user.closed_at`, guarded the same way. Returns False when
+        there is no such account any more.
+        """
+        ...
+
+    def delete(self, user: User) -> None:
+        """Remove the account, freeing its email.
+
+        Only while the record is still this person's: an address taken over
+        by somebody new must survive a delete that arrives late.
         """
         ...
 
@@ -315,3 +331,69 @@ class CredentialNotifier(Protocol):
     ) -> None: ...
 
     def send_password_reset_for_unknown_account(self, *, email: Email) -> None: ...
+
+    def send_registration_notice_for_account_being_deleted(
+        self,
+        *,
+        email: Email,
+    ) -> None: ...
+
+    def send_account_closed(self, *, email: Email) -> None:
+        """What is left for the person to do themselves, once they have
+        deleted their account: nothing here can reach their Gmail or their
+        Telegram."""
+        ...
+
+
+class AccountErasureRepository(Protocol):
+    """Who asked for their account to be deleted, and how far that has got."""
+
+    def open(self, *, user: User, erasure: AccountErasure) -> bool:
+        """Record the erasure and close the account, both or neither.
+
+        One without the other is either a person locked out of data nobody is
+        deleting, or an account still in use while it is being emptied.
+        Returns False when the account is gone or was closed already.
+        """
+        ...
+
+    def list_unfinished(self) -> Sequence[AccountErasure]:
+        """The oldest request first."""
+        ...
+
+    def list_finished(self) -> Sequence[AccountErasure]: ...
+
+    def save(self, erasure: AccountErasure) -> None: ...
+
+
+class CredentialRecords(Protocol):
+    """The short-lived proofs kept under somebody's email."""
+
+    def erase(self, email: Email) -> None: ...
+
+
+class ContextDataEraser(Protocol):
+    """One context's part in deleting an account.
+
+    Identity's own port: it knows that others hold data about a person, and
+    not what. Each adapter calls that context's published use case.
+    """
+
+    @property
+    def context(self) -> str:
+        """Which one it is, for the log line when it fails."""
+        ...
+
+    def erase(
+        self,
+        *,
+        user_id: UserId,
+        email: Email | None,
+        deadline: PosixTime,
+    ) -> bool:
+        """Delete what this context holds about them.
+
+        Whether nothing is left; False when the deadline came first. The
+        email is None once the account itself is gone.
+        """
+        ...
