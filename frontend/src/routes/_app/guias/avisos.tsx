@@ -84,18 +84,21 @@ function AlertsGuide() {
           esa cifra.
         </Line>
         <Line>
-          <strong className="text-text">Movimientos apagado:</strong> el canal sigue
-          conectado, en silencio.
+          <strong className="text-text">Interruptores:</strong> movimientos, resumen de
+          la semana y facturas se apagan por separado, y Telegram sigue conectado.
         </Line>
         <Line>
-          <strong className="text-text">Desvincular:</strong> no llega nada más, y ese
-          Telegram queda libre.
+          <strong className="text-text">Desvincular,</strong> desde{" "}
+          <Link to="/perfil" className="text-cyan underline underline-offset-2">
+            Perfil
+          </Link>
+          : no llega nada más, y ese Telegram queda libre.
         </Line>
         <Link
-          to="/perfil"
+          to="/configuracion"
           className="-my-2 inline-flex min-h-11 items-center gap-1.5 self-start text-cyan text-sm hover:text-text"
         >
-          Todo eso está en Perfil
+          Ajustarlo en Configuración
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </Section>
@@ -167,7 +170,7 @@ function Status() {
           </p>
         </div>
         <Link
-          to="/perfil"
+          to="/configuracion"
           className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-cyan text-sm hover:text-text"
         >
           Elegir qué te avisa

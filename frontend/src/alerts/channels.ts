@@ -2,7 +2,7 @@
  * The rules a Telegram card cannot be trusted to get right on its own.
  *
  * Vitest runs in `node` here and there is no DOM, so the screen itself is
- * checked by looking at it (`just shot /perfil`). What lives in this file is
+ * checked by looking at it (`just shot /configuracion`). What lives in this file is
  * everything that has an answer worth pinning: when to stop polling, what a
  * floor typed into a text box actually means, and how a channel reads.
  */

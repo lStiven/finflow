@@ -66,13 +66,13 @@ export const BAR: Destination[] = DESTINATIONS.slice(0, BAR_SIZE);
 export const OVERFLOW: Destination[] = DESTINATIONS.slice(BAR_SIZE);
 
 /**
- * The three things the sheet carries that are not sections: the account, the
+ * What the sheet carries that is not a section: the account, its settings, the
  * guide, and the walkthrough the guide's entry points at while the setup is
  * open. They have no place in `DESTINATIONS` — the rail reaches them from its
  * own footer — but somebody on one of them is still somewhere the bar can
  * only describe as "Más".
  */
-const SHEET_ONLY = ["/perfil", "/conectar", "/guias"] as const;
+const SHEET_ONLY = ["/perfil", "/configuracion", "/conectar", "/guias"] as const;
 
 /**
  * Whether "Más" is standing in for the screen somebody is on.

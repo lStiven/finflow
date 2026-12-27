@@ -14,7 +14,8 @@
  *    guide moves to step two and waits, and the bot link is Telegram's.
  * 3. **Perfil is the same flow**: a link from an earlier visit is offered
  *    again rather than shown as if it were still usable.
- * 4. **Connected, it says so** with the chat's name. Telegram cannot be made
+ * 4. **Connected, it says so** with the chat's name, and its links to choose
+ *    what is announced open Configuración. Telegram cannot be made
  *    to press «Empezar» from here — that would call the real Bot API with
  *    this stack's token — so this state is drawn from a stubbed answer.
  * 5. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
@@ -281,6 +282,15 @@ async function main() {
       ],
       [true, true],
     );
+    const toSettings = await Promise.all(
+      [/^Elegir qué te avisa/, /^Ajustarlo en Configuración/].map((name) =>
+        page.getByRole("link", { name }).getAttribute("href"),
+      ),
+    );
+    check("lo que se ajusta lleva a Configuración", toSettings, [
+      "/configuracion",
+      "/configuracion",
+    ]);
 
     check("a 390 px la guía no se va de lado", await sideways(page), false);
     await page.setViewportSize({ width: 320, height: 640 });

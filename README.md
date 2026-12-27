@@ -201,8 +201,8 @@ Todo esto está en [overview.md → El tope del modelo](docs/overview.md#el-tope
 
 - **Reportes:** cuánto sumó un periodo contra el anterior, la gráfica apilada
   por categoría, comercio o cuenta, y el detalle de una categoría mes a mes.
-- **Avisos por Telegram**, conectados con un toque desde el perfil. Cada canal
-  se apaga por separado y admite un monto mínimo.
+- **Avisos por Telegram**, conectados con un toque. En Configuración se elige
+  cuáles llegan —movimientos, resumen de la semana, facturas— y desde qué monto.
 - **La campana:** todo aviso queda también en la app durante 30 días, con o sin
   Telegram.
 - **El resumen del lunes:** la semana anterior comparada con tu propia semana
@@ -277,7 +277,7 @@ guardadas en GitHub**. Backend y web salen siempre juntos. El detalle está en
 | **Operaciones de API** | 91, todas en el contrato OpenAPI |
 | **Pruebas de Python** | 2689, unitarias y de integración contra moto |
 | **Pruebas del frontend** | 618, con Vitest |
-| **Suites en navegador** | 14 con Playwright contra la pila real, una de ellas recorre las 23 pantallas en teléfono y escritorio |
+| **Suites en navegador** | 15 con Playwright contra la pila real, una de ellas recorre las 24 pantallas en teléfono y escritorio |
 | **Revisión por cambio** | Una pasada de revisión de código, y otra de seguridad cuando toca dinero, autenticación o entrada no confiable |
 
 <sub>Cifras medidas el 31 de octubre de 2026.</sub>

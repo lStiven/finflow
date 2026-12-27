@@ -18,7 +18,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, ChevronRight, LogOut, Menu, Plug, Plus } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  LogOut,
+  Menu,
+  Plug,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { type Profile, profileQuery } from "@/api/queries";
 import { useAuth } from "@/auth/AuthContext";
@@ -158,7 +166,7 @@ function Rail() {
   const row = railRow(useAddress(), useConnecting() !== null);
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-line border-r bg-surface px-4 py-6 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-line border-r bg-surface px-4 py-6 lg:flex">
       <div className="flex items-center justify-between gap-2">
         <Wordmark className="px-2" />
         <AlertsBell placement="rail" />
@@ -196,9 +204,22 @@ function Rail() {
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 border-line border-t pt-4">
-        <div className="flex items-center gap-1">
-          <AccountLink />
-          <SignOutButton />
+        <div className="flex flex-col gap-1">
+          <Link
+            to="/configuracion"
+            className={cn(ROW, "border border-transparent hover:bg-surface-raised")}
+            activeProps={{
+              className: cn(ROW_ON, "border-accent/25 bg-surface-raised"),
+            }}
+            inactiveProps={{ className: ROW_OFF }}
+          >
+            <SlidersHorizontal className="size-4 shrink-0" />
+            Configuración
+          </Link>
+          <div className="flex items-center gap-1">
+            <AccountLink />
+            <SignOutButton />
+          </div>
         </div>
         <BetaMark className="px-3 pb-1" />
       </div>
@@ -387,7 +408,7 @@ function MoreButton({
 
 /**
  * Everything the rail shows and the bar has no room for: the rest of the
- * destinations, who is signed in, and the way out.
+ * destinations, who is signed in, their settings, and the way out.
  *
  * A sheet rather than a second row of icons — a row that grows with each
  * release is how a phone ends up with eight five-pixel labels — and it closes
@@ -405,7 +426,8 @@ function MoreSheet({
 }) {
   const { data: profile } = useQuery(profileQuery);
   const { logout } = useAuth();
-  const row = railRow(useAddress(), useConnecting() !== null);
+  const address = useAddress();
+  const row = railRow(address, useConnecting() !== null);
   const entry = (active: boolean) =>
     cn(
       ROW,
@@ -431,6 +453,14 @@ function MoreSheet({
             </span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-faint" />
+        </Link>
+        <Link
+          to="/configuracion"
+          onClick={onNavigate}
+          className={entry(address === "/configuracion")}
+        >
+          <SlidersHorizontal className="size-4 shrink-0" />
+          Configuración
         </Link>
 
         <span aria-hidden className="my-1 h-px bg-line" />

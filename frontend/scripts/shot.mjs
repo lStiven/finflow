@@ -31,6 +31,7 @@ const DEFAULT_ROUTES = [
   "/comercios",
   "/reportes",
   "/perfil",
+  "/configuracion",
 ];
 
 /** What `just seed` leaves behind. Overridable for a different local user. */

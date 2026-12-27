@@ -826,13 +826,13 @@ e2e-guias *args:
 e2e-comercios *args:
     cd {{frontend_dir}} && node scripts/e2e-merchants.mjs {{args}}
 
-# The way in and «Tu cuenta», in a real browser, as a person of its own: what
-# is wrong is said under its box and nothing typed is lost; a switch moves only
-# when the server answers; the new password signs in. The endpoints that send
-# mail are answered in the browser, so no message leaves. Needs `just up` and
-# `just web`.
+# The way in, «Tu cuenta» and «Configuración», in a real browser, as a person
+# of its own: what is wrong is said under its box and nothing typed is lost; a
+# switch moves only when the server answers; the new password signs in. The
+# endpoints that send mail are answered in the browser, so no message leaves.
+# Needs `just up` and `just web`.
 #
-# Check signing in, recovering, and the account screen.
+# Check signing in, recovering, and the account and settings screens.
 e2e-acceso *args:
     cd {{frontend_dir}} && node scripts/e2e-access.mjs {{args}}
 

@@ -60,11 +60,13 @@ Todo el backend de la versión 1 está terminado y probado:
   categoría, un comercio o un día filtra toda la pantalla; abre como se dejó y
   guarda vistas con nombre, en cada dispositivo. Cada bloque carga por su cuenta.
 - **Los avisos salen de la app.** Quien quiera conecta su Telegram desde
-  Perfil con un toque —se abre el bot, se pulsa Empezar, y listo: no hay que
-  buscar ningún identificador ni teclear ningún código— y a partir de ahí cada
+  Perfil o Configuración con un toque —se abre el bot, se pulsa Empezar, y
+  listo: no hay que buscar ningún identificador ni teclear ningún código— y a
+  partir de ahí cada
   movimiento le llega al teléfono segundos después, venga del correo del banco
-  o escrito a mano. Se puede apagar, y se le puede poner un mínimo para que un
-  café no gaste la atención que necesita un cargo grande. Los intereses que la
+  o escrito a mano. En **Configuración** se elige qué llega —movimientos, resumen
+  de la semana, facturas— y desde qué monto, para que un café no gaste la
+  atención que necesita un cargo grande. Los intereses que la
   propia aplicación calcula no se avisan: llegan de a cuatro cuando alguien
   abre la pantalla del crédito, y avisarlos es lo que hace que se apaguen los
   avisos de verdad.
@@ -165,16 +167,16 @@ Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
 **Estado técnico:** 88 operaciones de API en cinco contextos, ocho procesos en
-la nube, 2843 pruebas de Python y 892 del frontend, todas en verde, y quince
+la nube, 2843 pruebas de Python y 893 del frontend, todas en verde, y quince
 e2e en el navegador (`just e2e`); contadas el 2026-12-27. El contrato de la API y los tipos del
 frontend están sincronizados.
 
-**Pantallas:** veintidós —la última, `/guias/flujos`, el 2026-10-10—, y están todas menos una. Resumen, Transacciones (incluido crear,
-trasladar y borrar), Cuentas (con la pantalla de financiación y su tabla de
+**Pantallas:** veinticuatro —la última, `/configuracion`, el 2026-12-27—, y no
+falta ninguna; a Configuración le faltan dos partes (ver «Lo siguiente»).
+Resumen, Transacciones (incluido crear, trasladar y borrar), Cuentas (con la pantalla de financiación y su tabla de
 amortización), Comercios, Reportes, Perfil, la guía para conectar el banco y las
 cuatro guías, más **Facturas** desde el 2026-09-14 y **Presupuestos** desde el
-2026-09-18. La única entrada del menú anunciada sin pantalla es
-**Configuración**.
+2026-09-18.
 Las dieciocho se revisaron una por una en un navegador el 2026-09-03, y las
 cifras se comprobaron contra la API. La diecinueve, la guía de avisos, se
 revisó el 2026-09-14. Facturas se revisó en el navegador el 2026-09-14, con
@@ -185,8 +187,9 @@ y a 320, 390 y 1280 px.
 320, 360, 390, 430, 768, 1024 y 1440 px, y con el teléfono acostado: ninguna
 pantalla se va de lado, y a todas las secciones se llega sin escribir la
 dirección. Abajo de 1024 px la barra inferior lleva Resumen, Transacciones,
-Cuentas y **Más**, que abre el resto —Reportes, Comercios, Guías, la cuenta y
-cerrar sesión—; de 1024 para arriba, la columna de la izquierda de siempre.
+Cuentas y **Más**, que abre el resto —Reportes, Comercios, Guías, la cuenta,
+Configuración y cerrar sesión—; de 1024 para arriba, la columna de la izquierda
+de siempre.
 
 ## Lo publicado, medido el 2026-12-27
 
@@ -210,14 +213,10 @@ AWS (ver Trabas).
 
 ## Lo siguiente, en orden
 
-1. **Comprobar en producción lo que el pipeline no hace.** Nadie ha confirmado
-   ninguna de las tres:
+1. **Comprobar en producción lo que el pipeline no hace.** Telegram ya está: el
+   webhook quedó registrado y sin errores (2026-12-27). Faltan dos:
    - `just llm-limit-put production 20`: sin ese parámetro, todo correo que
      vaya al modelo termina en la DLQ, y el código que lo lee ya está publicado.
-   - Los dos secretos del bot (`finflow_v2_bot`) y
-     `just telegram-webhook-prod <ApiUrl>/alerts/telegram/webhook`: sin lo
-     último, vincular parece funcionar y no pasa nada
-     ([docs/alerts.md](docs/alerts.md)).
    - Borrar el índice viejo `by_user` de la tabla de notificaciones.
 
 2. **Publicar el aviso previo de facturas.** En `dev`, con PR abierto a
@@ -232,10 +231,13 @@ AWS (ver Trabas).
    recorre a los suyos cada mañana, pero su lista es de quien tuvo movimientos:
    Financial necesita la propia.
 
-4. **La pantalla de Configuración**, la última que falta. Es «cómo calcula y
-   cómo te habla la app», no un cajón de ajustes: qué avisos quieres (ya son
-   tres tipos, hoy en la tarjeta de Telegram de Perfil), tu zona horaria (hoy
-   una sola para todos) y borrar tu cuenta, que no existe.
+4. **Configuración, entregas 2 y 3.** La 1 (qué avisos quieres) está en `dev`
+   local, sin subir: espera a que se mezcle el PR #26. La 2, **borrar tu
+   cuenta**, tiene el diseño aprobado (2026-12-27; en `docs/decisions.md`,
+   «Deleting an account») y nada construido. Va en cinco pasos: arreglar el
+   desvincular de Telegram, el borrado en cada contexto, Identity con su tabla y
+   su función programada, el buzón de Gmail, y la pantalla de última. La 3, tu
+   zona horaria, empieza por un diseño corto y espera visto bueno.
 
 5. **Presupuestos:** periodos libres (semanal, anual, un viaje), arrastre del
    sobrante y alertas. Un tope sobre todo el mes no necesita categoría y se
@@ -301,6 +303,8 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-27 — **Configuración: qué avisos quieres.** Los interruptores y el monto
+  mínimo salen de Perfil, que se queda con conectar y desvincular Telegram.
 - 2026-12-27 — **Facturas: aviso el día antes del cobro**, por Telegram y en la
   campana. Cierra la entrega E de E2.
 - 2026-12-26 — **Reportes, rediseñado en cinco entregas.** En el PR #25. Solo
@@ -312,6 +316,3 @@ AWS (ver Trabas).
   despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
   `just e2e-acceso`. Además, el aviso de conectar el banco ya no empuja la página y
   un registro que falla se reintenta sin pedir otro código. Solo frontend.
-- 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
-  (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
-  hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.

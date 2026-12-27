@@ -14,8 +14,8 @@ import { useCopy } from "@/onboarding/CopyField";
 /**
  * Connecting Telegram: one tap, then waiting for «Empezar».
  *
- * Shared by Perfil and the alerts guide, so the guide can be done rather
- * than read. The link opens the bot with a single-use token in `?start=`;
+ * Shared by Perfil, Configuración and the alerts guide, so the guide can be
+ * done rather than read. The link opens the bot with a single-use token in `?start=`;
  * whoever taps it proves the chat is theirs, so nobody types an id or a
  * code. The token is returned once and lives only here, in React state —
  * `localStorage` would leave a live credential on the device, and the API

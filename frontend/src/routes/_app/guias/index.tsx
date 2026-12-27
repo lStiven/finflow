@@ -30,6 +30,7 @@ import {
   Receipt,
   Scale,
   Send,
+  SlidersHorizontal,
   Tag,
   Target,
   Unlink,
@@ -268,8 +269,14 @@ function GuidesScreen() {
           <Row
             to={<Link to="/perfil" />}
             icon={Send}
-            title="Conectar o ajustar Telegram"
+            title="Conectar o desvincular Telegram"
             line="Desde Perfil, con un toque."
+          />
+          <Row
+            to={<Link to="/configuracion" />}
+            icon={SlidersHorizontal}
+            title="Elegir qué te avisa"
+            line="Movimientos, resumen de la semana, facturas y el monto mínimo."
           />
           <Row
             to={<Link to="/guias/avisos" />}

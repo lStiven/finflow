@@ -15,6 +15,7 @@ import { Route as RecuperarRouteImport } from './routes/recuperar'
 import { Route as RestablecerRouteImport } from './routes/restablecer'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppConectarRouteImport } from './routes/_app/conectar'
+import { Route as AppConfiguracionRouteImport } from './routes/_app/configuracion'
 import { Route as AppFacturasRouteImport } from './routes/_app/facturas'
 import { Route as AppPerfilRouteImport } from './routes/_app/perfil'
 import { Route as AppPresupuestosRouteImport } from './routes/_app/presupuestos'
@@ -61,6 +62,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppConectarRoute = AppConectarRouteImport.update({
   id: '/conectar',
   path: '/conectar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConfiguracionRoute = AppConfiguracionRouteImport.update({
+  id: '/configuracion',
+  path: '/configuracion',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFacturasRoute = AppFacturasRouteImport.update({
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
   '/conectar': typeof AppConectarRoute
+  '/configuracion': typeof AppConfiguracionRoute
   '/facturas': typeof AppFacturasRoute
   '/perfil': typeof AppPerfilRoute
   '/presupuestos': typeof AppPresupuestosRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
   '/conectar': typeof AppConectarRoute
+  '/configuracion': typeof AppConfiguracionRoute
   '/facturas': typeof AppFacturasRoute
   '/perfil': typeof AppPerfilRoute
   '/presupuestos': typeof AppPresupuestosRoute
@@ -215,6 +223,7 @@ export interface FileRoutesById {
   '/recuperar': typeof RecuperarRoute
   '/restablecer': typeof RestablecerRoute
   '/_app/conectar': typeof AppConectarRoute
+  '/_app/configuracion': typeof AppConfiguracionRoute
   '/_app/facturas': typeof AppFacturasRoute
   '/_app/perfil': typeof AppPerfilRoute
   '/_app/presupuestos': typeof AppPresupuestosRoute
@@ -243,6 +252,7 @@ export interface FileRouteTypes {
     | '/recuperar'
     | '/restablecer'
     | '/conectar'
+    | '/configuracion'
     | '/facturas'
     | '/perfil'
     | '/presupuestos'
@@ -267,6 +277,7 @@ export interface FileRouteTypes {
     | '/recuperar'
     | '/restablecer'
     | '/conectar'
+    | '/configuracion'
     | '/facturas'
     | '/perfil'
     | '/presupuestos'
@@ -293,6 +304,7 @@ export interface FileRouteTypes {
     | '/recuperar'
     | '/restablecer'
     | '/_app/conectar'
+    | '/_app/configuracion'
     | '/_app/facturas'
     | '/_app/perfil'
     | '/_app/presupuestos'
@@ -363,6 +375,13 @@ declare module '@tanstack/react-router' {
       path: '/conectar'
       fullPath: '/conectar'
       preLoaderRoute: typeof AppConectarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/configuracion': {
+      id: '/_app/configuracion'
+      path: '/configuracion'
+      fullPath: '/configuracion'
+      preLoaderRoute: typeof AppConfiguracionRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/facturas': {
@@ -496,6 +515,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppConectarRoute: typeof AppConectarRoute
+  AppConfiguracionRoute: typeof AppConfiguracionRoute
   AppFacturasRoute: typeof AppFacturasRoute
   AppPerfilRoute: typeof AppPerfilRoute
   AppPresupuestosRoute: typeof AppPresupuestosRoute
@@ -519,6 +539,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppConectarRoute: AppConectarRoute,
+  AppConfiguracionRoute: AppConfiguracionRoute,
   AppFacturasRoute: AppFacturasRoute,
   AppPerfilRoute: AppPerfilRoute,
   AppPresupuestosRoute: AppPresupuestosRoute,
