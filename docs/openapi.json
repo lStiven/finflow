@@ -326,10 +326,11 @@
         "type": "object"
       },
       "AlertType": {
-        "description": "What a channel can be told about.\n\nExplicit string values because they are persisted. `MOVEMENT` is every\npurchase and income as it happens; `WEEKLY_SUMMARY` is Monday's look back\nat the week before, against its owner's own normal.",
+        "description": "What a channel can be told about.\n\nExplicit string values because they are persisted. `MOVEMENT` is every\npurchase and income as it happens; `WEEKLY_SUMMARY` is Monday's look back\nat the week before, against its owner's own normal; `BILL_REMINDER` is\nthe declared bills that are charged tomorrow.",
         "enum": [
           "movement",
-          "weekly_summary"
+          "weekly_summary",
+          "bill_reminder"
         ],
         "title": "AlertType",
         "type": "string"
@@ -2756,6 +2757,34 @@
         "title": "InboxBudgetResponse",
         "type": "object"
       },
+      "InboxChargeResponse": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "approximate": {
+            "title": "Approximate",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "amount",
+          "currency",
+          "approximate"
+        ],
+        "title": "InboxChargeResponse",
+        "type": "object"
+      },
       "InboxEntryResponse": {
         "properties": {
           "created_at": {
@@ -2770,7 +2799,8 @@
             "enum": [
               "movement",
               "weekly_summary",
-              "model_paused"
+              "model_paused",
+              "bill_reminder"
             ],
             "title": "Kind",
             "type": "string"
@@ -2789,6 +2819,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/InboxPauseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reminder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InboxReminderResponse"
               },
               {
                 "type": "null"
@@ -2939,6 +2979,28 @@
           "offenses"
         ],
         "title": "InboxPauseResponse",
+        "type": "object"
+      },
+      "InboxReminderResponse": {
+        "description": "Declared bills charged on one day, told the day before.",
+        "properties": {
+          "charges": {
+            "items": {
+              "$ref": "#/components/schemas/InboxChargeResponse"
+            },
+            "title": "Charges",
+            "type": "array"
+          },
+          "due_on": {
+            "title": "Due On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "due_on",
+          "charges"
+        ],
+        "title": "InboxReminderResponse",
         "type": "object"
       },
       "InboxResponse": {

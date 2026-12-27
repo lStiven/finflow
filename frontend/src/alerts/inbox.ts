@@ -23,6 +23,9 @@ const MAX_BUDGET_LINES = 3;
 
 const MAX_COUNTERPARTY = 64;
 
+/** Charges named in one reminder; the rest are summed up. */
+const MAX_REMINDER_CHARGES = 5;
+
 /** An account's name, or the balance somebody typed: one short line. */
 const MAX_ROUTE_END = 40;
 
@@ -74,6 +77,8 @@ export type Described = {
   tone: "outgoing" | "incoming" | "transfer" | "summary";
   /** The movement to open, when the alert is about one. */
   movementId: string | null;
+  /** The alert is about declared bills: it opens Facturas. */
+  opensBills?: boolean;
 };
 
 /** Collapses whitespace so bank text cannot forge a line, and trims it. */
@@ -125,6 +130,34 @@ export function weekLabel(start: string, end: string): string {
     : `${from.day} ${monthOf(from.month)} – ${to.day} ${monthOf(to.month)}`;
 }
 
+type Reminder = NonNullable<AlertsInboxEntry["reminder"]>;
+
+/**
+ * What is charged tomorrow. Without Telegram's total: the screen it opens
+ * already adds the month up, and adding here would mean money as a float.
+ */
+function describeReminder(reminder: Reminder): Described {
+  const { due_on: dueOn, charges } = reminder;
+  const { day, month } = isoDay(dueOn);
+  const lines = charges.slice(0, MAX_REMINDER_CHARGES).map((charge) => {
+    const name = oneLine(charge.name, 40) || "Factura";
+    const about = charge.approximate ? "unos " : "";
+    return `${name}: ${about}${formatMoney(charge.amount, charge.currency)}`;
+  });
+
+  const extra = charges.length - MAX_REMINDER_CHARGES;
+  if (extra > 0) lines.push(`y ${extra} ${extra === 1 ? "factura" : "facturas"} más`);
+
+  return {
+    // The date goes with the «mañana»: the bell keeps this for 30 days.
+    title: `${charges.length === 1 ? "Se cobra" : "Se cobran"} mañana, ${day} ${MONTHS[month - 1] ?? ""}`,
+    lines,
+    tone: "summary",
+    movementId: null,
+    opensBills: true,
+  };
+}
+
 export function describeEntry(entry: AlertsInboxEntry): Described {
   if (entry.kind === "movement" && entry.movement) {
     const movement = entry.movement;
@@ -173,6 +206,10 @@ export function describeEntry(entry: AlertsInboxEntry): Described {
 
   if (entry.kind === "model_paused" && entry.pause) {
     return { ...pauseLines(entry.pause), tone: "summary", movementId: null };
+  }
+
+  if (entry.kind === "bill_reminder" && entry.reminder) {
+    return describeReminder(entry.reminder);
   }
 
   const summary = entry.summary;

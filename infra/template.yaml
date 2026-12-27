@@ -704,6 +704,53 @@ Resources:
                   kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
 
   # ------------------------------------------------------------------
+  # Bill reminders — every morning, what is charged tomorrow
+  # ------------------------------------------------------------------
+  BillRemindersFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      DockerContext: ..
+      Dockerfile: Dockerfile
+      DockerTag: reminders
+    Properties:
+      PackageType: Image
+      LoggingConfig:
+        LogGroup: !Ref BillRemindersLogGroup
+      ImageConfig:
+        Command:
+          - personal_finance.contexts.alerts.presentation.awslambda.bill_reminders_handler.handler
+      MemorySize: 256
+      Timeout: 300
+      # Serialised for the same reason as WeeklySummaryFunction.
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          ALERTS_TELEGRAM_BOT_TOKEN: !Sub "ssm:${TelegramBotTokenParameter}"
+      Events:
+        Morning:
+          Type: Schedule
+          Properties:
+            # 13:00 UTC is 08:00 in Bogotá, which has no daylight saving.
+            Schedule: cron(0 13 * * ? *)
+            Description: Remind of the bills charged tomorrow.
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "${ResourcePrefix}alert_channels"
+        - DynamoDBReadPolicy:
+            TableName: !Sub "${ResourcePrefix}financial"
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramBotTokenParameter}"
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: !Sub "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*"
+              Condition:
+                StringEquals:
+                  kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
+
+  # ------------------------------------------------------------------
   # Logs — retention set explicitly, per function
   # ------------------------------------------------------------------
   # ------------------------------------------------------------------
@@ -755,6 +802,12 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub "/finflow/${AWS::StackName}/weekly-summary"
+      RetentionInDays: !Ref LogRetentionDays
+
+  BillRemindersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/finflow/${AWS::StackName}/bill-reminders"
       RetentionInDays: !Ref LogRetentionDays
 
   # ------------------------------------------------------------------

@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING, Protocol
 import uuid
 
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     BudgetStanding,
     MailRecipient,
     ModelPause,
     MovementAlert,
+    UpcomingCharge,
     WeeklySummary,
 )
 from personal_finance.contexts.alerts.domain.entities import AlertChannel
@@ -282,6 +284,23 @@ class SummarySender(Protocol):
     def send_weekly_summary(
         self, *, chat_id: ChatId, summary: WeeklySummary
     ) -> None: ...
+
+
+class ReminderSender(Protocol):
+    """Delivers the day-before reminder. Its own port, like the summary's."""
+
+    def send_bill_reminder(
+        self, *, chat_id: ChatId, reminder: BillReminder
+    ) -> None: ...
+
+
+class UpcomingCharges(Protocol):
+    """What somebody's declared bills charge on one day, as Financial answers.
+
+    Only what is still expected: empty once every charge was paid or skipped.
+    """
+
+    def due_on(self, *, user_id: UserId, day: dt.date) -> Sequence[UpcomingCharge]: ...
 
 
 class BudgetStandings(Protocol):

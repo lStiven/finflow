@@ -2141,10 +2141,11 @@ export interface components {
          *
          *     Explicit string values because they are persisted. `MOVEMENT` is every
          *     purchase and income as it happens; `WEEKLY_SUMMARY` is Monday's look back
-         *     at the week before, against its owner's own normal.
+         *     at the week before, against its owner's own normal; `BILL_REMINDER` is
+         *     the declared bills that are charged tomorrow.
          * @enum {string}
          */
-        AlertType: "movement" | "weekly_summary";
+        AlertType: "movement" | "weekly_summary" | "bill_reminder";
         /**
          * AliasResponse
          * @description One child: a spelling that resolves to this merchant.
@@ -3210,6 +3211,17 @@ export interface components {
              */
             state: "ok" | "warning" | "over";
         };
+        /** InboxChargeResponse */
+        InboxChargeResponse: {
+            /** Amount */
+            amount: string;
+            /** Approximate */
+            approximate: boolean;
+            /** Currency */
+            currency: string;
+            /** Name */
+            name: string;
+        };
         /** InboxEntryResponse */
         InboxEntryResponse: {
             /** Created At */
@@ -3220,9 +3232,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "movement" | "weekly_summary" | "model_paused";
+            kind: "movement" | "weekly_summary" | "model_paused" | "bill_reminder";
             movement: components["schemas"]["InboxMovementResponse"] | null;
             pause?: components["schemas"]["InboxPauseResponse"] | null;
+            reminder?: components["schemas"]["InboxReminderResponse"] | null;
             summary: components["schemas"]["InboxSummaryResponse"] | null;
         };
         /** InboxMovementResponse */
@@ -3268,6 +3281,16 @@ export interface components {
             paused_until: number | null;
             /** Strike */
             strike: number;
+        };
+        /**
+         * InboxReminderResponse
+         * @description Declared bills charged on one day, told the day before.
+         */
+        InboxReminderResponse: {
+            /** Charges */
+            charges: components["schemas"]["InboxChargeResponse"][];
+            /** Due On */
+            due_on: string;
         };
         /** InboxResponse */
         InboxResponse: {

@@ -13,15 +13,18 @@ else would say the same facts differently. The use case passes facts.
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 import re
 from zoneinfo import ZoneInfo
 
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     BudgetStanding,
     MovementAlert,
     MovementDirection,
     RouteEnd,
+    UpcomingCharge,
     WeeklySummary,
 )
 from personal_finance.shared.domain.value_objects import Currency, Money, PosixTime
@@ -54,6 +57,12 @@ INSTRUMENT_COPY = {
 
 # More budget lines than this under one purchase stops being a message.
 MAX_BUDGET_LINES = 3
+
+# A bill's name is its owner's own words, kept to one short line.
+MAX_BILL_NAME_LENGTH = 40
+
+# More charges than this in one reminder are summed up; the total has them all.
+MAX_REMINDER_CHARGES = 5
 
 # The shipped categories reach Alerts under their stable value; a message in
 # Spanish restates them, the same table the frontend keeps in
@@ -341,6 +350,55 @@ def compose_weekly_summary(summary: WeeklySummary) -> str:
         )
 
     return "\n".join(lines)
+
+
+def format_day(day: dt.date) -> str:
+    return f"{day.day} {_MONTHS[day.month - 1]}"
+
+
+def compose_bill_reminder(reminder: BillReminder) -> str:
+    """What is charged tomorrow, one line per bill and the total.
+
+    The date goes with the «mañana»: a message is often read later than it
+    arrived. A bill that varies says «unos», because the figure is what it
+    usually costs and not what will be charged.
+    """
+    charges = reminder.charges
+    verb = "Se cobra" if len(charges) == 1 else "Se cobran"
+    lines = [f"{verb} mañana, {format_day(reminder.due_on)}"]
+    lines.extend(_charge_line(charge) for charge in charges[:MAX_REMINDER_CHARGES])
+    extra = len(charges) - MAX_REMINDER_CHARGES
+
+    if extra > 0:
+        lines.append(f"y {extra} {'factura' if extra == 1 else 'facturas'} más")
+
+    if len(charges) > 1:
+        lines.append(f"En total, {_reminder_total(charges)}")
+
+    return "\n".join(lines)
+
+
+def _charge_line(charge: UpcomingCharge) -> str:
+    name = clean_line(charge.name, limit=MAX_BILL_NAME_LENGTH) or "Factura"
+    about = "unos " if charge.approximate else ""
+
+    return f"{name}: {about}{format_money(charge.amount)}"
+
+
+def _reminder_total(charges: tuple[UpcomingCharge, ...]) -> str:
+    """Per currency, never added across them: this app has no rate."""
+    totals: dict[Currency, Decimal] = {}
+
+    for charge in charges:
+        currency = charge.amount.currency
+        totals[currency] = totals.get(currency, Decimal(0)) + charge.amount.amount
+
+    about = "unos " if any(charge.approximate for charge in charges) else ""
+
+    return about + " y ".join(
+        format_money(Money(amount=amount, currency=currency))
+        for currency, amount in totals.items()
+    )
 
 
 def compose_link_confirmation() -> str:

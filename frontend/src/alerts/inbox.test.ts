@@ -352,6 +352,45 @@ describe("describeEntry — the model stopped reading", () => {
   });
 });
 
+describe("describeEntry — bills charged tomorrow", () => {
+  const charge = (name: string, approximate = false) => ({
+    name,
+    amount: "96000",
+    currency: "COP",
+    approximate,
+  });
+  const remind = (...charges: ReturnType<typeof charge>[]) =>
+    describeEntry({
+      id: "r1",
+      kind: "bill_reminder",
+      created_at: 1_798_376_400,
+      movement: null,
+      summary: null,
+      reminder: { due_on: "2026-12-28", charges },
+    });
+
+  it("says which, when, and opens Facturas", () => {
+    const described = remind(charge("Gimnasio"));
+
+    expect(described.title).toBe("Se cobra mañana, 28 dic");
+    expect(described.lines).toHaveLength(1);
+    expect(described.lines[0]).toMatch(/^Gimnasio: \$\s?96\.000$/);
+    expect(described.opensBills).toBe(true);
+  });
+
+  it("does not promise the figure of a bill that varies", () => {
+    expect(remind(charge("Luz", true)).lines[0]).toContain("Luz: unos ");
+  });
+
+  it("sums up a long day instead of listing it", () => {
+    const described = remind(...["a", "b", "c", "d", "e", "f"].map((n) => charge(n)));
+
+    expect(described.title).toBe("Se cobran mañana, 28 dic");
+    expect(described.lines).toHaveLength(6);
+    expect(described.lines[5]).toBe("y 1 factura más");
+  });
+});
+
 describe("a transfer between the owner's own accounts", () => {
   const route = {
     source: { name: "Cuenta de ahorros", instrument_kind: null, last_four: null },

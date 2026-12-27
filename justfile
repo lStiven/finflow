@@ -216,6 +216,15 @@ weekly-summary *args: (_require-env ".env")
     {{local_env}} uv run python -m \
         personal_finance.contexts.alerts.presentation.cli.run_weekly_summary {{args}}
 
+# What is charged tomorrow, once — or as if today were another day, e.g.
+# `just bill-reminders 2026-12-30`. In the cloud a schedule runs it every day
+# at 08:00 Bogotá; running it twice sends nothing twice.
+#
+# Send tomorrow's bill reminders now, to Telegram and to the in-app inbox.
+bill-reminders *args: (_require-env ".env")
+    {{local_env}} uv run python -m \
+        personal_finance.contexts.alerts.presentation.cli.run_bill_reminders {{args}}
+
 # Telegram cannot reach a laptop and `setWebhook` wants a public HTTPS name,
 # so the inbound half of linking is the one part the network will not allow
 # locally. Everything else stays real. Pass the `start=` payload from the

@@ -1,4 +1,4 @@
-# Avisos: Telegram, la campana y el resumen del lunes
+# Avisos: Telegram, la campana, las facturas y el resumen del lunes
 
 Qué hace el contexto `alerts`, cómo se configura y qué falla cuando no
 funciona. Es lo que convierte a Finflow en algo que no hay que acordarse de
@@ -62,6 +62,32 @@ just weekly-summary 2026-09-21   # la semana que contiene ese día
 
 Una semana que no ha terminado se rechaza: su resumen ocuparía el lugar del de
 la semana completa.
+
+### Las facturas, el día antes
+
+Todos los días a las **08:00 de Bogotá**, `BillRemindersFunction` avisa lo que
+se cobra **mañana**: un solo mensaje por día, con todas las facturas.
+
+```text
+Se cobran mañana, 28 dic
+Arriendo: $1.850.000
+Luz: unos $96.000
+En total, unos $1.946.000
+```
+
+- Solo lo que falta por salir: no avisa ingresos, ni lo ya pagado o saltado, ni
+  facturas en pausa o de una cuenta cerrada. Lo decide Financial
+  (`ReadUpcomingChargesUseCase`).
+- «Unos» es una factura de monto variable: la cifra es lo que suele costar.
+- Es el tipo `bill_reminder`, encendido por defecto; se apaga en Perfil. En la
+  campana queda igual, y tocarlo abre Facturas.
+- Correrlo dos veces el mismo día no manda nada dos veces. Como el resumen,
+  solo conoce a quien ya tuvo algún movimiento.
+
+```bash
+just bill-reminders              # lo que se cobra mañana
+just bill-reminders 2026-12-30   # como si hoy fuera ese día
+```
 
 ### Cuando el modelo deja de leer sus correos
 

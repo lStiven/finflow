@@ -139,7 +139,9 @@ export function AlertsWatcher() {
               to: "/transacciones/$transactionId",
               params: { transactionId: movementId },
             })
-        : undefined;
+        : described.opensBills
+          ? () => void navigate({ to: "/facturas" })
+          : undefined;
 
       toast.custom(
         (toastId) => (
@@ -244,8 +246,8 @@ function AlertsList({
   if (entries.length === 0) {
     return (
       <p className="py-8 text-center text-muted text-sm">
-        Aquí aparece cada movimiento en cuanto llega, y el resumen de tu semana los
-        lunes.
+        Aquí aparece cada movimiento en cuanto llega, tus facturas el día antes del
+        cobro, y el resumen de tu semana los lunes.
       </p>
     );
   }
@@ -313,6 +315,14 @@ function Row({
         <Link
           to="/transacciones/$transactionId"
           params={{ transactionId: described.movementId }}
+          onClick={onNavigate}
+          className="press press-wide block hover:bg-surface-raised"
+        >
+          {body}
+        </Link>
+      ) : described.opensBills ? (
+        <Link
+          to="/facturas"
           onClick={onNavigate}
           className="press press-wide block hover:bg-surface-raised"
         >

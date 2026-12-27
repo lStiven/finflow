@@ -10,6 +10,7 @@ import {
   linkedChannel,
   movementPreference,
   parseMinimumAmount,
+  reminderPreference,
   weeklyPreference,
 } from "@/alerts/channels";
 import {
@@ -99,7 +100,7 @@ export function TelegramCard() {
   );
 }
 
-type Saving = "movement" | "weekly" | "minimum";
+type Saving = "movement" | "weekly" | "reminder" | "minimum";
 
 function Linked({
   channel,
@@ -114,6 +115,7 @@ function Linked({
   const weekly = weeklyPreference(channel);
   const movementOn = preference?.enabled ?? true;
   const weeklyOn = weekly?.enabled ?? true;
+  const reminderOn = reminderPreference(channel)?.enabled ?? true;
 
   const stored = formatMinimumAmount(preference);
   const [draft, setDraft] = useState<string | null>(null);
@@ -220,6 +222,28 @@ function Linked({
             enabled
               ? "Te enviamos el resumen cada lunes."
               : "Ya no te enviamos el resumen de la semana.",
+          )
+        }
+      />
+
+      <SwitchRow
+        title="Facturas"
+        hint="El día antes de cada cobro que declaraste."
+        on={reminderOn}
+        busy={saving === "reminder"}
+        disabled={saving !== null}
+        onChange={(enabled) =>
+          void save(
+            "reminder",
+            {
+              alert_type: "bill_reminder",
+              enabled,
+              minimum_amount: null,
+              minimum_currency: "COP",
+            },
+            enabled
+              ? "Te avisamos el día antes de cada cobro."
+              : "Ya no te avisamos antes de los cobros.",
           )
         }
       />

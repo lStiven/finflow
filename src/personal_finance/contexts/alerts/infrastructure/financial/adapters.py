@@ -1,9 +1,10 @@
 """The one place Alerts is allowed to know Financial exists.
 
-Alerts asks three questions only Financial can answer — which budgets a
+Alerts asks four questions only Financial can answer — which budgets a
 movement ate into, what a week of spending looked like against the ones
-before, and which movements still exist — and it asks them through
-Financial's own published use cases, never its repositories or its rules.
+before, which movements still exist, and what the declared bills charge on a
+day — and it asks them through Financial's own published use cases, never its
+repositories or its rules.
 This module translates both ways: Alerts' vocabulary goes in, Financial's
 answer comes back as Alerts' own types, and nothing of Financial's escapes
 past these classes.
@@ -23,8 +24,10 @@ from personal_finance.contexts.alerts.application.messages import (
     BudgetStanding,
     BudgetState,
     CategoryRise,
+    UpcomingCharge,
     WeeklySummary,
 )
+from personal_finance.contexts.financial.application.bills import ListBillsUseCase
 from personal_finance.contexts.financial.application.budget_standing import (
     MovementBudgetsQuery,
     ReadMovementBudgetsUseCase,
@@ -36,6 +39,10 @@ from personal_finance.contexts.financial.application.movement_presence import (
 from personal_finance.contexts.financial.application.queries import (
     SummarizeSpendingUseCase,
 )
+from personal_finance.contexts.financial.application.upcoming_charges import (
+    ReadUpcomingChargesUseCase,
+    UpcomingChargesQuery,
+)
 from personal_finance.contexts.financial.application.weekly_spending import (
     ReadWeeklySpendingUseCase,
     WeeklySpendingQuery,
@@ -46,6 +53,7 @@ from personal_finance.contexts.financial.infrastructure.merchant.merchant_direct
 from personal_finance.contexts.financial.infrastructure.persistence.dynamodb import (
     DynamoDBAccountRepository,
     DynamoDBBudgetRepository,
+    DynamoDBScheduledBillRepository,
     DynamoDBTransactionLedger,
 )
 from personal_finance.shared.domain.value_objects import UserId
@@ -142,6 +150,30 @@ class FinancialWeeklySpending:
         ]
 
 
+class FinancialUpcomingCharges:
+    """`UpcomingCharges` over Financial's `ReadUpcomingChargesUseCase`."""
+
+    def __init__(self, *, use_case: ReadUpcomingChargesUseCase, timezone: str) -> None:
+        self._use_case = use_case
+        self._timezone = timezone
+
+    def due_on(self, *, user_id: UserId, day: dt.date) -> Sequence[UpcomingCharge]:
+        return [
+            UpcomingCharge(
+                name=charge.name,
+                amount=charge.amount,
+                approximate=charge.approximate,
+            )
+            for charge in self._use_case.execute(
+                UpcomingChargesQuery(
+                    user_id=user_id,
+                    due_on=day,
+                    timezone=self._timezone,
+                ),
+            )
+        ]
+
+
 @functools.lru_cache(maxsize=1)
 def _financial_parts() -> tuple[
     DynamoDBTransactionLedger,
@@ -196,3 +228,23 @@ def build_movement_presence() -> FinancialMovementPresence:
     ledger, _, _ = _financial_parts()
 
     return FinancialMovementPresence(use_case=ExistingMovementsUseCase(ledger=ledger))
+
+
+def build_upcoming_charges(*, timezone: str) -> FinancialUpcomingCharges:
+    client = get_dynamodb_client()
+    table_name = get_financial_settings().accounts_table
+
+    return FinancialUpcomingCharges(
+        use_case=ReadUpcomingChargesUseCase(
+            bills=ListBillsUseCase(
+                bills=DynamoDBScheduledBillRepository(
+                    client=client, table_name=table_name
+                ),
+                accounts=DynamoDBAccountRepository(
+                    client=client, table_name=table_name
+                ),
+                charges=DynamoDBTransactionLedger(client=client, table_name=table_name),
+            ),
+        ),
+        timezone=timezone,
+    )

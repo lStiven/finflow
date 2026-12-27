@@ -28,6 +28,7 @@ from personal_finance.contexts.alerts.application.inbox import (
     ManageInboxUseCase,
 )
 from personal_finance.contexts.alerts.application.messages import (
+    BillReminder,
     ModelPause,
     MovementAlert,
     RouteEnd,
@@ -129,15 +130,33 @@ class InboxPauseResponse(BaseModel):
     offenses: int
 
 
+class InboxChargeResponse(BaseModel):
+    #: The owner's own words for the bill: draw it as text.
+    name: str
+    amount: str
+    currency: str
+    #: The bill varies every month, so the amount is what it usually costs.
+    approximate: bool
+
+
+class InboxReminderResponse(BaseModel):
+    """Declared bills charged on one day, told the day before."""
+
+    due_on: str
+    charges: list[InboxChargeResponse]
+
+
 class InboxEntryResponse(BaseModel):
     id: str
-    kind: Literal["movement", "weekly_summary", "model_paused"]
+    kind: Literal["movement", "weekly_summary", "model_paused", "bill_reminder"]
     #: When the alert was recorded, epoch seconds. What the list is ordered by.
     created_at: int
     movement: InboxMovementResponse | None
     summary: InboxSummaryResponse | None
     #: Only on `model_paused`. Optional so a client written before it reads on.
     pause: InboxPauseResponse | None = None
+    #: Only on `bill_reminder`. Optional for the same reason.
+    reminder: InboxReminderResponse | None = None
 
 
 class InboxResponse(BaseModel):
@@ -228,6 +247,22 @@ def _entry(entry: InboxEntry) -> InboxEntryResponse:
         movement=None if entry.movement is None else _movement(entry.movement),
         summary=None if entry.summary is None else _summary(entry.summary),
         pause=None if entry.pause is None else _pause(entry.pause),
+        reminder=None if entry.reminder is None else _reminder(entry.reminder),
+    )
+
+
+def _reminder(reminder: BillReminder) -> InboxReminderResponse:
+    return InboxReminderResponse(
+        due_on=reminder.due_on.isoformat(),
+        charges=[
+            InboxChargeResponse(
+                name=charge.name,
+                amount=str(charge.amount.amount),
+                currency=charge.amount.currency.value,
+                approximate=charge.approximate,
+            )
+            for charge in reminder.charges
+        ],
     )
 
 

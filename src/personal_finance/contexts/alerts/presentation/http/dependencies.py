@@ -14,6 +14,7 @@ from personal_finance.contexts.alerts.application.ports import (
     AccountMailer,
     AccountNoticeSender,
     MessageSender,
+    ReminderSender,
     SummarySender,
 )
 from personal_finance.contexts.alerts.infrastructure.email.smtp import (
@@ -75,6 +76,12 @@ def build_message_sender() -> MessageSender:
 @functools.lru_cache(maxsize=1)
 def build_summary_sender() -> SummarySender:
     """The same transport, seen through the port Monday's job needs."""
+    return _build_sender()
+
+
+@functools.lru_cache(maxsize=1)
+def build_reminder_sender() -> ReminderSender:
+    """The same transport again, for the morning's bill reminders."""
     return _build_sender()
 
 
