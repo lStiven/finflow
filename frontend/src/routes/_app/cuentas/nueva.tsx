@@ -121,9 +121,6 @@ function NewAccountScreen() {
     (option) => option.value === draft.kind,
   );
   const kindLabel = kindOption?.label ?? draft.kind;
-  /* Watched rather than counted, straight from the catalogue: which kinds are
-     outside every total is the backend's rule, never a list repeated here. */
-  const watched = kindOption?.informational ?? false;
 
   function edit(patch: Partial<AccountDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -260,7 +257,6 @@ function NewAccountScreen() {
             <ConfirmStep
               draft={plain}
               kindLabel={kindLabel}
-              watched={watched}
               pending={create.isPending}
               error={create.error}
               onBack={() => router.history.back()}
@@ -310,20 +306,12 @@ type KindOption = {
   value: string;
   label: string;
   category: string;
-  informational: boolean;
 };
-
-/** Which of the three shelves a kind belongs on. */
-function shelfOf(kind: KindOption): string {
-  return kind.informational ? "informational" : kind.category;
-}
 
 /**
  * One click, and it advances. The kinds are grouped by what they do to the
  * figures, because that is the only thing about them somebody has to
- * understand — and there are three answers, not two: one adds to what you
- * have, one adds to what you owe, and a credit you are only following does
- * neither.
+ * understand: one adds to what you have, the other to what you owe.
  */
 function KindStep({
   kinds,
@@ -345,18 +333,12 @@ function KindStep({
       title: "Lo que debes",
       blurb: "Resta de tu patrimonio.",
     },
-    {
-      category: "informational",
-      title: "Créditos que solo quieres seguir",
-      blurb:
-        "No entran en tu patrimonio ni en tus gastos: ya sabes lo que debes, y la cuota se te registra cuando sale de tu cuenta.",
-    },
   ];
 
   return (
     <div className="flex flex-col gap-7">
       {groups.map(({ category, title, blurb }) => {
-        const options = kinds.filter((kind) => shelfOf(kind) === category);
+        const options = kinds.filter((kind) => kind.category === category);
         if (options.length === 0) return null;
 
         return (
@@ -437,7 +419,7 @@ function DetailsStep({
 }) {
   const copy = kindCopy(draft.kind, kindLabel);
   const owed = isLiability(draft);
-  /* Cash and a mortgage never email, so the block that links alerts to this
+  /* Cash never emails, so the block that links alerts to this
      account would be four fields nobody can fill in. */
   const emails = canLinkAlerts(draft.kind);
   const form = useRef<HTMLFormElement>(null);
@@ -563,7 +545,6 @@ function DetailsStep({
 function ConfirmStep({
   draft,
   kindLabel,
-  watched,
   pending,
   error,
   onBack,
@@ -571,8 +552,6 @@ function ConfirmStep({
 }: {
   draft: AccountDraft;
   kindLabel: string;
-  /** A loan or a mortgage: kept, and left out of every total. */
-  watched: boolean;
   pending: boolean;
   error: Error | null;
   onBack: () => void;
@@ -660,15 +639,10 @@ function ConfirmStep({
               ? "En cuanto exista, adopta los movimientos que estaban esperando por ese banco y esos cuatro dígitos, y recalcula su saldo con ellos."
               : "Cuando la enlaces con las alertas de tu banco, adoptará también los movimientos que ya habían llegado. Nada se pierde mientras tanto."}
           </Point>
-          <Point
-            icon={TrendingDown}
-            title={watched ? "No entra en ningún total" : "Entra en tu patrimonio"}
-          >
-            {watched
-              ? "Su saldo se queda aquí: no resta de tu patrimonio ni cuenta como gasto. La cuota sí se registra, cuando sale de la cuenta que la paga."
-              : owed
-                ? "Lo que debes en ella resta de tu patrimonio, y su saldo es la deuda: gastar lo sube."
-                : "Lo que tiene suma a tu patrimonio, junto con las demás cuentas de la misma moneda."}
+          <Point icon={TrendingDown} title="Entra en tu patrimonio">
+            {owed
+              ? "Lo que debes en ella resta de tu patrimonio, y su saldo es la deuda: gastar lo sube."
+              : "Lo que tiene suma a tu patrimonio, junto con las demás cuentas de la misma moneda."}
           </Point>
           <Point icon={ShieldCheck} title="No toca tu banco">
             No pedimos claves ni entramos a ningún lado. Es una etiqueta tuya para

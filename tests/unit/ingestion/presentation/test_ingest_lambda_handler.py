@@ -69,6 +69,7 @@ def test_one_tick_polls_once_and_reports_the_counts(
         "confirmations": 1,
         "refused_confirmations": 0,
         "unclaimed_confirmations": 0,
+        "discarded": 0,
     }
 
 

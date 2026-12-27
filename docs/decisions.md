@@ -566,6 +566,20 @@ about twenty thousand tokens. Search it for the specific "why" in question.
 
 ### Loans, mortgages and investments (2026-09-03)
 
+- **Loans and mortgages are withdrawn for now (2026-12-27).** The owner found
+  them confusing and their figures not accurate enough to keep. Nobody can
+  declare one: `AccountKind.declarable` is the single rule, and the catalogue
+  and `ManageAccountsUseCase.open` both obey it. `PUT .../loan`, its form, its
+  table, its story and its guide were deleted rather than hidden; git has them.
+
+  What stays is deliberate: the enum members, the terms, the accrual and the
+  persistence, because deleting a persisted kind would turn an account declared
+  before into one that cannot be read. Such an account keeps its card, its
+  balance and *Cerrar*. The endpoints it shares with investments (`/financing`,
+  `/accrue`) were left alone. Offering the kinds again is emptying
+  `_WITHDRAWN_KINDS` and restoring the deleted screen; the rest of this entry
+  is why it worked the way it did.
+
 - **A loan and a mortgage are watched, never counted.** They are outside net
   worth, outside what the app reports as owed, and outside every total. This
   is the frame the rest of the entry sits in, and it came from the owner:
@@ -1294,6 +1308,63 @@ way out, and still stores nothing.
   It returns a fresh token because the change invalidates the one that asked,
   and a client that did not replace it would see what looks like a
   spontaneous logout.
+
+- **Deleting an account: two sweeps, and the user goes last** (2026-12-27).
+  The person confirms with their password, access closes at once, and a
+  scheduled function does the rest: it sweeps every fifteen minutes, erases,
+  sweeps once more at least ten minutes later, and removes the user last. Not
+  inside the request: the API is cut at thirty seconds and every table is
+  capped at 25 write units a second. What the code will not say:
+  - **No queue.** Marking the account and sending a message are two writes
+    that can disagree; one row is the whole state, and a pass cut short is
+    continued by the next. It is also the pattern of the weekly summary. An
+    idle SQS trigger is billed for polling, which was the smaller reason.
+  - **`account_erasures` is Identity's own table**, not rows in
+    `credential_challenges`, which holds short-lived proofs. Opening an erasure
+    and closing the account are one transaction. It holds the id and the
+    dates and never the email, not even while pending: the address is looked
+    up through the user, who is there until the end. After restoring a backup
+    it is the list of who has to be erased again, so it is the one table that
+    must never be restored itself.
+  - **Each context erases its own** through a published use case and keeps an
+    "erased" marker in its table. Deleting rows is not enough: messages for
+    Financial, Merchant and Alerts carry the whole fact and would write it
+    back. The check lives in the use cases, not in the queue workers, so no
+    entry point can skip it. The marker never expires, because a redrive from
+    a dead-letter queue has no deadline. Ingestion has none: its messages name
+    a stored email instead of carrying it.
+  - **Only the use cases that act without a session ask for the marker** —
+    queues, schedules, the Telegram link. An HTTP one cannot be reached: the
+    session check reads the user with a consistent read on every request, and
+    a closed account fails it. A request already past that check is what the
+    second sweep is for.
+  - **The second sweep closes the race** with whatever was already past the
+    check; nothing here runs longer than five minutes.
+  - **`CHAT#` goes before the channel.** It is found through the channel, so
+    the other order, cut in half, leaves that Telegram reserved for good.
+  - **The Gmail mailbox is part of it.** It keeps every original email, so the
+    person's go to the trash, and from then on so does mail for an alias
+    nobody owns. Moved, not expunged: depending on the account's settings an
+    expunge only archives. Gmail's search matches words, so it only proposes;
+    each message's own headers are compared with the exact address before it
+    moves, and one sent to several people stays. Never from a developer's
+    machine: it does not know who owns the aliases of a shared mailbox.
+    Throwing away mail for nobody is a setting of its own and off by
+    default: with one mailbox behind two deployments, each would take the
+    other's users for nobody. A mailbox that refuses only logs it, because
+    raising there stopped everybody's intake.
+  - **Whoever leaves is mailed what only they can do** — the forwarding and
+    filter in their Gmail, the Telegram chat, the files they exported. Sent
+    once the account is closed and never retried: an error there would say
+    the deletion failed when it had not.
+  - **The table test is the contract.** `test_account_erasure_flow.py` reads
+    every provisioned table whole, and fails when a new one does not say how
+    it is erased.
+  - **Accepted:** a new registration starts with no strikes from the model
+    (remembering them would mean keeping the email of somebody who asked to be
+    forgotten); backups hold the rows for up to 35 days, queues their messages
+    for 14 and logs for 30; what Telegram already delivered and what Gemini
+    already read are out of reach.
 
 - **`Retry-After` is exposed through CORS.** Only a handful of response
   headers are readable across origins by default and this is not one of them,
@@ -2846,35 +2917,34 @@ to whatever ends up serving the bundle, which the bundle is not told.
   report spending "down 100%", which is arithmetically true and destroys
   trust in every other number on the screen. Costs one extra query.
 
-- **Navigation shows the screens that do not exist yet, disabled.** The
-  destinations are listed from the first release and the ones without a screen
-  are `aria-disabled` with a "próximamente" title until it lands — today
-  Configuración and Facturas. A nav that grows an item per release reads as
-  instability, and a link that goes nowhere reads as a bug. A pending entry
-  never takes one of the bottom bar's three slots: that bar is what a thumb
-  reaches and what has least room, so a dead button there costs more than the
-  announcement is worth. `destinations.test.ts` holds both rules.
+- **Navigation lists only screens that exist.** Until Configuración landed
+  (2026-12-27) the pending ones were announced disabled, so the nav would not
+  grow an item per release; with every screen built there is nothing left to
+  announce, and a dead button takes room and leads nowhere.
+  `destinations.test.ts` holds it.
 
 - **Perfil, Conectar and Configuración divide by question, not by tidiness**
-  (2026-09-14). Decided while planning the bills screen, because the obvious
-  reading — "Configuración is where settings go" — would have moved working
-  screens around for nothing. **Perfil is who you are**: name, email, password,
-  which channel gets your alerts, signing out. **Conectar is where the data
-  comes in**: the forwarding address and the approved senders, tied to the
+  (2026-09-14; Configuración built 2026-12-27). The obvious reading —
+  "Configuración is where settings go" — would have moved working screens
+  around for nothing. **Perfil is who you are**: name, email, password, which
+  Telegram gets your alerts, signing out. **Conectar is where the data comes
+  in**: the forwarding address and the approved senders, tied to the
   onboarding step counter, which is why pulling them into a settings screen
   would break the "connect your bank" thread. **Configuración is how the app
-  computes and talks to you** — and today that is almost empty, which is the
-  real finding: the only setting that exists and has no home is the display
-  timezone, and it is not even per-user yet (`ALERTS_DISPLAY_TIMEZONE` is one
+  computes and talks to you.** It waited until one kind of alert had become
+  three and the Telegram card could no longer hold "what to announce" beside
+  "where to send it"; that split is the line between it and Perfil. The
+  preferences belong to the channel, so without a Telegram the screen has
+  nothing to save: it says so and offers to connect one, rather than showing
+  switches that do nothing. It is reached beside the account — the rail's foot
+  and the «Más» sheet — and is not a section in `DESTINATIONS`: those are
+  places you go to look at money, and settings are not one. Still
+  missing there: deleting your account, designed but not built, and the
+  display timezone, which is not per-user yet (`ALERTS_DISPLAY_TIMEZONE` is one
   value for the whole deployment, and Financial's endpoints take it as a query
-  default). Deleting your account is the other thing a reader expects there
-  and that does not exist in any form; exporting does since 2026-09-30, but
-  from Transacciones, beside the filters that decide what goes into the file. So the
-  screen stays announced and unbuilt on purpose: it earns its place when E2 and
-  E4 turn one kind of alert into three and the Telegram card can no longer hold
-  "what to announce" beside "where to send it". Categories stay inside
-  Comercios, next to where they are used; a link is the most Configuración
-  should have.
+  default). Exporting stays in Transacciones, beside the filters that decide
+  what goes into the file. Categories stay inside Comercios, next to where they
+  are used; a link is the most Configuración should have.
 
 - **A static SPA, not a server-rendered framework.** Vite + React +
   TypeScript, built to static files. Next.js was the reflex and was rejected:

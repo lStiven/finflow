@@ -161,7 +161,7 @@ class LoginUseCase:
         hashed = user.password_hash if user is not None else self._decoy_hash
         password_matches = self._hasher.verify(command.password, hashed)
 
-        if user is None or not password_matches:
+        if user is None or user.is_closed or not password_matches:
             raise InvalidCredentialsError("Invalid email or password")
 
         return LoginResult(
@@ -247,6 +247,7 @@ class AuthenticateUseCase:
 
         if (
             user is None
+            or user.is_closed
             or user.id != claims.user_id
             or user.credential_version != claims.credential_version
         ):
@@ -282,7 +283,7 @@ def _load_own_account(
     """
     user = repository.find_by_email(caller.email)
 
-    if user is None or user.id != caller.user_id:
+    if user is None or user.is_closed or user.id != caller.user_id:
         raise UserNotFoundError("No account found for this token")
 
     return user

@@ -256,6 +256,15 @@ class DynamoDBRecipients:
             },
         )
 
+    def forget(self, user_id: UserId) -> None:
+        self._client.delete_item(
+            TableName=self._table_name,
+            Key={
+                PARTITION_KEY: {"S": RECIPIENTS_PARTITION},
+                SORT_KEY: {"S": f"{USER_PREFIX}{user_id.value}"},
+            },
+        )
+
     def everyone(self) -> Sequence[UserId]:
         request: QueryInputTypeDef = {
             "TableName": self._table_name,

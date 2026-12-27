@@ -69,6 +69,18 @@ LATER = PosixTime.from_datetime(datetime(2026, 5, 22, 9, 15, tzinfo=UTC))
 # Local doubles, like every other suite here: a fake shared between two of them
 # stops standing in for one repository and becomes a second implementation to
 # keep in step.
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_id: dict[str, Account] = {}
@@ -241,11 +253,13 @@ class Workbench:
             accounts=accounts,
             ledger=ledger,
             event_publisher=events,
+            erased=NobodyErased(),
         )
         self.record_transfer = RecordTransferUseCase(
             accounts=accounts,
             ledger=ledger,
             event_publisher=events,
+            erased=NobodyErased(),
         )
 
     def balance_of(self, account: Account) -> Decimal:

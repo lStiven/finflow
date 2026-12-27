@@ -34,6 +34,9 @@ describe("las secciones del teléfono", () => {
     for (const destination of DESTINATIONS) {
       expect(destination.to).toBeTruthy();
     }
+  });
+
+  it("deja Configuración junto a la cuenta, no entre las secciones", () => {
     expect(DESTINATIONS.map((d) => d.label)).not.toContain("Configuración");
   });
 
@@ -61,8 +64,9 @@ describe("dónde estoy, según la barra", () => {
     }
   });
 
-  it("da por suyas la cuenta y las guías, que tampoco están en la barra", () => {
+  it("da por suyas la cuenta, su configuración y las guías", () => {
     expect(inSheet("/perfil")).toBe(true);
+    expect(inSheet("/configuracion")).toBe(true);
     expect(inSheet("/guias")).toBe(true);
     expect(inSheet("/conectar")).toBe(true);
   });
@@ -94,6 +98,7 @@ describe("la única marca de dónde estoy", () => {
   it("cae en «Más» para todo lo que la barra no muestra", () => {
     for (const { to } of OVERFLOW) expect(barCell(to)).toBe(BAR_SIZE);
     expect(barCell("/perfil")).toBe(BAR_SIZE);
+    expect(barCell("/configuracion")).toBe(BAR_SIZE);
   });
 
   it("enciende la entrada de la guía solo por lo que dice llamarse", () => {
@@ -106,6 +111,7 @@ describe("la única marca de dónde estoy", () => {
 
   it("no marca nada donde el panel no tiene fila", () => {
     expect(railRow("/perfil", false)).toBe(-1);
+    expect(railRow("/configuracion", false)).toBe(-1);
     expect(railRow("/cuentas-de-alguien", false)).toBe(-1);
   });
 });

@@ -44,7 +44,7 @@
         "type": "string"
       },
       "AccountKindOption": {
-        "description": "An account kind, which side it lands on, and whether it is counted.\n\n`category` is derived from the kind and never chosen, so a client can\ngroup the dropdown — and say \"money you owe\" against a balance — without\nduplicating the rule that decides it.\n\n`informational` is the other half of that: a loan and a mortgage keep a\nbalance and a schedule of their own and take part in no total, so a form\ncan say so while somebody is choosing rather than leaving them to notice\nthat their net worth did not move.",
+        "description": "An account kind, which side it lands on, and whether it is counted.\n\n`category` is derived from the kind and never chosen, so a client can\ngroup the dropdown — and say \"money you owe\" against a balance — without\nduplicating the rule that decides it.\n\n`informational` is the other half of that: an account that keeps a balance\nof its own and takes part in no total. No kind offered today is one.",
         "properties": {
           "category": {
             "title": "Category",
@@ -2074,6 +2074,21 @@
         "title": "DeclareTransferPayload",
         "type": "object"
       },
+      "DeleteAccountPayload": {
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "DeleteAccountPayload",
+        "type": "object"
+      },
       "DeletedCategoryResponse": {
         "description": "What was removed, and how much moved with it.",
         "properties": {
@@ -2457,13 +2472,6 @@
             "title": "Account Scopes",
             "type": "array"
           },
-          "amortization_styles": {
-            "items": {
-              "$ref": "#/components/schemas/CatalogOption"
-            },
-            "title": "Amortization Styles",
-            "type": "array"
-          },
           "charge_bases": {
             "items": {
               "$ref": "#/components/schemas/CatalogOption"
@@ -2580,7 +2588,6 @@
           "transfer_views",
           "rate_bases",
           "charge_bases",
-          "amortization_styles",
           "transfer_roles"
         ],
         "title": "FinancialCatalogResponse",
@@ -3609,115 +3616,6 @@
         "title": "LoanScheduleResponse",
         "type": "object"
       },
-      "LoanTermsPayload": {
-        "description": "What a loan costs, so what is owed can be more than what is unpaid.\n\nNone of it can be read from a bank alert: an alert says a payment was\nmade, never what the payment was made of. Paying 2 000 000 against\n60 000 000 does not leave 58 000 000, because the month charged interest\nfirst and the insurance after it.\n\nAmounts are bare figures in the account's own currency, like the credit\nlimit and the restated balance — asking a caller to restate the currency\nonly creates a way to get it wrong.\n\n`accrue_from` is where the arithmetic starts. **Left out it means today**,\nwhich is right for the ordinary case: somebody declaring a mortgage they\nhave paid for three years states the balance their bank shows, and that\nfigure already contains those three years of interest. Send the\ndisbursement date instead — with the amount disbursed as the opening\nbalance — to have the history rebuilt from the beginning.",
-        "properties": {
-          "accrue_from": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Accrue From"
-          },
-          "charges": {
-            "items": {
-              "$ref": "#/components/schemas/ChargePayload"
-            },
-            "maxItems": 12,
-            "title": "Charges",
-            "type": "array"
-          },
-          "disbursed_on": {
-            "format": "date",
-            "title": "Disbursed On",
-            "type": "string"
-          },
-          "installment": {
-            "anyOf": [
-              {
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Installment"
-          },
-          "installment_covers_charges": {
-            "default": false,
-            "title": "Installment Covers Charges",
-            "type": "boolean"
-          },
-          "payment_day": {
-            "anyOf": [
-              {
-                "maximum": 31.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payment Day"
-          },
-          "principal": {
-            "anyOf": [
-              {
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Principal"
-          },
-          "rate": {
-            "$ref": "#/components/schemas/RatePayload"
-          },
-          "statement_day": {
-            "maximum": 31.0,
-            "minimum": 1.0,
-            "title": "Statement Day",
-            "type": "integer"
-          },
-          "style": {
-            "$ref": "#/components/schemas/AmortizationStyle",
-            "default": "french"
-          },
-          "term_months": {
-            "maximum": 600.0,
-            "minimum": 1.0,
-            "title": "Term Months",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rate",
-          "disbursed_on",
-          "term_months",
-          "statement_day"
-        ],
-        "title": "LoanTermsPayload",
-        "type": "object"
-      },
       "LoanTermsResponse": {
         "properties": {
           "charges": {
@@ -4248,7 +4146,7 @@
         "type": "string"
       },
       "OpenAccountPayload": {
-        "description": "Declare an account.\n\nGive it an instrument and every alert arriving under that bank and those\nlast four digits lands here — including the ones that already arrived and\nhave been waiting. Leave it out for what never emails: cash, a mortgage.",
+        "description": "Declare an account.\n\nGive it an instrument and every alert arriving under that bank and those\nlast four digits lands here — including the ones that already arrived and\nhave been waiting. Leave it out for what never emails, like cash.\n\n`loan` and `mortgage` are withdrawn for now and answer 400: the catalogue\nlists the kinds that can be declared.",
         "properties": {
           "bank": {
             "anyOf": [
@@ -7259,64 +7157,6 @@
           }
         ],
         "summary": "Set Investment Terms",
-        "tags": [
-          "financial"
-        ]
-      }
-    },
-    "/financial/accounts/{account_id}/loan": {
-      "put": {
-        "description": "State what this loan costs: the rate, the term, the cut, the insurance.\n\nOnly a loan or a mortgage takes these. A credit card is deliberately left\nout even though it charges interest too: its interest is charged on\nwhatever part of the statement went unpaid, which nothing in this app\nknows, and posting a month of it would invent a debt for everybody who\npays their card in full.\n\nPUT because the body carries the whole fact — sending it again replaces\nthe terms rather than merging into them. Every period already posted stays\nexactly as it was: a rate corrected today did not change what last March\nactually charged.",
-        "operationId": "set_loan_terms_financial_accounts__account_id__loan_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "title": "Account Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoanTermsPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Set Loan Terms",
         "tags": [
           "financial"
         ]
@@ -10409,6 +10249,51 @@
           }
         ],
         "summary": "Update Profile",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/identity/me/deletion": {
+      "post": {
+        "description": "Close the caller's account and start deleting everything of theirs.\n\n202 because only the closing happens here: every session ends, and nobody\ncan log in or reset the password. The data goes in the following half\nhour or so, and the email stays taken until then. There is no way back.\n\nThe password is asked for again, and wrong ones are counted at the same\ndoor as when changing it: both are the same guess at the same secret, and\ntwo doors would mean twice the attempts.",
+        "operationId": "delete_account_identity_me_deletion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Account",
         "tags": [
           "identity"
         ]

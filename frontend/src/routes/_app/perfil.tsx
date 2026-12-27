@@ -28,7 +28,7 @@ function ProfileScreen() {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <PageHeader
         title="Tu cuenta"
-        lead="Cómo te llamamos, cómo te avisamos y con qué contraseña entras."
+        lead="Cómo te llamamos, a qué Telegram te escribimos y con qué contraseña entras."
       />
 
       <NameCard profile={profile} />

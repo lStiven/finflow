@@ -25,6 +25,9 @@ from personal_finance.contexts.merchant.infrastructure.persistence.dynamodb impo
     DynamoDBMerchantRepository,
     DynamoDBProcessedEventStore,
 )
+from personal_finance.contexts.merchant.infrastructure.persistence.erasure import (
+    DynamoDBErasedUsers,
+)
 from personal_finance.shared.infrastructure.aws.session import (
     get_dynamodb_client,
     get_sqs_client,
@@ -72,6 +75,10 @@ def build_worker() -> SQSMerchantWorker:
                 table_name=table_name,
             ),
             event_publisher=build_merchant_event_publisher(),
+            erased=DynamoDBErasedUsers(
+                client=get_dynamodb_client(),
+                table_name=table_name,
+            ),
             advisor=advisor,
             # So the model may answer with a category this user wrote, which
             # is the only way anything ever lands in one automatically.

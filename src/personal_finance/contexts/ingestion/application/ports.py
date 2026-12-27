@@ -236,9 +236,8 @@ class IngestMailboxReader(Protocol):
 
     Unlike a user's personal mailbox, this one exists for exactly this
     purpose, so there is no per-user permission to model here: one
-    implementation, one account. Strictly read-only in the same spirit as
-    everything else in this context — it never deletes a message, only marks
-    each one handled once `ack` is called for it.
+    implementation, one account. It marks each message handled once `ack` is
+    called for it, and deletes only what belongs to nobody, through `discard`.
     """
 
     def fetch_new(self) -> Sequence[InboundEmail]:
@@ -253,6 +252,28 @@ class IngestMailboxReader(Protocol):
         message. Called only for messages already durably recorded —
         acknowledging first and recording second would let a crash in
         between lose one for good.
+        """
+        ...
+
+    def discard(self, emails: Sequence[InboundEmail]) -> None:
+        """Move these messages to the trash, where Gmail keeps them 30 days."""
+        ...
+
+
+class UserMail(Protocol):
+    """One person's mail inside the accounts this deployment owns."""
+
+    def erase(
+        self,
+        user_id: UserId,
+        *,
+        contact: EmailAddress | None,
+        deadline: PosixTime,
+    ) -> bool:
+        """Move to the trash what reached their forwarding address and, when
+        `contact` is known, what was sent to that address.
+
+        Whether nothing is left. Safe to repeat.
         """
         ...
 
@@ -384,4 +405,13 @@ class ForwardingConfirmer(Protocol):
         Returns rather than raises on a refusal: a link that has expired or
         was already used is a normal outcome, not a failure of the poll.
         """
+        ...
+
+
+class UserData(Protocol):
+    """Everything this context holds about one person."""
+
+    def erase(self, user_id: UserId, *, deadline: PosixTime) -> bool:
+        """Delete all of it. Whether nothing is left; False when the deadline
+        came first."""
         ...

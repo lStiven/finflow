@@ -24,6 +24,9 @@ from personal_finance.contexts.alerts.infrastructure.persistence.dynamodb import
     DynamoDBAlertChannelRepository,
     DynamoDBDeliveryLog,
 )
+from personal_finance.contexts.alerts.infrastructure.persistence.erasure import (
+    DynamoDBErasedUsers,
+)
 from personal_finance.contexts.alerts.infrastructure.persistence.inbox import (
     DynamoDBInbox,
     DynamoDBRecipients,
@@ -58,6 +61,7 @@ def build_worker() -> SQSAlertsWorker:
     table_name = settings.channels_table
     channels = DynamoDBAlertChannelRepository(client=dynamodb, table_name=table_name)
     deliveries = DynamoDBDeliveryLog(client=dynamodb, table_name=table_name)
+    erased = DynamoDBErasedUsers(client=dynamodb, table_name=table_name)
     inbox = DynamoDBInbox(client=dynamodb, table_name=table_name)
 
     return SQSAlertsWorker(
@@ -69,6 +73,7 @@ def build_worker() -> SQSAlertsWorker:
             # The same builder the webhook uses, so a message sent by the
             # worker and the hello sent at linking go out the same way.
             sender=build_message_sender(),
+            erased=erased,
             budgets=build_budget_standings(timezone=settings.display_timezone),
             inbox=inbox,
             recipients=DynamoDBRecipients(client=dynamodb, table_name=table_name),
@@ -80,6 +85,7 @@ def build_worker() -> SQSAlertsWorker:
             inbox=inbox,
             contacts=build_account_contacts(),
             mailer=build_account_mailer(),
+            erased=erased,
         ),
     )
 

@@ -32,6 +32,9 @@ from personal_finance.contexts.financial.infrastructure.persistence.dynamodb imp
     DynamoDBScheduledBillRepository,
     DynamoDBTransactionLedger,
 )
+from personal_finance.contexts.financial.infrastructure.persistence.erasure import (
+    DynamoDBErasedUsers,
+)
 from personal_finance.shared.infrastructure.aws.session import (
     get_dynamodb_client,
     get_sqs_client,
@@ -63,6 +66,7 @@ def build_worker() -> SQSFinancialWorker:
     accounts = DynamoDBAccountRepository(client=dynamodb, table_name=table_name)
     ledger = DynamoDBTransactionLedger(client=dynamodb, table_name=table_name)
     events = build_financial_event_publisher()
+    erased = DynamoDBErasedUsers(client=dynamodb, table_name=table_name)
     bills = DynamoDBScheduledBillRepository(client=dynamodb, table_name=table_name)
 
     return SQSFinancialWorker(
@@ -72,6 +76,7 @@ def build_worker() -> SQSFinancialWorker:
             accounts=accounts,
             ledger=ledger,
             event_publisher=events,
+            erased=erased,
         ),
         # The same queue carries both: one rule, two detail types, because a
         # transfer and a purchase both end as rows on the same balances.
@@ -79,6 +84,7 @@ def build_worker() -> SQSFinancialWorker:
             accounts=accounts,
             ledger=ledger,
             event_publisher=events,
+            erased=erased,
         ),
         # Match only, as each movement lands; built like the bills screen's
         # sweep so the two can never disagree about what pays a charge.

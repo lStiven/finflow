@@ -10,6 +10,7 @@ either, it only drives the read/ack loop around it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import dataclasses
 import enum
 import logging
@@ -27,6 +28,7 @@ from personal_finance.contexts.ingestion.application.ports import (
     IngestMailboxReader,
     UserInboxRepository,
 )
+from personal_finance.contexts.ingestion.domain.forwarding import is_alias
 from personal_finance.contexts.ingestion.domain.forwarding_confirmation import (
     GOOGLE_FORWARDING_SENDER,
     ForwardingConfirmation,
@@ -177,6 +179,10 @@ class PollResult:
     # acknowledged so they do not come round again. A steady trickle here is
     # somebody trying to route their mail through this deployment.
     unclaimed_confirmations: int = 0
+    # Of the ones above, those that were addressed to nobody's alias and went
+    # to the trash: usually a person who deleted their account and whose Gmail
+    # still forwards.
+    discarded: int = 0
 
 
 class PollIngestMailboxUseCase:
@@ -190,6 +196,12 @@ class PollIngestMailboxUseCase:
     deliberately left off that batch: it stays looking new, so a transient
     failure on one message costs a retry next poll rather than the rest of
     the batch behind it.
+
+    Mail for an alias nobody owns is moved to the trash instead of being
+    acknowledged: it is somebody's bank mail, and there is no longer anybody
+    here to keep it for. `discard_unowned` turns that off where not knowing an
+    alias proves nothing — a developer's machine reading a mailbox whose
+    owners live in another deployment's tables.
     """
 
     def __init__(
@@ -198,10 +210,16 @@ class PollIngestMailboxUseCase:
         reader: IngestMailboxReader,
         receive_use_case: ReceiveBankNotificationUseCase,
         confirm_use_case: ConfirmForwardingUseCase,
+        inbox_repository: UserInboxRepository,
+        base_address: EmailAddress,
+        discard_unowned: bool,
     ) -> None:
         self._reader = reader
         self._receive_use_case = receive_use_case
         self._confirm_use_case = confirm_use_case
+        self._inbox_repository = inbox_repository
+        self._base_address = base_address
+        self._discard_unowned = discard_unowned
 
     def execute(self) -> PollResult:
         emails = self._reader.fetch_new()
@@ -321,7 +339,23 @@ class PollIngestMailboxUseCase:
 
             handled.append(email)
 
-        self._reader.ack(handled)
+        settled: list[InboundEmail] = []
+        unowned: list[InboundEmail] = []
+
+        for email in handled:
+            try:
+                (unowned if self._is_unowned(email) else settled).append(email)
+            except Exception:
+                # Not knowing is no reason to delete, nor to call it handled:
+                # recording is idempotent, so the next poll can ask again.
+                _logger.exception(
+                    "could not tell whose an ingest message is; left unacknowledged",
+                    extra={"message_id": email.message_id.value},
+                )
+                failed += 1
+
+        self._reader.ack(settled)
+        discarded = self._discard(unowned)
 
         return PollResult(
             fetched=len(emails),
@@ -332,4 +366,37 @@ class PollIngestMailboxUseCase:
             confirmations=confirmations,
             refused_confirmations=refused_confirmations,
             unclaimed_confirmations=unclaimed_confirmations,
+            discarded=discarded,
+        )
+
+    def _discard(self, unowned: Sequence[InboundEmail]) -> int:
+        """How many went to the trash: all of them, or none.
+
+        A mailbox that refuses must not stop everybody's intake. Left unread
+        they would come back in every poll, a longer list each time, so they
+        are settled where they are and the log says why.
+        """
+        try:
+            self._reader.discard(unowned)
+        except Exception:
+            _logger.exception(
+                "could not move mail for nobody to the trash; left in the mailbox",
+                extra={"messages": len(unowned)},
+            )
+            self._reader.ack(unowned)
+
+            return 0
+
+        return len(unowned)
+
+    def _is_unowned(self, email: InboundEmail) -> bool:
+        """Whether this was sent to an alias of the mailbox with no owner.
+
+        Only aliases: mail to the bare address is the account's own — Google's
+        security notices among it — and stays.
+        """
+        return (
+            self._discard_unowned
+            and is_alias(email.recipient, base=self._base_address)
+            and self._inbox_repository.find_by_address(email.recipient) is None
         )

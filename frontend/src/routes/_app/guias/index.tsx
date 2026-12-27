@@ -30,6 +30,7 @@ import {
   Receipt,
   Scale,
   Send,
+  SlidersHorizontal,
   Tag,
   Target,
   Unlink,
@@ -84,7 +85,7 @@ export const Route = createFileRoute("/_app/guias/")({
 const OPEN_MS = 380;
 
 type Icon = ComponentType<{ className?: string }>;
-type Topic = "setup" | "accounts" | "spending" | "credit" | "alerts";
+type Topic = "setup" | "accounts" | "spending" | "investments" | "alerts";
 
 function GuidesScreen() {
   const setup = useSetup();
@@ -221,16 +222,15 @@ function GuidesScreen() {
         </TopicCard>
 
         <TopicCard
-          id="credit"
+          id="investments"
           icon={Percent}
           glow="cyan"
-          title="Créditos e inversiones"
-          blurb="Por qué pagar 2 millones no baja la deuda 2 millones, y qué datos lo calculan bien."
-          open={open === "credit"}
-          onToggle={(head) => toggle("credit", head)}
-          story="cuota"
+          title="Inversiones"
+          blurb="Cómo rinde un CDT, y qué hacer con lo que no tiene tasa."
+          open={open === "investments"}
+          onToggle={(head) => toggle("investments", head)}
           footer={
-            <FootLink to={<Link to="/guias/prestamos-e-inversiones" />}>
+            <FootLink to={<Link to="/guias/inversiones" />}>
               <BookOpen className="size-3.5" aria-hidden />
               Leer la guía
             </FootLink>
@@ -239,14 +239,14 @@ function GuidesScreen() {
           <Row
             to={<Link to="/cuentas" />}
             icon={Landmark}
-            title="Registrar las condiciones de un crédito"
-            line="La tasa, el día de corte y los seguros, desde su cuenta."
+            title="Registrar las condiciones de una inversión"
+            line="La tasa, el día de corte y la retención, desde su cuenta."
           />
           <Row
-            to={<Link to="/guias/prestamos-e-inversiones" />}
+            to={<Link to="/guias/inversiones" />}
             icon={Percent}
-            title="Mi crédito baja menos de lo que pago"
-            line="Por qué, y qué datos lo calculan bien."
+            title="Mi inversión no tiene tasa fija"
+            line="Escribes cuánto vale hoy, y la diferencia queda registrada."
           />
         </TopicCard>
 
@@ -268,8 +268,14 @@ function GuidesScreen() {
           <Row
             to={<Link to="/perfil" />}
             icon={Send}
-            title="Conectar o ajustar Telegram"
+            title="Conectar o desvincular Telegram"
             line="Desde Perfil, con un toque."
+          />
+          <Row
+            to={<Link to="/configuracion" />}
+            icon={SlidersHorizontal}
+            title="Elegir qué te avisa"
+            line="Movimientos, resumen de la semana, facturas y el monto mínimo."
           />
           <Row
             to={<Link to="/guias/avisos" />}

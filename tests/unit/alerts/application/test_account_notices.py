@@ -44,6 +44,18 @@ PAUSE = ModelPause(
 )
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class Channels:
     """Read-only: the notice never changes a channel."""
 
@@ -200,6 +212,7 @@ def _use_case(
         inbox=inbox or Inbox(),
         contacts=Contacts(contact),
         mailer=mailer or Mailer(),
+        erased=NobodyErased(),
     )
 
 

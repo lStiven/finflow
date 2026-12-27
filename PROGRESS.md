@@ -42,13 +42,7 @@ Todo el backend de la versión 1 está terminado y probado:
   el otro banco sí avisó, o la app escribe el abono en la cuenta que elijas.
   La pantalla lo propone cuando el banco del correo es el de una cuenta tuya,
   y se puede deshacer.
-- **Los créditos se cobran solos lo que el mes les cobra.** Con la tasa, el día
-  de corte, la cuota y los seguros declarados, cada corte cerrado deja escritos
-  los intereses y cada seguro como movimientos con nombre. Pagar 2.000.000 sobre
-  60.000.000 deja 58.920.622,87, no 58.000.000. Un préstamo o una hipoteca se
-  **vigilan pero no se suman**: quedan fuera del patrimonio y de todos los
-  totales. Una tarjeta sí cuenta: lo que debe *es* el gasto del mes.
-- **Las inversiones sí suman al patrimonio**, a diferencia de los créditos: un
+- **Las inversiones suman al patrimonio**: un
   CDT acumula su rendimiento y retiene; un fondo sin tasa se valora a mano y la
   diferencia queda como movimiento, para que la ganancia se vea como ingreso en
   lugar de aparecer de la nada en el saldo.
@@ -60,11 +54,13 @@ Todo el backend de la versión 1 está terminado y probado:
   categoría, un comercio o un día filtra toda la pantalla; abre como se dejó y
   guarda vistas con nombre, en cada dispositivo. Cada bloque carga por su cuenta.
 - **Los avisos salen de la app.** Quien quiera conecta su Telegram desde
-  Perfil con un toque —se abre el bot, se pulsa Empezar, y listo: no hay que
-  buscar ningún identificador ni teclear ningún código— y a partir de ahí cada
+  Perfil o Configuración con un toque —se abre el bot, se pulsa Empezar, y
+  listo: no hay que buscar ningún identificador ni teclear ningún código— y a
+  partir de ahí cada
   movimiento le llega al teléfono segundos después, venga del correo del banco
-  o escrito a mano. Se puede apagar, y se le puede poner un mínimo para que un
-  café no gaste la atención que necesita un cargo grande. Los intereses que la
+  o escrito a mano. En **Configuración** se elige qué llega —movimientos, resumen
+  de la semana, facturas— y desde qué monto, para que un café no gaste la
+  atención que necesita un cargo grande. Los intereses que la
   propia aplicación calcula no se avisan: llegan de a cuatro cuando alguien
   abre la pantalla del crédito, y avisarlos es lo que hace que se apaguen los
   avisos de verdad.
@@ -164,17 +160,16 @@ Todo el backend de la versión 1 está terminado y probado:
 Los comercios se normalizan aparte: el texto del banco se convierte en un
 comercio con nombre y categoría, y hay una pantalla para revisar y corregir.
 
-**Estado técnico:** 88 operaciones de API en cinco contextos, ocho procesos en
-la nube, 2843 pruebas de Python y 892 del frontend, todas en verde, y quince
+**Estado técnico:** 91 operaciones de API en cinco contextos, nueve procesos en
+la nube, 2931 pruebas de Python y 893 del frontend, todas en verde, y dieciséis
 e2e en el navegador (`just e2e`); contadas el 2026-12-27. El contrato de la API y los tipos del
 frontend están sincronizados.
 
-**Pantallas:** veintidós —la última, `/guias/flujos`, el 2026-10-10—, y están todas menos una. Resumen, Transacciones (incluido crear,
-trasladar y borrar), Cuentas (con la pantalla de financiación y su tabla de
-amortización), Comercios, Reportes, Perfil, la guía para conectar el banco y las
+**Pantallas:** veinticuatro —la última, `/configuracion`, el 2026-12-27—, y no
+falta ninguna; a Configuración le falta una parte (ver «Lo siguiente»).
+Resumen, Transacciones (incluido crear, trasladar y borrar), Cuentas (con la pantalla de condiciones de una inversión), Comercios, Reportes, Perfil, la guía para conectar el banco y las
 cuatro guías, más **Facturas** desde el 2026-09-14 y **Presupuestos** desde el
-2026-09-18. La única entrada del menú anunciada sin pantalla es
-**Configuración**.
+2026-09-18.
 Las dieciocho se revisaron una por una en un navegador el 2026-09-03, y las
 cifras se comprobaron contra la API. La diecinueve, la guía de avisos, se
 revisó el 2026-09-14. Facturas se revisó en el navegador el 2026-09-14, con
@@ -185,8 +180,9 @@ y a 320, 390 y 1280 px.
 320, 360, 390, 430, 768, 1024 y 1440 px, y con el teléfono acostado: ninguna
 pantalla se va de lado, y a todas las secciones se llega sin escribir la
 dirección. Abajo de 1024 px la barra inferior lleva Resumen, Transacciones,
-Cuentas y **Más**, que abre el resto —Reportes, Comercios, Guías, la cuenta y
-cerrar sesión—; de 1024 para arriba, la columna de la izquierda de siempre.
+Cuentas y **Más**, que abre el resto —Reportes, Comercios, Guías, la cuenta,
+Configuración y cerrar sesión—; de 1024 para arriba, la columna de la izquierda
+de siempre.
 
 ## Lo publicado, medido el 2026-12-27
 
@@ -210,32 +206,31 @@ AWS (ver Trabas).
 
 ## Lo siguiente, en orden
 
-1. **Comprobar en producción lo que el pipeline no hace.** Nadie ha confirmado
-   ninguna de las tres:
+1. **Comprobar en producción lo que el pipeline no hace.** Telegram ya está: el
+   webhook quedó registrado y sin errores (2026-12-27). Faltan dos:
    - `just llm-limit-put production 20`: sin ese parámetro, todo correo que
      vaya al modelo termina en la DLQ, y el código que lo lee ya está publicado.
-   - Los dos secretos del bot (`finflow_v2_bot`) y
-     `just telegram-webhook-prod <ApiUrl>/alerts/telegram/webhook`: sin lo
-     último, vincular parece funcionar y no pasa nada
-     ([docs/alerts.md](docs/alerts.md)).
    - Borrar el índice viejo `by_user` de la tabla de notificaciones.
 
 2. **Publicar el aviso previo de facturas.** En `dev`, con PR abierto a
    `master`. Trae una función nueva, `BillRemindersFunction`, todos los días a
    las 8:00: confirmar que el despliegue la crea y que corre a la mañana.
 
-3. **Nada agenda el cobro mensual de los créditos.** Hoy los intereses se
-   registran cuando alguien abre la pantalla del crédito y pulsa *Actualizar*.
+3. **Nada agenda el abono mensual de las inversiones.** Hoy los rendimientos se
+   registran cuando alguien abre la pantalla de la inversión y pulsa *Actualizar*.
    Mientras tanto el saldo se queda atrás, y la propia pantalla lo dice ("Hay 4
-   cortes sin registrar"). Ya existe una operación que barre todas las cuentas de
+   cortes sin abonar"). Ya existe una operación que barre todas las cuentas de
    un usuario de una vez; falta el disparador diario en la nube. Alerts ya
    recorre a los suyos cada mañana, pero su lista es de quien tuvo movimientos:
    Financial necesita la propia.
 
-4. **La pantalla de Configuración**, la última que falta. Es «cómo calcula y
-   cómo te habla la app», no un cajón de ajustes: qué avisos quieres (ya son
-   tres tipos, hoy en la tarjeta de Telegram de Perfil), tu zona horaria (hoy
-   una sola para todos) y borrar tu cuenta, que no existe.
+4. **Configuración: publicar la 2 y diseñar la 3.** La 1 (qué avisos quieres) está
+   en `dev` local sin subir, y la 2, **borrar tu cuenta**, terminada y sin commit.
+   Orden: mezclar el PR #26, subir a `dev` y, **antes de producción**, borrar una
+   cuenta de prueba en desarrollo: contra el Gmail real no se ha probado. En los dos
+   buzones, «Todos» y «Papelera» tienen que verse por IMAP. Por decidir: un segundo
+   correo que confirme que el borrado terminó. La 3, tu zona horaria, empieza por un
+   diseño corto y espera visto bueno.
 
 5. **Presupuestos:** periodos libres (semanal, anual, un viaje), arrastre del
    sobrante y alertas. Un tope sobre todo el mes no necesita categoría y se
@@ -254,10 +249,9 @@ AWS (ver Trabas).
   de cada uno. Compartirlos coincidiría con la intuición, pero los nombres y las
   categorías son decisiones personales, y las veces que alguien visitó un negocio
   se filtrarían a otro.
-- **A un préstamo se le puede poner cupo, y no se ve en ninguna parte.** El
-  formulario lo ofrece porque el backend lo acepta para cualquier deuda, pero la
-  barra de «disponible» solo se dibuja en una tarjeta. Es un dato que se pide y
-  no se usa.
+- **Préstamos e hipotecas están retirados por ahora** (2026-12-27): no se pueden
+  crear y su pantalla no existe. Falta decidir si vuelven, y cómo. Lo que quedó
+  y por qué está en `docs/decisions.md`.
 - **Lulo tiene plantilla a medias**: se construyó con cuatro alertas, así que una
   compra con tarjeta, un retiro o una comisión en Lulo todavía van al modelo.
 - **Falta comprobar el filtro de autorizaciones con correos reales.** Una
@@ -301,17 +295,13 @@ AWS (ver Trabas).
 
 ## Últimos trabajos terminados
 
+- 2026-12-27 — **Préstamos e hipotecas, retirados por ahora**: ni el asistente ni la
+  API los reciben, y se fueron su pantalla, su recorrido y su guía. Sin commit.
+- 2026-12-27 — **Borrar tu cuenta**, desde Configuración, con un correo que dice lo que
+  cada quien debe quitar por su lado. Suite nueva: `just e2e-borrar-cuenta`.
+- 2026-12-27 — **Configuración: qué avisos quieres.** Los interruptores y el monto
+  mínimo salen de Perfil, que se queda con conectar y desvincular Telegram.
 - 2026-12-27 — **Facturas: aviso el día antes del cobro**, por Telegram y en la
   campana. Cierra la entrega E de E2.
 - 2026-12-26 — **Reportes, rediseñado en cinco entregas.** En el PR #25. Solo
   frontend.
-- 2026-12-26 — **Conectar Telegram desde un computador que no lo tiene.** El recuadro
-  muestra un código QR para el teléfono y un botón «Copiar enlace». Solo frontend.
-- 2026-12-26 — **Perfil, Conectar, Guías y acceso: lote 6 de 6 del rediseño.** Los
-  errores van bajo su campo y nada escrito se pierde, la contraseña y los temas se
-  despliegan en su sitio, y desvincular Telegram pregunta antes. Suite nueva:
-  `just e2e-acceso`. Además, el aviso de conectar el banco ya no empuja la página y
-  un registro que falla se reintenta sin pedir otro código. Solo frontend.
-- 2026-12-26 — **Comercios: lote 5 de 6 del rediseño.** La cola se trabaja seguida
-  (la fila sale y el foco pasa a la siguiente), las categorías propias están en una
-  hoja, y la ficha de un comercio deja plegado lo que se usa poco. Solo frontend.

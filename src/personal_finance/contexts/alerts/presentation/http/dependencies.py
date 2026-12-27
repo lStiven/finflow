@@ -25,6 +25,9 @@ from personal_finance.contexts.alerts.infrastructure.persistence.dynamodb import
     DynamoDBAlertChannelRepository,
     DynamoDBChannelLinkRepository,
 )
+from personal_finance.contexts.alerts.infrastructure.persistence.erasure import (
+    DynamoDBErasedUsers,
+)
 from personal_finance.contexts.alerts.infrastructure.telegram.client import (
     LoggingMessageSender,
     TelegramMessageSender,
@@ -48,6 +51,14 @@ def build_channel_repository() -> DynamoDBAlertChannelRepository:
 @functools.lru_cache(maxsize=1)
 def build_link_repository() -> DynamoDBChannelLinkRepository:
     return DynamoDBChannelLinkRepository(
+        client=get_dynamodb_client(),
+        table_name=get_alerts_settings().channels_table,
+    )
+
+
+@functools.lru_cache(maxsize=1)
+def build_erased_users() -> DynamoDBErasedUsers:
+    return DynamoDBErasedUsers(
         client=get_dynamodb_client(),
         table_name=get_alerts_settings().channels_table,
     )

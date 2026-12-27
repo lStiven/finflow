@@ -41,6 +41,12 @@ class InMemoryUserRepository:
     def change_password(self, user: User) -> bool:
         raise NotImplementedError
 
+    def close(self, user: User) -> bool:
+        raise NotImplementedError
+
+    def delete(self, user: User) -> None:
+        raise NotImplementedError
+
 
 class DictionaryTokenIssuer:
     """Hands out opaque strings and remembers what each one claimed, so a test

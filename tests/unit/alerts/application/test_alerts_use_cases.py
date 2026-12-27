@@ -66,6 +66,18 @@ from personal_finance.shared.domain.value_objects import (
 )
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class InMemoryChannelRepository:
     def __init__(self) -> None:
         self._channels: dict[tuple[UserId, ChannelId], AlertChannel] = {}
@@ -250,6 +262,7 @@ class _World:
             hasher=hasher,
             sender=self.sender,
             publisher=self.publisher,
+            erased=NobodyErased(),
         )
         self.update = UpdateChannelPreferenceUseCase(channels=self.channels)
         self.delete = DeleteChannelUseCase(
@@ -485,7 +498,8 @@ def _deliverer(
     return DeliverMovementAlertUseCase(
         channels=world.channels,
         deliveries=world.deliveries,
-        sender=sender or world.sender,  # type: ignore[arg-type]
+        sender=sender or world.sender,  # type: ignore[arg-type],
+        erased=NobodyErased(),
     )
 
 

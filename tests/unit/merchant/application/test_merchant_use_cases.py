@@ -72,6 +72,18 @@ OTHER_USER_ID = UserId.from_string("22222222-2222-2222-2222-222222222222")
 NOW = PosixTime.from_epoch_seconds(1_700_000_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 def _key(category: MerchantCategory) -> CategoryKey:
     return CategoryKey.default(category)
 
@@ -239,6 +251,7 @@ def use_case(
         repository=repository,
         processed_events=InMemoryProcessedEventStore(),
         event_publisher=publisher,
+        erased=NobodyErased(),
     )
 
 
@@ -723,6 +736,7 @@ def _advised(
         processed_events=InMemoryProcessedEventStore(),
         event_publisher=RecordingEventPublisher(),
         advisor=advisor,
+        erased=NobodyErased(),
     )
 
 
@@ -1001,6 +1015,7 @@ def test_the_model_is_offered_the_categories_this_user_wrote(
         event_publisher=RecordingEventPublisher(),
         advisor=advisor,
         categories=catalog,
+        erased=NobodyErased(),
     ).execute(_sighting("AGROPECUARIA EL CAMPO"))
 
     offered = [choice.label for choice in advisor.seen_categories[0]]

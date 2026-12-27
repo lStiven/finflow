@@ -82,6 +82,18 @@ PAID_AT = PosixTime.from_datetime(dt.datetime(2025, 12, 30, 16, 17, tzinfo=dt.UT
 PAYMENT = "3625733.00"
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class RecordingPublisher:
     def __init__(self) -> None:
         self.events: list[Event] = []
@@ -148,6 +160,7 @@ def record(
         accounts=accounts,
         ledger=ledger,
         event_publisher=RecordingPublisher(),
+        erased=NobodyErased(),
     )
 
 

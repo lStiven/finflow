@@ -1,22 +1,9 @@
 /**
- * What a credit really costs, and what an investment really earns.
+ * What an investment really earns, cut by cut.
  *
- * This screen exists because a ledger alone lies about a loan. Somebody owing
- * 60 000 000 who pays 2 000 000 does not then owe 58 000 000: the month
- * charged interest on what was owed and the bank added the insurance the
- * credit carries, and only what survived those reduced the debt. Nothing in a
- * bank alert says any of that — an alert says a payment was made, never what
- * the payment was made of — so it is asked for here, once, and everything
- * else follows from it.
- *
- * The three things it has to answer, in this order:
- *
- * 1. **¿Cuánto debo hoy de verdad?** The balance plus the days since the cut
- *    that nobody has been charged for yet.
- * 2. **¿De qué se compone mi cuota?** The table, where the only column that
- *    matters is the one that actually lowers the debt.
- * 3. **¿Qué me están cobrando aparte?** Each insurance by name, because they
- *    are the part nobody reads and the part that makes a 19 % credit cost 23.
+ * Nothing in a bank alert says what a CDT will yield or what is withheld from
+ * it, so its terms are asked for here, once, and everything else follows. One
+ * with no agreed rate has no formula: its owner states what it is worth.
  */
 
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -30,7 +17,6 @@ import {
   Percent,
   Plus,
   RefreshCw,
-  Scale,
   Trash2,
   TrendingUp,
   TriangleAlert,
@@ -39,26 +25,20 @@ import {
 import { type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
 import { CutsTable } from "@/accounts/CutsTable";
 import {
-  AMORTIZATION_COPY,
   CHARGE_BASIS_COPY,
   type ChargeDraft,
   emptyCharge,
   emptyInvestmentDraft,
-  emptyLoanDraft,
   type FinancingField,
   type FinancingIssue,
   financingIssue,
   type InvestmentDraft,
   investmentPayload,
   isFinanceable,
-  type LoanDraft,
-  loanPayload,
   plainInvestment,
-  plainLoan,
   RATE_BASIS_COPY,
   toPercent,
   validateInvestmentDraft,
-  validateLoanDraft,
 } from "@/accounts/financing";
 import { kindCopy } from "@/accounts/kinds";
 import {
@@ -73,7 +53,6 @@ import {
   useClearFinancing,
   useRevalue,
   useSetInvestmentTerms,
-  useSetLoanTerms,
 } from "@/api/queries";
 import { CountUpMoney } from "@/components/CountUpMoney";
 import { Money } from "@/components/Money";
@@ -83,14 +62,12 @@ import { AskFirst } from "@/components/ui/AskFirst";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
-import { Explain } from "@/components/ui/Explain";
 import { Failure } from "@/components/ui/Failure";
 import { Field } from "@/components/ui/Field";
 import { Said } from "@/components/ui/Said";
 import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
 import { Working } from "@/components/ui/Working";
-import { storyOf } from "@/guides/stories";
 import { decimalOf, formatAmountInput } from "@/lib/amount";
 import { cn } from "@/lib/cn";
 import { formatIsoDate, todayIso } from "@/lib/dates";
@@ -108,7 +85,7 @@ export const Route = createFileRoute("/_app/cuentas/$accountId/financiacion")({
     // Read with the screen so it does not open on «Calculando…». Only where
     // there are terms: without them the API answers 409. If it fails, the panel
     // says so in its place.
-    if (account.loan || account.investment) {
+    if (account.investment) {
       await context.queryClient
         .ensureQueryData(financingQuery(params.accountId, CUTS))
         .catch(() => null);
@@ -120,7 +97,7 @@ export const Route = createFileRoute("/_app/cuentas/$accountId/financiacion")({
 function FinancingScreen() {
   const { accountId } = Route.useParams();
   const { data: account } = useSuspenseQuery(accountQuery(accountId));
-  const shape = isFinanceable(account.kind);
+  const financeable = isFinanceable(account.kind);
   // Saving the terms, or dropping them, swaps the form for the figures or the
   // other way round: what did it is gone, so it is said here.
   const [said, setSaid] = useState({ text: "", count: 0 });
@@ -139,20 +116,8 @@ function FinancingScreen() {
       <div className="mb-8">
         <PageHeader
           title={account.name}
-          lead={
-            shape === "loan"
-              ? "Lo que este crédito cuesta de verdad, mes a mes."
-              : shape === "investment"
-                ? "Lo que esta inversión rinde, mes a mes."
-                : undefined
-          }
-          help={
-            shape === "loan"
-              ? LOAN_HELP
-              : shape === "investment"
-                ? INVESTMENT_HELP
-                : undefined
-          }
+          lead={financeable ? "Lo que esta inversión rinde, mes a mes." : undefined}
+          help={financeable ? INVESTMENT_HELP : undefined}
         />
       </div>
 
@@ -162,22 +127,14 @@ function FinancingScreen() {
         </div>
       ) : null}
 
-      {shape === null ? <NotFinanceable account={account} /> : null}
-      {shape === "loan" ? <LoanPanel account={account} say={say} /> : null}
-      {shape === "investment" ? <InvestmentPanel account={account} say={say} /> : null}
+      {financeable ? (
+        <InvestmentPanel account={account} say={say} />
+      ) : (
+        <NotFinanceable account={account} />
+      )}
     </>
   );
 }
-
-const LOAN_HELP: PageHelp = {
-  id: "financiacion-credito",
-  story: storyOf("cuota"),
-  points: [
-    "Cada cuota paga primero intereses y seguros; solo el resto baja la deuda.",
-    "«Actualizar» registra como movimientos los cortes que falten.",
-    "No suma a tu patrimonio: el gasto es la cuota que sale de tu cuenta.",
-  ],
-};
 
 const INVESTMENT_HELP: PageHelp = {
   id: "financiacion-inversion",
@@ -203,10 +160,9 @@ function NotFinanceable({ account }: { account: Account }) {
     <Card glow="none" className="flex flex-col gap-3">
       <p className="font-medium">Esta cuenta no lleva intereses calculados</p>
       <p className="text-muted text-sm leading-relaxed">
-        Solo los préstamos, las hipotecas y las inversiones tienen una fórmula que
-        Finflow pueda seguir mes a mes. {copy.label} no: lo que{" "}
-        {account.category === "liability" ? "debes" : "tienes"} es exactamente la suma
-        de sus movimientos.
+        Solo las inversiones tienen una fórmula que Finflow pueda seguir mes a mes.{" "}
+        {copy.label} no: lo que {account.category === "liability" ? "debes" : "tienes"}{" "}
+        es exactamente la suma de sus movimientos.
       </p>
       {account.kind === "credit_card" ? (
         <p className="text-faint text-xs leading-relaxed">
@@ -225,163 +181,7 @@ function NotFinanceable({ account }: { account: Account }) {
   );
 }
 
-/* -------------------------------------------------------------- préstamos */
-
 type Say = (text: string) => void;
-
-function LoanPanel({ account, say }: { account: Account; say: Say }) {
-  // A plain query, not a suspense one: failing costs these figures, and not the
-  // way to correct what was declared.
-  const terms = account.loan ?? null;
-  const financing = useQuery({
-    ...financingQuery(account.id, CUTS),
-    enabled: terms !== null,
-  });
-
-  const saved = () => say("Condiciones guardadas.");
-
-  if (terms === null) return <LoanForm account={account} onSaved={saved} />;
-  if (financing.data === undefined) return <Waiting financing={financing} />;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <LoanFigures account={account} financing={financing.data} />
-      <AccrueCard account={account} due={financing.data.periods_due} shape="loan" />
-      <Schedule financing={financing.data} account={account} />
-      <TermsSummary account={account} />
-      <FoldedForm summary="Corregir las condiciones del crédito">
-        {(close) => (
-          <LoanForm
-            account={account}
-            compact
-            onSaved={() => {
-              close();
-              saved();
-            }}
-          />
-        )}
-      </FoldedForm>
-      <ClearRow
-        account={account}
-        onCleared={() => say("Ya no se calculan intereses en esta cuenta.")}
-      />
-      <GuideLink />
-    </div>
-  );
-}
-
-/**
- * The three numbers somebody came here for.
- *
- * `payoff` is the one that does not exist anywhere else: the balance plus the
- * days since the cut that have accrued and not yet been charged. It is what
- * cancelling today would take, and it is always larger than the balance the
- * accounts screen shows — which is why it says so out loud.
- */
-function LoanFigures({
-  account,
-  financing,
-}: {
-  account: Account;
-  financing: Financing;
-}) {
-  const next = financing.schedule?.payments[0];
-
-  return (
-    <>
-      <section aria-label="Tu deuda hoy" className="grid gap-3 sm:grid-cols-3">
-        <StatTile
-          label="Saldo registrado"
-          icon={Wallet}
-          hue="accent"
-          caption={
-            <span className="text-faint">
-              Fuera de tu patrimonio, a propósito: esto lo sigues, no lo suma Finflow.
-            </span>
-          }
-        >
-          <CountUpMoney
-            amount={account.balance}
-            from={account.balance}
-            currency={account.currency}
-            tone="negative"
-          />
-        </StatTile>
-
-        <StatTile
-          label={
-            <Explain about="«Para cancelarlo hoy»" title="Para cancelarlo hoy">
-              Es el saldo registrado más los intereses de los días que van desde el
-              último corte: el banco todavía no los ha cobrado, pero los pediría.
-            </Explain>
-          }
-          icon={Scale}
-          hue="violet"
-          caption={
-            isZero(financing.pending_interest) ? (
-              <span className="text-faint">Sin intereses pendientes de cobrar.</span>
-            ) : (
-              <span className="text-faint">
-                Incluye{" "}
-                <Money
-                  amount={financing.pending_interest}
-                  currency={account.currency}
-                  size="sm"
-                  className="text-text text-xs"
-                />{" "}
-                de intereses corridos desde el último corte.
-              </span>
-            )
-          }
-        >
-          {financing.payoff === null ? (
-            <p className="text-muted">Nada pendiente</p>
-          ) : (
-            <CountUpMoney
-              amount={financing.payoff}
-              from={financing.payoff}
-              currency={account.currency}
-              tone="negative"
-            />
-          )}
-        </StatTile>
-
-        <StatTile
-          label="Próxima cuota"
-          icon={CalendarClock}
-          hue="cyan"
-          caption={
-            financing.next_due_on === null ? undefined : (
-              <span className="text-faint">
-                Se paga el {formatIsoDate(financing.next_due_on)}. Corte el{" "}
-                {formatIsoDate(financing.next_statement_on)}.
-              </span>
-            )
-          }
-        >
-          {next === undefined ? (
-            <p className="text-muted">Sin cuotas pendientes</p>
-          ) : (
-            <Money amount={next.due} currency={account.currency} />
-          )}
-        </StatTile>
-      </section>
-
-      {financing.schedule?.negatively_amortizing ? (
-        <Card glow="accent" className="flex items-start gap-3">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-accent" />
-          <div className="text-sm leading-relaxed">
-            <p className="font-medium">La cuota no alcanza a cubrir los intereses.</p>
-            <p className="mt-1 text-muted">
-              Con esta cuota la deuda sube cada mes en vez de bajar, por mucho que la
-              pagues. Revisa la cuota o la tasa que registraste.
-            </p>
-          </div>
-        </Card>
-      ) : null}
-    </>
-  );
-}
 
 /**
  * The button that turns a closed month into rows.
@@ -392,43 +192,24 @@ function LoanFigures({
  * confirmation — and why the answer says how many it skipped rather than
  * pretending it did nothing.
  */
-function AccrueCard({
-  account,
-  due,
-  shape,
-}: {
-  account: Account;
-  due: number;
-  shape: "loan" | "investment";
-}) {
+function AccrueCard({ account, due }: { account: Account; due: number }) {
   const accrue = useAccrue(account.id);
   const posted = accrue.data?.posted.length ?? 0;
   // How many were waiting when it was pressed: by the time it answers, none is.
   const [cuts, setCuts] = useState(0);
-  const owed = shape === "loan";
 
   return (
     <Card glow="none" lift={false} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-medium">
-            {owed
-              ? "Intereses y seguros del mes"
-              : "Rendimientos y retenciones del mes"}
-          </p>
+          <p className="font-medium">Rendimientos y retenciones del mes</p>
           <p className="mt-1 max-w-lg text-muted text-sm">
-            {owed
-              ? "Cada corte queda como movimientos: los intereses y cada seguro por su nombre."
-              : "Cada corte queda como movimientos: el rendimiento y lo que te retengan."}
+            Cada corte queda como movimientos: el rendimiento y lo que te retengan.
           </p>
           <p className="mt-2 text-faint text-xs">
             {account.accrued_through == null
-              ? owed
-                ? "Todavía no se ha cobrado ningún periodo."
-                : "Todavía no se ha abonado ningún periodo."
-              : `${owed ? "Cobrado" : "Abonado"} hasta el ${formatIsoDate(
-                  account.accrued_through,
-                )}.`}
+              ? "Todavía no se ha abonado ningún periodo."
+              : `Abonado hasta el ${formatIsoDate(account.accrued_through)}.`}
           </p>
 
           {/* The one thing that makes every figure above too low, said where
@@ -439,13 +220,9 @@ function AccrueCard({
           {due > 0 ? (
             <p className="mt-2 flex items-start gap-2 text-accent text-xs leading-relaxed">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-              {owed
-                ? due === 1
-                  ? "Hay un corte sin registrar, así que el saldo de arriba está por debajo de lo real."
-                  : `Hay ${due} cortes sin registrar, así que el saldo de arriba está por debajo de lo real.`
-                : due === 1
-                  ? "Hay un corte sin abonar, así que el valor de arriba está por debajo de lo real."
-                  : `Hay ${due} cortes sin abonar, así que el valor de arriba está por debajo de lo real.`}
+              {due === 1
+                ? "Hay un corte sin abonar, así que el valor de arriba está por debajo de lo real."
+                : `Hay ${due} cortes sin abonar, así que el valor de arriba está por debajo de lo real.`}
             </p>
           ) : null}
         </div>
@@ -486,74 +263,6 @@ function accruedLine(cuts: number, posted: number): string {
     : `Al día: ${rows}.`;
 }
 
-/**
- * La tabla de amortización, and the only column anybody should read twice.
- *
- * `Capital` is what actually lowers the debt, and it is the whole reason the
- * table is here: everything else in the row is the month taking what it is
- * owed first.
- */
-function Schedule({ financing, account }: { financing: Financing; account: Account }) {
-  const schedule = financing.schedule;
-  if (schedule === null || schedule.payments.length === 0) return null;
-
-  return (
-    <Card glow="none" lift={false} className="flex flex-col gap-4">
-      <div>
-        <p className="font-medium">De qué se compone cada cuota</p>
-        <p className="mt-1 text-muted text-sm leading-relaxed">
-          Proyección desde el saldo de hoy, suponiendo que pagas puntual y no abonas de
-          más. Solo el <span className="text-text">capital</span> baja la deuda.
-        </p>
-      </div>
-
-      <CutsTable
-        rows={schedule.payments}
-        dayLabel="Se paga"
-        dayOf={(payment) => payment.due_on}
-        main={{
-          label: "Cuota",
-          cell: (payment) => figure(payment.due, account, "text-text"),
-        }}
-        parts={[
-          {
-            label: "Capital",
-            cell: (payment) => figure(payment.principal, account, "text-cyan"),
-          },
-          { label: "Interés", cell: (payment) => figure(payment.interest, account) },
-          {
-            label: "Seguros",
-            cell: (payment) => (
-              <ChargesCell charges={payment.charges} currency={account.currency} />
-            ),
-          },
-          {
-            label: "Queda debiendo",
-            cell: (payment) => figure(payment.closing_balance, account),
-          },
-        ]}
-      />
-
-      <dl className="grid gap-3 border-line border-t pt-4 text-sm sm:grid-cols-3">
-        <Total label="Intereses en el periodo" account={account}>
-          {schedule.total_interest}
-        </Total>
-        <Total label="Seguros y cobros" account={account}>
-          {schedule.total_charges}
-        </Total>
-        <div>
-          <dt className="text-muted text-xs">Se termina de pagar</dt>
-          <dd className="mt-0.5">
-            {schedule.settles_on === null
-              ? "Después de lo que se ve aquí"
-              : formatIsoDate(schedule.settles_on)}
-          </dd>
-        </div>
-      </dl>
-    </Card>
-  );
-}
-
 function figure(amount: string, account: Account, tint = "text-muted") {
   return (
     <Money
@@ -584,7 +293,7 @@ function Total({
   );
 }
 
-/** Every charge of the row, named — the part of a cuota nobody reads. */
+/** Every charge of the row, added up and named. */
 function ChargesCell({
   charges,
   currency,
@@ -630,11 +339,7 @@ function InvestmentPanel({ account, say }: { account: Account; say: Say }) {
       {terms.rate === null ? (
         <RevalueCard account={account} />
       ) : (
-        <AccrueCard
-          account={account}
-          due={financing.data.periods_due}
-          shape="investment"
-        />
+        <AccrueCard account={account} due={financing.data.periods_due} />
       )}
       <Projection financing={financing.data} account={account} />
       <TermsSummary account={account} />
@@ -892,10 +597,9 @@ function Projection({
 
 /** What was declared, in the words the bank used, so it can be checked. */
 function TermsSummary({ account }: { account: Account }) {
-  const loan = account.loan ?? null;
   const investment = account.investment ?? null;
-  const rate = loan?.rate ?? investment?.rate ?? null;
-  const charges = loan?.charges ?? investment?.charges ?? [];
+  const rate = investment?.rate ?? null;
+  const charges = investment?.charges ?? [];
 
   return (
     <Card glow="none" lift={false} className="flex flex-col gap-4">
@@ -914,43 +618,7 @@ function TermsSummary({ account }: { account: Account }) {
           </Detail>
         )}
 
-        <Detail label="Fecha de corte">
-          Día {loan?.statement_day ?? investment?.statement_day}
-        </Detail>
-
-        {loan !== null ? (
-          <>
-            <Detail label="Día de pago">Día {loan.payment_day}</Detail>
-            <Detail label="Plazo">
-              {loan.term_months} meses
-              <span className="mt-0.5 block text-faint text-xs">
-                Desembolsado el {formatIsoDate(loan.disbursed_on)} · termina el{" "}
-                {formatIsoDate(loan.matures_on)}
-              </span>
-            </Detail>
-            <Detail label="Forma de pago">
-              {AMORTIZATION_COPY[loan.style]?.label ?? loan.style}
-            </Detail>
-            <Detail label="Cuota">
-              {loan.installment === null ? (
-                "Calculada por Finflow"
-              ) : (
-                <>
-                  <Money
-                    amount={loan.installment}
-                    currency={account.currency}
-                    size="sm"
-                  />
-                  <span className="mt-0.5 block text-faint text-xs">
-                    {loan.installment_covers_charges
-                      ? "Ya incluye los seguros."
-                      : "Los seguros se suman aparte."}
-                  </span>
-                </>
-              )}
-            </Detail>
-          </>
-        ) : null}
+        <Detail label="Fecha de corte">Día {investment?.statement_day}</Detail>
 
         {investment !== null ? (
           <Detail label="Vencimiento">
@@ -1063,7 +731,7 @@ function ClearRow({ account, onCleared }: { account: Account; onCleared: () => v
 function GuideLink() {
   return (
     <Link
-      to="/guias/prestamos-e-inversiones"
+      to="/guias/inversiones"
       className="flex min-h-11 items-center gap-2 self-start text-cyan text-sm transition-colors hover:text-text"
     >
       <BookOpen className="size-3.5" />
@@ -1110,186 +778,6 @@ function rateBasisOptions(values: string[]): { value: string; label: string }[] 
     value,
     label: RATE_BASIS_COPY[value]?.label ?? value,
   }));
-}
-
-/**
- * The form, which is the only place the person is asked for anything.
- *
- * Every field carries what it is *for* rather than what it is called: "la
- * tasa que sale en el contrato" beats "tasa", because the failure this form
- * exists to prevent is somebody typing a number in the wrong unit and finding
- * out three months later that their debt is wrong.
- */
-function LoanForm({
-  account,
-  compact = false,
-  onSaved,
-}: {
-  account: Account;
-  compact?: boolean;
-  onSaved: () => void;
-}) {
-  const { data: catalog } = useSuspenseQuery(financialCatalogQuery);
-  const save = useSetLoanTerms(account.id);
-  const [draft, setDraft] = useState<LoanDraft>(() => fromLoan(account));
-  // Only after a failed attempt, and then as it is typed: nobody wants to be
-  // corrected half way, nor told of something already put right.
-  const [checked, setChecked] = useState(false);
-  const plain = plainLoan(draft);
-  const issues = checked ? validateLoanDraft(plain) : [];
-  const wrong = (field: FinancingField) => financingIssue(issues, field);
-  const form = useRef<HTMLFormElement>(null);
-  const [rebuild, setRebuild] = useState(false);
-
-  function set<K extends keyof LoanDraft>(key: K, value: LoanDraft[K]): void {
-    setDraft((current) => ({ ...current, [key]: value }));
-  }
-
-  function onSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (save.isPending) return;
-    if (validateLoanDraft(plain).length > 0) {
-      setChecked(true);
-      focusInvalid(form.current);
-      return;
-    }
-
-    // Awaited rather than given a callback: once there are terms this form may
-    // be gone, and a callback goes with it. A refusal is shown below.
-    void save
-      .mutateAsync(
-        loanPayload({ ...plain, accrueFrom: rebuild ? draft.disbursedOn : "" }),
-      )
-      .then(onSaved, () => undefined);
-  }
-
-  return (
-    <form ref={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
-      {compact ? null : (
-        <Card glow="cyan" className="flex flex-col gap-3">
-          <p className="font-medium">Falta decirle a Finflow cuánto cuesta</p>
-          <p className="text-muted text-sm leading-relaxed">
-            Ninguna alerta del banco dice de qué se compone tu cuota: dice que pagaste,
-            no cuánto de eso fue interés. Con estos datos Finflow puede cobrar cada mes
-            lo que corresponde y decirte cuánto debes de verdad.
-          </p>
-          <Link to="/guias/prestamos-e-inversiones" className="text-cyan text-sm">
-            Qué significa cada campo
-          </Link>
-        </Card>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Tasa de interés"
-          inputMode="decimal"
-          placeholder="19.56"
-          hint="En porcentaje, tal como aparece en tu contrato."
-          value={draft.ratePercent}
-          error={wrong("ratePercent")}
-          onChange={(event) => set("ratePercent", event.target.value)}
-        />
-        <Select
-          label="¿Cómo está expresada?"
-          options={rateBasisOptions(catalog.rate_bases.map((option) => option.value))}
-          hint={RATE_BASIS_COPY[draft.rateBasis]?.hint}
-          value={draft.rateBasis}
-          onChange={(event) => set("rateBasis", event.target.value as RateBasis)}
-        />
-        <Field
-          label="Fecha de desembolso"
-          type="date"
-          hint="Cuándo te entregaron la plata."
-          value={draft.disbursedOn}
-          error={wrong("disbursedOn")}
-          onChange={(event) => set("disbursedOn", event.target.value)}
-        />
-        <Field
-          label="Plazo en meses"
-          inputMode="numeric"
-          placeholder="60"
-          hint="A cuántos meses lo tomaste."
-          value={draft.termMonths}
-          error={wrong("termMonths")}
-          onChange={(event) => set("termMonths", event.target.value)}
-        />
-        <Field
-          label="Día de corte"
-          inputMode="numeric"
-          placeholder="15"
-          hint="El día del mes en que cierra el extracto y te cobran intereses."
-          value={draft.statementDay}
-          error={wrong("statementDay")}
-          onChange={(event) => set("statementDay", event.target.value)}
-        />
-        <Field
-          label="Día de pago"
-          inputMode="numeric"
-          placeholder="20"
-          hint="Cuándo vence la cuota. Si es el mismo del corte, déjalo vacío."
-          value={draft.paymentDay}
-          error={wrong("paymentDay")}
-          onChange={(event) => set("paymentDay", event.target.value)}
-        />
-        <AmountField
-          label="Monto desembolsado"
-          placeholder="60.000.000"
-          hint="Opcional. Lo que te prestaron al principio."
-          value={draft.principal}
-          error={wrong("principal")}
-          onChange={(value) => set("principal", value)}
-        />
-        <AmountField
-          label="Cuota mensual"
-          placeholder="2.000.000"
-          hint="Opcional. Si la dejas vacía, Finflow la calcula."
-          value={draft.installment}
-          error={wrong("installment")}
-          onChange={(value) => set("installment", value)}
-        />
-        <Select
-          label="Forma de pago"
-          options={catalog.amortization_styles.map((option) => ({
-            value: option.value,
-            label: AMORTIZATION_COPY[option.value]?.label ?? option.label,
-          }))}
-          hint={AMORTIZATION_COPY[draft.style]?.hint}
-          value={draft.style}
-          onChange={(event) => set("style", event.target.value)}
-        />
-      </div>
-
-      <Toggle
-        checked={draft.installmentCoversCharges}
-        onChange={(next) => set("installmentCoversCharges", next)}
-        label="La cuota ya incluye los seguros"
-        hint="Casi siempre sí: el número del extracto suele traerlos dentro. Si te los cobran aparte, desmárcalo."
-      />
-
-      <Charges
-        charges={draft.charges}
-        issues={issues}
-        currency={account.currency}
-        onChange={(charges) => set("charges", charges)}
-      />
-
-      <Toggle
-        checked={rebuild}
-        onChange={setRebuild}
-        label="Reconstruir desde el desembolso"
-        hint="Solo si el saldo que registraste es el monto original. Si escribiste el saldo que te muestra el banco hoy, déjalo apagado: ese número ya trae todos los intereses cobrados hasta ahora."
-      />
-
-      <Failure error={save.error} />
-      <Button
-        type="submit"
-        className="self-start"
-        busy={save.isPending ? "Guardando…" : false}
-      >
-        Guardar condiciones
-      </Button>
-    </form>
-  );
 }
 
 function InvestmentForm({
@@ -1410,7 +898,7 @@ function InvestmentForm({
   );
 }
 
-/** The insurances and fees, which is where a credit's real cost hides. */
+/** What is taken out of each cut: the withholding, a fee. */
 function Charges({
   charges,
   issues,
@@ -1434,12 +922,10 @@ function Charges({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="font-medium text-sm">Seguros y cobros de cada mes</p>
+        <p className="font-medium text-sm">Retenciones y comisiones</p>
         <p className="mt-1 max-w-2xl text-muted text-sm leading-relaxed">
-          Lo que te cobran además del interés. En una hipoteca casi siempre son dos: el
-          seguro de vida deudores, que es un porcentaje del saldo, y el de incendio y
-          terremoto, que se calcula sobre el valor asegurado de la vivienda y no baja
-          aunque pagues.
+          Lo que te descuentan en cada corte. En un CDT casi siempre es una sola: la
+          retención en la fuente, que es un porcentaje de lo que rindió y no del saldo.
         </p>
       </div>
 
@@ -1456,7 +942,7 @@ function Charges({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Nombre"
-                placeholder="Seguro de vida deudores"
+                placeholder="Retención en la fuente"
                 hint="Como aparece en tu extracto."
                 value={charge.name}
                 error={wrong(index, "name")}
@@ -1464,10 +950,9 @@ function Charges({
               />
               <Select
                 label="¿Sobre qué se calcula?"
-                options={Object.entries(CHARGE_BASIS_COPY).map(([value, entry]) => ({
-                  value,
-                  label: entry.label,
-                }))}
+                options={Object.entries(CHARGE_BASIS_COPY)
+                  .filter(([value, entry]) => !entry.retired || value === charge.basis)
+                  .map(([value, entry]) => ({ value, label: entry.label }))}
                 hint={copy?.hint}
                 value={charge.basis}
                 error={wrong(index, "basis")}
@@ -1479,10 +964,9 @@ function Charges({
               />
               {copy?.needs === "rate" ? (
                 <Field
-                  label="Porcentaje mensual"
+                  label="Porcentaje de cada corte"
                   inputMode="decimal"
-                  placeholder="0.0345"
-                  hint="El del mes, no el del año."
+                  placeholder="4"
                   value={charge.rate}
                   error={wrong(index, "rate")}
                   onChange={(event) => update(index, { rate: event.target.value })}
@@ -1496,23 +980,13 @@ function Charges({
                   onChange={(amount) => update(index, { amount })}
                 />
               )}
-              {copy?.base ? (
-                <AmountField
-                  label={`Valor asegurado (${currency})`}
-                  placeholder="350.000.000"
-                  hint="El avalúo por el que está asegurada la vivienda."
-                  value={charge.base}
-                  error={wrong(index, "base")}
-                  onChange={(base) => update(index, { base })}
-                />
-              ) : null}
             </div>
 
             <Toggle
               checked={charge.chargedToBalance}
               onChange={(next) => update(index, { chargedToBalance: next })}
-              label="Lo suman a la deuda"
-              hint="Apágalo si te lo debitan de otra cuenta: entonces ya llega como su propio movimiento y sumarlo aquí lo cobraría dos veces."
+              label="Lo descuentan de la inversión"
+              hint="Apágalo si te lo debitan de otra cuenta: entonces ya llega como su propio movimiento y descontarlo aquí lo cobraría dos veces."
             />
 
             <Button
@@ -1571,38 +1045,6 @@ function Toggle({
 const shownAmount = (stored: string | null) =>
   stored === null ? "" : formatAmountInput(stored);
 
-function fromLoan(account: Account): LoanDraft {
-  const terms = account.loan ?? null;
-  if (terms === null) {
-    return { ...emptyLoanDraft(), disbursedOn: todayIso(), accrueFrom: "" };
-  }
-
-  return {
-    ratePercent: toPercent(terms.rate.value),
-    rateBasis: terms.rate.basis,
-    disbursedOn: terms.disbursed_on,
-    termMonths: String(terms.term_months),
-    statementDay: String(terms.statement_day),
-    paymentDay: String(terms.payment_day),
-    style: terms.style,
-    principal: shownAmount(terms.principal),
-    installment: shownAmount(terms.installment),
-    installmentCoversCharges: terms.installment_covers_charges,
-    charges: terms.charges.map((charge) => ({
-      ...emptyCharge(),
-      name: charge.name,
-      basis: charge.basis,
-      rate: charge.rate === null ? "" : toPercent(charge.rate),
-      amount: shownAmount(charge.amount),
-      base: shownAmount(charge.base),
-      chargedToBalance: charge.charged_to_balance,
-    })),
-    // Never prefilled from the stored cursor: re-saving the terms must not
-    // silently re-anchor the arithmetic somewhere in the past.
-    accrueFrom: "",
-  };
-}
-
 function fromInvestment(account: Account): InvestmentDraft {
   const terms = account.investment ?? null;
   if (terms === null) {
@@ -1621,7 +1063,7 @@ function fromInvestment(account: Account): InvestmentDraft {
       basis: charge.basis,
       rate: charge.rate === null ? "" : toPercent(charge.rate),
       amount: shownAmount(charge.amount),
-      base: shownAmount(charge.base),
+      base: charge.base,
       chargedToBalance: charge.charged_to_balance,
     })),
     accrueFrom: "",

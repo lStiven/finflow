@@ -98,6 +98,18 @@ CHAT = ChatId("123456789")
 MOVED_AT = PosixTime.from_epoch_seconds(1_757_800_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class RecordingSender:
     def __init__(self) -> None:
         self.alerts: list[tuple[ChatId, MovementAlert]] = []
@@ -208,6 +220,7 @@ def worker(
             channels=channels,
             deliveries=deliveries,
             sender=sender,
+            erased=NobodyErased(),
         ),
         notices=NotifyModelPauseUseCase(
             channels=channels,
@@ -216,6 +229,7 @@ def worker(
             inbox=inbox,
             contacts=OneContact(),
             mailer=mailer,
+            erased=NobodyErased(),
         ),
     )
 

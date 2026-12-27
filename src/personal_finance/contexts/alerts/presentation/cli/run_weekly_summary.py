@@ -25,6 +25,9 @@ from personal_finance.contexts.alerts.infrastructure.persistence.dynamodb import
     DynamoDBAlertChannelRepository,
     DynamoDBDeliveryLog,
 )
+from personal_finance.contexts.alerts.infrastructure.persistence.erasure import (
+    DynamoDBErasedUsers,
+)
 from personal_finance.contexts.alerts.infrastructure.persistence.inbox import (
     DynamoDBInbox,
     DynamoDBRecipients,
@@ -52,6 +55,7 @@ def build_weekly_use_case() -> SendWeeklySummariesUseCase:
         deliveries=DynamoDBDeliveryLog(client=dynamodb, table_name=table_name),
         sender=sender,
         inbox=DynamoDBInbox(client=dynamodb, table_name=table_name),
+        erased=DynamoDBErasedUsers(client=dynamodb, table_name=table_name),
     )
 
 

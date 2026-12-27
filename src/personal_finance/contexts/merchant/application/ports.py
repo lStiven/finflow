@@ -14,7 +14,7 @@ from personal_finance.contexts.merchant.domain.value_objects import (
     MerchantId,
     MerchantRootKey,
 )
-from personal_finance.shared.domain.value_objects import UserId
+from personal_finance.shared.domain.value_objects import PosixTime, UserId
 
 
 class MerchantRepository(Protocol):
@@ -207,5 +207,33 @@ class MerchantAdvisor(Protocol):
         been claimed as handled, so failing here would lose it entirely, and a
         merchant without a suggested parent or category is merely one the user
         has to sort out themselves.
+        """
+        ...
+
+
+class ErasedUsers(Protocol):
+    """Who deleted their account, remembered for good.
+
+    Deleting the rows is not enough: a message already in a queue carries the
+    whole fact and would write it back, and one moved out of a dead-letter
+    queue can arrive at any time. So the record never expires.
+    """
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        """Remember somebody. Adding them twice keeps the first date."""
+        ...
+
+    def includes(self, user_id: UserId) -> bool:
+        """Read consistently: the answer decides whether something is written."""
+        ...
+
+
+class UserData(Protocol):
+    """Everything this context holds about one person."""
+
+    def erase(self, user_id: UserId, *, deadline: PosixTime) -> bool:
+        """Delete all of it but the `ErasedUsers` record.
+
+        Whether nothing is left; False when the deadline came first.
         """
         ...

@@ -29,29 +29,19 @@ describe("what an account still needs", () => {
     ).toBeNull();
   });
 
-  /* Cash and a mortgage never email: asking to link them is asking the impossible. */
+  /* Cash never emails: asking to link it is asking the impossible. */
   it("never asks to link what never emails", () => {
     expect(attentionOf(account({ kind: "cash" }))).toBeNull();
   });
 
-  /* A loan with no rate is wrong every month; that comes before anything else. */
-  it("asks for the terms of a loan or an investment first", () => {
-    expect(attentionOf(account({ kind: "mortgage", category: "liability" }))).toEqual({
-      kind: "terms",
-      shape: "loan",
-    });
-    expect(attentionOf(account({ kind: "investment" }))).toEqual({
-      kind: "terms",
-      shape: "investment",
-    });
+  /* With no rate it is wrong every month; that comes before anything else. */
+  it("asks for the terms of an investment first", () => {
+    expect(attentionOf(account({ kind: "investment" }))).toEqual({ kind: "terms" });
   });
 
-  it("asks nothing of a loan whose terms exist and that never emails", () => {
-    expect(
-      attentionOf(
-        account({ kind: "loan", category: "liability", loan: {} as Account["loan"] }),
-      ),
-    ).toBeNull();
+  /* Its kind is withdrawn, so there is nothing left to ask its owner for. */
+  it.each(["loan", "mortgage"])("asks nothing of a %s declared before", (kind) => {
+    expect(attentionOf(account({ kind, category: "liability" }))).toBeNull();
   });
 
   /* The bank never lets these go there, so below zero means Finflow is missing something. */
@@ -90,7 +80,6 @@ describe("what an account still needs", () => {
   it("still asks for an investment's terms first", () => {
     expect(attentionOf(account({ kind: "investment", balance: "-1000" }))).toEqual({
       kind: "terms",
-      shape: "investment",
     });
   });
 

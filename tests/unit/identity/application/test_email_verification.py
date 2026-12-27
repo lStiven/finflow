@@ -89,6 +89,12 @@ class InMemoryUserRepository:
     def change_password(self, user: User) -> bool:
         raise NotImplementedError
 
+    def close(self, user: User) -> bool:
+        raise NotImplementedError
+
+    def delete(self, user: User) -> None:
+        raise NotImplementedError
+
 
 class InMemoryVerificationRepository:
     def __init__(self) -> None:
@@ -133,6 +139,7 @@ class RecordingNotifier:
     def __init__(self) -> None:
         self.codes: list[tuple[str, str]] = []
         self.existing_account_notices: list[str] = []
+        self.being_deleted_notices: list[str] = []
 
     def send_verification_code(
         self,
@@ -157,6 +164,16 @@ class RecordingNotifier:
         raise NotImplementedError
 
     def send_password_reset_for_unknown_account(self, *, email: Email) -> None:
+        raise NotImplementedError
+
+    def send_registration_notice_for_account_being_deleted(
+        self,
+        *,
+        email: Email,
+    ) -> None:
+        self.being_deleted_notices.append(email.value)
+
+    def send_account_closed(self, *, email: Email) -> None:
         raise NotImplementedError
 
 
@@ -247,6 +264,24 @@ def test_an_address_that_already_has_an_account_is_mailed_too() -> None:
 
     assert notifier.codes == []
     assert notifier.existing_account_notices == [EMAIL]
+
+
+def test_an_address_still_being_deleted_is_not_told_to_log_in() -> None:
+    """Its account is there and nobody can enter it: "you already have an
+    account" would send its owner to a door that no longer opens."""
+    verifications = InMemoryVerificationRepository()
+    notifier = RecordingNotifier()
+    leaving = _existing_account()
+    leaving.close(PosixTime.now())
+
+    _request_use_case(
+        verifications=verifications,
+        notifier=notifier,
+        users=InMemoryUserRepository(leaving),
+    ).execute(RequestEmailVerificationCommand(email=EMAIL))
+
+    assert notifier.codes == notifier.existing_account_notices == []
+    assert notifier.being_deleted_notices == [EMAIL]
 
 
 def test_a_known_address_is_throttled_the_same_way_an_unknown_one_is() -> None:

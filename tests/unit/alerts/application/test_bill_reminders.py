@@ -55,11 +55,26 @@ GYM = UpcomingCharge(
 )
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class Recipients:
     def __init__(self, *users: UserId) -> None:
         self._users = users
 
     def remember(self, *, user_id: UserId, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def forget(self, user_id: UserId) -> None:
         raise NotImplementedError
 
     def everyone(self) -> Sequence[UserId]:
@@ -187,6 +202,7 @@ class Morning:
             deliveries=Deliveries(),
             sender=self.sender,
             inbox=self.inbox,
+            erased=NobodyErased(),
         )
 
     def run(self) -> ReminderRun:

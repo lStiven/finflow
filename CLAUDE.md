@@ -69,9 +69,16 @@ Bounded Contexts:
 * Merchant owns canonical merchant identity, aliases, and classification.
 * Identity owns user accounts, credentials, and authentication.
 * Nobody's personal mailbox is ever read. The only mailbox this system reads
-  is the one it owns for exactly this purpose (IMAP, App Password, read-only
-  in practice though not credential-scoped the way OAuth was) — a user only
-  ever forwards mail to their own address on it. A forwarded message is
+  is the one it owns for exactly this purpose (IMAP, App Password; the
+  credential is not scoped the way OAuth was) — a user only ever forwards mail
+  to their own address on it. It writes there in three ways only: marking a
+  message as handled, moving to the trash the mail of somebody who deleted
+  their account, and moving to the trash mail for an alias nobody owns. A
+  message goes to the trash only after its own headers were compared with that
+  exact address — a Gmail search is a hint, never proof — and nothing is ever
+  expunged. Mail for nobody moves only where `INGESTION_DISCARD_UNOWNED_MAIL`
+  says the mailbox is that deployment's alone, and `ENVIRONMENT=local` moves
+  nothing. A forwarded message is
   accepted only for the senders that user approved, and never without that
   filter — an empty allow-list means accept nothing, not accept everything.
 * The bank-notification webhook is a local testing seam, not a product path:

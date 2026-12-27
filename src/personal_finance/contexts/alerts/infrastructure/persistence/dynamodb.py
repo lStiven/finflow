@@ -389,34 +389,52 @@ class DynamoDBAlertChannelRepository:
             raise
 
     def delete(self, *, user_id: UserId, channel_id: ChannelId) -> ChatId | None:
-        response = self._client.delete_item(
-            TableName=self._table_name,
-            Key=_user_key(user_id, f"{CHANNEL_PREFIX}{channel_id.value}"),
-            ReturnValues="ALL_OLD",
-        )
-        previous = response.get("Attributes")
+        key = _user_key(user_id, f"{CHANNEL_PREFIX}{channel_id.value}")
 
-        if not previous:
-            return None
+        # A second turn happens only when the channel was bound between the
+        # read and the delete, and a channel is bound once.
+        while True:
+            stored = self._client.get_item(
+                TableName=self._table_name,
+                Key=key,
+                ConsistentRead=True,
+            ).get("Item")
 
-        chat_id = _string(previous, "chat_id")
+            if not stored:
+                return None
 
-        if chat_id is None:
-            return None
+            chat_id = _string(stored, "chat_id")
 
+            if chat_id is not None:
+                # The channel is the only way to find its reservation, so it
+                # goes last: cut short here, a retry still knows which chat
+                # to free.
+                self._release_chat(ChatId(chat_id), channel_id=channel_id)
+                self._client.delete_item(TableName=self._table_name, Key=key)
+
+                return ChatId(chat_id)
+
+            with suppress(self._client.exceptions.ConditionalCheckFailedException):
+                self._client.delete_item(
+                    TableName=self._table_name,
+                    Key=key,
+                    ConditionExpression="attribute_not_exists(chat_id)",
+                )
+
+                return None
+
+    def _release_chat(self, chat_id: ChatId, *, channel_id: ChannelId) -> None:
         # Only if the reservation still names this channel. A delete arriving
         # late must not free a chat that by now belongs to a newer one.
         with suppress(self._client.exceptions.ConditionalCheckFailedException):
             self._client.delete_item(
                 TableName=self._table_name,
-                Key=_chat_key(ChatId(chat_id)),
+                Key=_chat_key(chat_id),
                 ConditionExpression="channel_id = :channel_id",
                 ExpressionAttributeValues={
                     ":channel_id": {"S": str(channel_id.value)},
                 },
             )
-
-        return ChatId(chat_id)
 
     def _query_channels(
         self,

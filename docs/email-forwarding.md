@@ -169,6 +169,8 @@ Detalles de cómo se calcula:
 | **El enlace de confirmación va con correa corta** | Es entrada no confiable: esquema `https`, host exacto `mail-settings.google.com` y prefijo de ruta `vf-` (el de *cancelar* viene en el mismo correo). Se sigue **una** redirección, y solo si su host parseado sigue bajo `google.com`. |
 | **Lo que ninguna plantilla lee, lo lee el modelo** | Con 20 lecturas por persona al día y strikes. Aprobar una dirección personal para reenviar a mano tiene costo: todo lo que llegue de ahí pasa por el modelo ([el tope](overview.md#el-tope-del-modelo)). |
 | **Nunca se lee el buzón del usuario** | El worker solo abre la cuenta que el despliegue posee. |
+| **Lo que no es de nadie va a la papelera** | Un correo a un alias sin dueño se mueve a la papelera de Gmail, que lo guarda 30 días: casi siempre es alguien que borró su cuenta y no quitó el reenvío. También van ahí los correos de quien la borra. Lo que llega a la dirección sin alias (avisos de Google) no se toca, y en `ENVIRONMENT=local` no se mueve nada. Lo enciende `INGESTION_DISCARD_UNOWNED_MAIL` (en el despliegue, `DiscardUnownedMail`), **solo si el buzón es de un único entorno**: compartido, cada uno tiraría los correos del otro. |
+| **Dos carpetas tienen que verse por IMAP** | «Todos» y «Papelera», en *Configuración → Etiquetas → Mostrar en IMAP*. Se buscan por su marca, no por su nombre, así que el idioma de la cuenta da igual. Si falta una, el borrado falla en voz alta en vez de decir que terminó. |
 
 ## Errores
 

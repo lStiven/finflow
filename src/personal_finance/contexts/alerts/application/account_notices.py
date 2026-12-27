@@ -38,6 +38,7 @@ if TYPE_CHECKING:
         AccountNoticeSender,
         AlertChannelRepository,
         DeliveryLog,
+        ErasedUsers,
         Inbox,
     )
 
@@ -60,7 +61,9 @@ class NotifyModelPauseUseCase:
         inbox: Inbox,
         contacts: AccountContacts,
         mailer: AccountMailer,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._channels = channels
         self._deliveries = deliveries
         self._sender = sender
@@ -76,6 +79,9 @@ class NotifyModelPauseUseCase:
         is misconfigured never keeps a working Telegram from being told.
         What was delivered is remembered, so the retry only finishes the rest.
         """
+        if self._erased.includes(command.user_id):
+            return 0
+
         self._inbox.record(
             InboxEntry(
                 user_id=command.user_id,

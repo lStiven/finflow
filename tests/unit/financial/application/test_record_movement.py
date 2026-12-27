@@ -39,6 +39,18 @@ USER = UserId.from_string("6f8f1f2e-6a5c-4d63-9c2e-9d3b1f7c5a10")
 PURCHASE_TIME = PosixTime.from_datetime(datetime(2026, 8, 23, 14, 5, tzinfo=UTC))
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_id: dict[str, Account] = {}
@@ -215,6 +227,7 @@ def _use_case(
         accounts=accounts,
         ledger=ledger,
         event_publisher=publisher,
+        erased=NobodyErased(),
     )
 
 

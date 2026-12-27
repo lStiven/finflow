@@ -20,7 +20,7 @@ export function refusalMessage(code: string): string {
     case "already_transfer":
       return "Este movimiento ya es un traslado.";
     case "self_written":
-      return "Finflow escribió este movimiento a partir de una factura o de un crédito, así que no puede ser un traslado.";
+      return "Finflow escribió este movimiento a partir de una factura o de una inversión, así que no puede ser un traslado.";
     case "unplaceable":
       return "Este movimiento no está en ninguna cuenta; asígnalo primero a la cuenta de donde salió o a la que llegó.";
     case "linked_to_bill":

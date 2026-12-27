@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftRight, Landmark } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { watchedCount } from "@/accounts/attention";
 import {
   type Account,
   accountsQuery,
@@ -175,7 +176,11 @@ function Dashboard() {
       />
 
       <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <NetWorthPanel primary={primary} currency={currency} />
+        <NetWorthPanel
+          primary={primary}
+          currency={currency}
+          watched={watchedCount(accounts.accounts)}
+        />
         {/* Both halves of this column are "how the month is going": what came
               in and went out, then how that stands against the caps. Together
               they also fill the height the net worth sets, instead of leaving
@@ -234,7 +239,7 @@ function Dashboard() {
 const HELP: PageHelp = {
   id: "resumen",
   points: [
-    "Patrimonio es lo que tienes menos lo que debes; los préstamos que solo vigilas no cuentan.",
+    "Patrimonio es lo que tienes menos lo que debes.",
     "Pasar plata entre tus cuentas no suma como gasto ni como ingreso.",
     "La comparación con el mes pasado llega hasta el mismo día, no al mes entero.",
   ],
@@ -315,9 +320,12 @@ function netWorthMonths(months: MonthlyPoint[], currency: string): NetWorthMonth
 function NetWorthPanel({
   primary,
   currency,
+  watched,
 }: {
   primary: NetWorth | null;
   currency: string;
+  /** Open accounts kept outside the total: credits declared before. */
+  watched: number;
 }) {
   const { data: history } = useQuery(historyQuery(HISTORY_MONTHS));
   const months = history ? netWorthMonths(history.months, currency) : [];
@@ -340,7 +348,8 @@ function NetWorthPanel({
           about="Patrimonio"
           title={<h2 className="font-medium">Patrimonio</h2>}
         >
-          Lo que tienes menos lo que debes. Los préstamos que solo vigilas no cuentan.
+          Lo que tienes menos lo que debes.
+          {watched > 0 ? " Los créditos que solo vigilas no cuentan." : null}
         </Explain>
         <Link
           to="/cuentas"

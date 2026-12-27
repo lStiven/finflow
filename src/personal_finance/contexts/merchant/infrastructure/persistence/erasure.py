@@ -1,0 +1,75 @@
+"""What is left of somebody who deleted their account: one row saying so.
+
+<user>  ERASED    written once, with no expiry
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from personal_finance.contexts.merchant.infrastructure.persistence.dynamodb import (
+    PARTITION_KEY,
+    SORT_KEY,
+)
+from personal_finance.shared.domain.value_objects import PosixTime, UserId
+
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import AttributeValueTypeDef
+
+    from personal_finance.shared.infrastructure.aws.paced_deletion import (
+        PacedRowDeleter,
+    )
+
+
+ERASED_KEY = "ERASED"
+
+
+def _marker_key(user_id: UserId) -> dict[str, AttributeValueTypeDef]:
+    return {
+        PARTITION_KEY: {"S": str(user_id.value)},
+        SORT_KEY: {"S": ERASED_KEY},
+    }
+
+
+class DynamoDBErasedUsers:
+    def __init__(self, *, client: DynamoDBClient, table_name: str) -> None:
+        self._client = client
+        self._table_name = table_name
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        self._client.update_item(
+            TableName=self._table_name,
+            Key=_marker_key(user_id),
+            UpdateExpression="SET erased_at = if_not_exists(erased_at, :now)",
+            ExpressionAttributeValues={":now": {"N": str(now.as_epoch_seconds())}},
+        )
+
+    def includes(self, user_id: UserId) -> bool:
+        return "Item" in self._client.get_item(
+            TableName=self._table_name,
+            Key=_marker_key(user_id),
+            ConsistentRead=True,
+        )
+
+
+class DynamoDBUserData:
+    """Everything Merchant stores of a person is in their own partition."""
+
+    def __init__(self, *, rows: PacedRowDeleter, table_name: str) -> None:
+        self._rows = rows
+        self._table_name = table_name
+
+    def erase(self, user_id: UserId, *, deadline: PosixTime) -> bool:
+        return self._rows.delete_found(
+            {
+                "TableName": self._table_name,
+                "KeyConditionExpression": f"{PARTITION_KEY} = :user_id",
+                "ExpressionAttributeValues": {":user_id": {"S": str(user_id.value)}},
+                "ConsistentRead": True,
+            },
+            key=(PARTITION_KEY, SORT_KEY),
+            keep=lambda row: row == _marker_key(user_id),
+            deadline=deadline,
+        )

@@ -101,6 +101,18 @@ CREDIT_CARD = Instrument(kind=InstrumentKind.CREDIT_CARD, last_four="7653")
 DEBIT_CARD = Instrument(kind=InstrumentKind.DEBIT_CARD, last_four="1234")
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullEventPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -176,11 +188,13 @@ def worker(
             accounts=accounts,
             ledger=ledger,
             event_publisher=NullEventPublisher(),
+            erased=NobodyErased(),
         ),
         transfer_use_case=RecordTransferUseCase(
             accounts=accounts,
             ledger=ledger,
             event_publisher=NullEventPublisher(),
+            erased=NobodyErased(),
         ),
     )
 

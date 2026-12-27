@@ -129,6 +129,18 @@ USER = UserId.new()
 OTHER = UserId.new()
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -353,6 +365,7 @@ def test_a_declared_bill_is_told_from_financials_own_table(
         deliveries=DynamoDBDeliveryLog(client=tables, table_name=ALERTS_TABLE),
         sender=RecordingSender(),
         inbox=inbox,
+        erased=NobodyErased(),
     ).execute(today=today)
 
     assert run.reminders == 1
@@ -495,6 +508,7 @@ def test_a_purchase_reaches_telegram_and_the_inbox_with_its_budgets_standing(
         ),
         inbox=inbox,
         recipients=DynamoDBRecipients(client=tables, table_name=ALERTS_TABLE),
+        erased=NobodyErased(),
     ).execute(
         DeliverMovementAlertCommand(
             user_id=USER,
@@ -560,6 +574,7 @@ def test_monday_reads_the_real_ledger_and_writes_the_inbox(
         deliveries=DynamoDBDeliveryLog(client=tables, table_name=ALERTS_TABLE),
         sender=RecordingSender(),
         inbox=inbox,
+        erased=NobodyErased(),
     ).execute(week_of=last_monday, today=last_monday + dt.timedelta(days=7))
 
     assert run.summaries == 1

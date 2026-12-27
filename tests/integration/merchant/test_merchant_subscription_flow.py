@@ -71,6 +71,18 @@ MESSAGE_ID = EmailMessageId("<abc@bancolombia.com.co>")
 NOTIFICATION_ID = NotificationId.for_message(user_id=USER_ID, message_id=MESSAGE_ID)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullEventPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -128,6 +140,7 @@ def worker(
                 table_name=TABLE_NAME,
             ),
             event_publisher=NullEventPublisher(),
+            erased=NobodyErased(),
         ),
     )
 

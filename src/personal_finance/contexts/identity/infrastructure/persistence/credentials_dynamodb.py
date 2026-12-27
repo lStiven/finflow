@@ -389,3 +389,31 @@ class DynamoDBPasswordResetRepository:
         item = response.get("Attributes")
 
         return reset_ticket_to_entity(item) if item else None
+
+
+class DynamoDBCredentialRecords:
+    """`CredentialRecords`: what this table keeps under one email.
+
+    The live reset link is found through the window that issued it, so it goes
+    first. Any older one was retired when that one was issued.
+    """
+
+    def __init__(self, *, client: DynamoDBClient, table_name: str) -> None:
+        self._client = client
+        self._table_name = table_name
+
+    def erase(self, email: Email) -> None:
+        window = DynamoDBPasswordResetRepository(
+            client=self._client,
+            table_name=self._table_name,
+        ).find_window(email)
+        keys = [verification_key(email), reset_window_key(email)]
+
+        if window is not None and window.issued_token_hash is not None:
+            keys.insert(0, reset_ticket_key(window.issued_token_hash))
+
+        for key in keys:
+            self._client.delete_item(
+                TableName=self._table_name,
+                Key={PARTITION_KEY: {"S": key}},
+            )

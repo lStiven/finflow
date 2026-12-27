@@ -13,15 +13,20 @@ from collections.abc import Generator, Sequence
 import contextlib
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from email.utils import getaddresses, parsedate_to_datetime
+from email.utils import parsedate_to_datetime
 import imaplib
 import logging
-import ssl
 
 from personal_finance.contexts.ingestion.application.ports import InboundEmail
 from personal_finance.contexts.ingestion.domain.value_objects import (
     EmailAddress,
     EmailMessageId,
+)
+from personal_finance.contexts.ingestion.infrastructure.ingest.gmail import (
+    GmailAccount,
+    bare_address,
+    move_to_trash,
+    recipient_address,
 )
 from personal_finance.shared.domain.value_objects import PosixTime
 
@@ -40,23 +45,15 @@ class ImapIngestMailboxReader:
     silently, with no warning before the next call fails.
     """
 
-    def __init__(
-        self,
-        *,
-        host: str,
-        port: int,
-        address: str,
-        app_password: str,
-    ) -> None:
-        self._host = host
-        self._port = port
-        self._address = address
-        self._app_password = app_password
+    def __init__(self, *, account: GmailAccount) -> None:
+        self._account = account
         # Where to find the IMAP position of a message `ack` is asked to mark
-        # handled. Keyed by our own domain id rather than carried on
+        # handled. Keyed by our own domain ids rather than carried on
         # `InboundEmail` itself, so the port stays free of an IMAP detail no
-        # other implementation would have a use for.
-        self._uids_by_message_id: dict[str, str] = {}
+        # other implementation would have a use for. The recipient is part of
+        # the key: one email forwarded by two people keeps its Message-ID, and
+        # discarding one person's copy must never take the other's.
+        self._uids: dict[tuple[str, str], str] = {}
 
     def fetch_new(self) -> Sequence[InboundEmail]:
         with self._connection() as connection:
@@ -92,12 +89,7 @@ class ImapIngestMailboxReader:
         logins, which is both slow and the kind of repeated-auth pattern a
         provider's abuse detection notices.
         """
-        uids = [
-            uid
-            for email in emails
-            if (uid := self._uids_by_message_id.pop(email.message_id.value, None))
-            is not None
-        ]
+        uids = self._uids_of(emails)
 
         if not uids:
             return
@@ -105,9 +97,32 @@ class ImapIngestMailboxReader:
         with self._connection() as connection:
             connection.uid("store", ",".join(uids), "+FLAGS", _SEEN_FLAG)
 
+        self._forget(emails)
+
+    def discard(self, emails: Sequence[InboundEmail]) -> None:
+        uids = self._uids_of(emails)
+
+        if not uids:
+            return
+
+        with self._connection() as connection:
+            move_to_trash(connection, uids)
+
+        # Only once it worked: whoever is refused still has to `ack` them.
+        self._forget(emails)
+
+    def _uids_of(self, emails: Sequence[InboundEmail]) -> list[str]:
+        return [
+            uid for email in emails if (uid := self._uids.get(_key(email))) is not None
+        ]
+
+    def _forget(self, emails: Sequence[InboundEmail]) -> None:
+        for email in emails:
+            self._uids.pop(_key(email), None)
+
     def _fetch_one(
         self,
-        connection: imaplib.IMAP4_SSL,
+        connection: imaplib.IMAP4,
         uid: str,
     ) -> InboundEmail | None:
         # `BODY.PEEK[]` fetches the full message without the side effect
@@ -131,95 +146,60 @@ class ImapIngestMailboxReader:
 
             return None
 
-        parsed = message_from_bytes(raw, policy=policy.default)
-        recipient = _recipient_address(parsed)
-        sender = _sender_address(parsed)
-
-        if recipient is None or sender is None:
-            _logger.warning(
-                "undecodable ingest message, skipped",
-                extra={"uid": uid},
-            )
-
-            return None
-
         try:
-            email = InboundEmail(
-                recipient=EmailAddress(recipient),
-                sender=EmailAddress(sender),
-                message_id=EmailMessageId(
-                    str(parsed.get("Message-ID") or f"imap:{uid}"),
-                ),
-                subject=str(parsed.get("Subject") or ""),
-                raw_content=_body_text(parsed),
-                received_at=_received_at(parsed),
-            )
-        except ValueError:
+            email = _read(raw, uid=uid)
+        except Exception as error:
+            # Anybody can write to this mailbox, and the standard library
+            # raises half a dozen things at a broken charset, header or part.
+            # Whichever it is, one message must not stop everybody's mail. Only
+            # its type is logged: the text may quote a stranger's address.
             _logger.warning(
                 "malformed ingest message, skipped",
-                extra={"uid": uid},
+                extra={"uid": uid, "error": type(error).__name__},
             )
 
             return None
 
-        self._uids_by_message_id[email.message_id.value] = uid
+        if email is not None:
+            self._uids[_key(email)] = uid
 
         return email
 
     @contextlib.contextmanager
-    def _connection(self) -> Generator[imaplib.IMAP4_SSL]:
-        # A verifying context, explicitly: without one `imaplib` checks neither
-        # the certificate nor the host name, and the App Password goes to
-        # whoever answered.
-        connection = imaplib.IMAP4_SSL(
-            self._host,
-            self._port,
-            ssl_context=ssl.create_default_context(),
-        )
-
-        try:
-            connection.login(self._address, self._app_password)
+    def _connection(self) -> Generator[imaplib.IMAP4]:
+        with self._account.connect() as connection:
             connection.select("INBOX")
             yield connection
-        finally:
-            with contextlib.suppress(imaplib.IMAP4.error, OSError):
-                connection.logout()
 
 
-def _recipient_address(message: EmailMessage) -> str | None:
-    """The address this message was actually delivered to.
+def _read(raw: bytes, *, uid: str) -> InboundEmail | None:
+    parsed = message_from_bytes(raw, policy=policy.default)
+    recipient = recipient_address(parsed)
+    sender = _sender_address(parsed)
 
-    `Delivered-To` is what Gmail's own MTA stamps at final delivery — the
-    `+alias` that says which user this is — and is more trustworthy than `To`,
-    which reflects whatever address a sender or forwarder wrote, not where the
-    message actually landed.
-    """
-    raw = message.get("Delivered-To") or message.get("To")
+    if recipient is None or sender is None:
+        _logger.warning("undecodable ingest message, skipped", extra={"uid": uid})
 
-    return _bare_address(str(raw)) if raw is not None else None
+        return None
+
+    return InboundEmail(
+        recipient=EmailAddress(recipient),
+        sender=EmailAddress(sender),
+        message_id=EmailMessageId(str(parsed.get("Message-ID") or f"imap:{uid}")),
+        subject=str(parsed.get("Subject") or ""),
+        raw_content=_body_text(parsed),
+        received_at=_received_at(parsed),
+    )
+
+
+def _key(email: InboundEmail) -> tuple[str, str]:
+    return email.recipient.value, email.message_id.value
 
 
 def _sender_address(message: EmailMessage) -> str | None:
     raw = message.get("From")
 
-    return _bare_address(str(raw)) if raw is not None else None
-
-
-def _bare_address(text: str) -> str | None:
-    """The address out of a header that usually also carries a display name.
-
-    `email.utils.getaddresses` (RFC 2822-aware) rather than a hand-rolled
-    `<...>` split: a display name containing a comma or its own `<`/`>` — a
-    real thing banks put in a `From` header — would otherwise be misparsed.
-    """
-    addresses = getaddresses([text])
-
-    if not addresses:
-        return None
-
-    _display_name, address = addresses[0]
-
-    return address.strip() or None
+    return bare_address(str(raw)) if raw is not None else None
 
 
 def _body_text(message: EmailMessage) -> str:

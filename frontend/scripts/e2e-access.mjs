@@ -1,5 +1,5 @@
 /**
- * Drive the way in, and «Tu cuenta», in a real browser.
+ * Drive the way in, «Tu cuenta» and «Configuración», in a real browser.
  *
  *   just up             # emulator, seeded data, API and workers
  *   just web            # the frontend, in another terminal
@@ -10,8 +10,10 @@
  *    changing between «Entrar» and «Crear cuenta», not by coming back from
  *    the code.
  * 2. **Recovering and resetting a password** end saying what comes next.
- * 3. **«Tu cuenta»**: a new name reaches the API; a switch moves when the
- *    server answers and stays when it fails; unlinking Telegram asks first.
+ * 3. **«Tu cuenta»**: a new name reaches the API; unlinking Telegram asks
+ *    first. **«Configuración»**: a switch moves when the server answers and
+ *    stays when it fails; the floor shows only while movements are announced;
+ *    without a Telegram there are no switches, and connecting is offered.
  * 4. **Changing the password** keeps this session, and the new one signs in.
  * 5. **The code is spent once**: a registration that fails is sent again with
  *    what it bought. And the notice of what is left to connect is drawn at
@@ -329,10 +331,34 @@ async function theAccount(page, token, forcing) {
   });
   check("el nombre llega a la API", (await me.json()).name, "Ana Prueba");
 
+  check(
+    "Perfil ya no repite los interruptores",
+    await page.getByRole("switch").count(),
+    0,
+  );
+  await page.getByRole("link", { name: "Elegir qué te avisa" }).click();
+  await page.getByRole("heading", { level: 1, name: "Configuración" }).waitFor();
+  check(
+    "Configuración tiene los tres avisos",
+    await Promise.all(
+      ["Movimientos", "Resumen de la semana", "Facturas"].map((name) =>
+        page.getByRole("switch", { name, exact: true }).count(),
+      ),
+    ),
+    [1, 1, 1],
+  );
+
+  const floor = page.getByLabel("No avisar por debajo de");
+  await floor.fill("20.000");
+  await page.getByRole("button", { name: "Guardar mínimo" }).click();
+  await page.getByText("Mínimo guardado.").waitFor();
+  check("el mínimo llega a la API", movement.minimum_amount, "20000");
+
   const toggle = page.getByRole("switch", { name: "Movimientos" });
   await toggle.click();
   await page.getByText("Ya no te avisamos de los movimientos.").waitFor();
   check("el interruptor se mueve", await toggle.getAttribute("aria-checked"), "false");
+  check("sin Movimientos no hay mínimo que poner", await floor.count(), 0);
   failing = true;
   forcing.on = true;
   await toggle.click();
@@ -344,6 +370,13 @@ async function theAccount(page, token, forcing) {
   );
   failing = false;
 
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    check(`a ${width} px Configuración no se va de lado`, await sideways(page), false);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`${WEB}/perfil`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Desvincular Telegram" }).click();
   await page.getByText("¿Desvincular Telegram?").waitFor();
   check("desvincular pregunta antes", linked, true);
@@ -351,6 +384,17 @@ async function theAccount(page, token, forcing) {
   await page.getByRole("status").filter({ hasText: "Telegram desvinculado" }).waitFor();
   await page.getByRole("button", { name: "Conectar Telegram" }).waitFor();
   check("y al aceptar, lo hace", linked, false);
+
+  await page.goto(`${WEB}/configuracion`, { waitUntil: "networkidle" });
+  check(
+    "sin Telegram, Configuración ofrece conectarlo y ningún interruptor",
+    [
+      await page.getByRole("button", { name: "Conectar Telegram" }).count(),
+      await page.getByRole("switch").count(),
+    ],
+    [1, 0],
+  );
+  await page.goto(`${WEB}/perfil`, { waitUntil: "networkidle" });
 
   await page.getByRole("button", { name: /^Cambiar contraseña/ }).click();
   const change = page.locator('form button[type="submit"]', {

@@ -78,6 +78,18 @@ AUGUST_LAST_NIGHT = PosixTime.from_epoch_seconds(1_788_224_400)
 AUGUST_MIDDAY = PosixTime.from_epoch_seconds(1_787_500_000)
 
 
+class NobodyErased:
+    """`ErasedUsers` for a test in which every account is alive."""
+
+    def add(self, user_id: UserId, *, now: PosixTime) -> None:
+        raise NotImplementedError
+
+    def includes(self, user_id: UserId) -> bool:
+        del user_id
+
+        return False
+
+
 class NullEventPublisher:
     def publish(self, events: Sequence[Event]) -> None:
         del events
@@ -133,6 +145,7 @@ def resolve_merchant(dynamodb_client: DynamoDBClient) -> ResolveMerchantUseCase:
             table_name=MERCHANT_TABLE,
         ),
         event_publisher=NullEventPublisher(),
+        erased=NobodyErased(),
     )
 
 

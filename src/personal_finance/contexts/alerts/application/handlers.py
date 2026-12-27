@@ -56,6 +56,7 @@ if TYPE_CHECKING:
         BudgetStandings,
         ChannelLinkRepository,
         DeliveryLog,
+        ErasedUsers,
         Inbox,
         MessageSender,
         Recipients,
@@ -171,7 +172,9 @@ class RedeemChannelLinkUseCase:
         hasher: TokenHasher,
         sender: MessageSender,
         publisher: EventPublisher,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._channels = channels
         self._links = links
         self._hasher = hasher
@@ -185,7 +188,7 @@ class RedeemChannelLinkUseCase:
             now=now,
         )
 
-        if link is None:
+        if link is None or self._erased.includes(link.user_id):
             raise InvalidLinkTokenError("That link is not valid any more")
 
         channel = self._channels.find(
@@ -298,6 +301,7 @@ class DeliverMovementAlertUseCase:
         channels: AlertChannelRepository,
         deliveries: DeliveryLog,
         sender: MessageSender,
+        erased: ErasedUsers,
         budgets: BudgetStandings | None = None,
         inbox: Inbox | None = None,
         recipients: Recipients | None = None,
@@ -305,6 +309,7 @@ class DeliverMovementAlertUseCase:
         self._channels = channels
         self._deliveries = deliveries
         self._sender = sender
+        self._erased = erased
         self._budgets = budgets
         self._inbox = inbox
         self._recipients = recipients
@@ -312,6 +317,9 @@ class DeliverMovementAlertUseCase:
     def execute(self, command: DeliverMovementAlertCommand) -> int:
         """Deliver, and return how many destinations were told."""
         if not command.alert.is_worth_announcing:
+            return 0
+
+        if self._erased.includes(command.user_id):
             return 0
 
         alert = self._with_budgets(command)
@@ -471,7 +479,9 @@ class SendWeeklySummariesUseCase:
         deliveries: DeliveryLog,
         sender: SummarySender,
         inbox: Inbox,
+        erased: ErasedUsers,
     ) -> None:
+        self._erased = erased
         self._recipients = recipients
         self._spending = spending
         self._channels = channels
@@ -540,6 +550,10 @@ class SendWeeklySummariesUseCase:
         return run
 
     def _one(self, user_id: UserId, week_of: dt.date) -> tuple[int, int]:
+        # Deleted while this run was walking the list it had already read.
+        if self._erased.includes(user_id):
+            return 0, 0
+
         weeks = self._spending.week(user_id=user_id, week_of=week_of)
 
         if not weeks:

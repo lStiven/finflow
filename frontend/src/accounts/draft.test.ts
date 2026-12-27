@@ -56,8 +56,8 @@ describe("validateDraft", () => {
     expect(issueFor(issues, "bank")).toBeDefined();
   });
 
-  it("takes a bank on its own — a mortgage has one and no card", () => {
-    expect(validateDraft(draft({ kind: "mortgage", bank: "Davivienda" }))).toEqual([]);
+  it("takes a bank on its own, before the card is known", () => {
+    expect(validateDraft(draft({ kind: "savings", bank: "Davivienda" }))).toEqual([]);
   });
 
   it("refuses last four that are not digits", () => {

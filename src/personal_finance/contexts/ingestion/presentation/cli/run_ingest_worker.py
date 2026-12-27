@@ -18,11 +18,15 @@ from personal_finance.contexts.ingestion.application.ingest_handlers import (
     ConfirmForwardingUseCase,
     PollIngestMailboxUseCase,
 )
+from personal_finance.contexts.ingestion.domain.value_objects import EmailAddress
 from personal_finance.contexts.ingestion.infrastructure.events import (
     build_ingestion_event_publisher,
 )
 from personal_finance.contexts.ingestion.infrastructure.ingest.forwarding_confirmer import (  # noqa: E501
     HttpForwardingConfirmer,
+)
+from personal_finance.contexts.ingestion.infrastructure.ingest.gmail import (
+    ingest_account,
 )
 from personal_finance.contexts.ingestion.infrastructure.ingest.imap_reader import (
     ImapIngestMailboxReader,
@@ -41,6 +45,7 @@ from personal_finance.shared.infrastructure.aws.session import (
     get_sqs_client,
 )
 from personal_finance.shared.infrastructure.config.settings import (
+    get_aws_settings,
     get_ingestion_settings,
 )
 from personal_finance.shared.infrastructure.observability.logging_config import (
@@ -79,11 +84,12 @@ def build_use_case() -> PollIngestMailboxUseCase:
             inbox_repository=inbox_repository,
             confirmer=HttpForwardingConfirmer(),
         ),
-        reader=ImapIngestMailboxReader(
-            host=settings.ingest_mailbox_host,
-            port=settings.ingest_mailbox_port,
-            address=settings.ingest_mailbox_address,
-            app_password=settings.ingest_mailbox_app_password.get_secret_value(),
+        reader=ImapIngestMailboxReader(account=ingest_account(settings)),
+        inbox_repository=inbox_repository,
+        base_address=EmailAddress(settings.ingest_mailbox_address),
+        # Never from a developer's machine, whatever its settings say.
+        discard_unowned=(
+            settings.discard_unowned_mail and not get_aws_settings().is_local
         ),
         receive_use_case=ReceiveBankNotificationUseCase(
             repository=DynamoDBBankNotificationRepository(
@@ -129,6 +135,7 @@ def main() -> None:
                         "confirmations": result.confirmations,
                         "refused_confirmations": result.refused_confirmations,
                         "unclaimed_confirmations": result.unclaimed_confirmations,
+                        "discarded": result.discarded,
                     },
                 )
 

@@ -404,7 +404,7 @@ def _reminder_total(charges: tuple[UpcomingCharge, ...]) -> str:
 def compose_link_confirmation() -> str:
     return (
         "Listo. Te aviso por aquí cada vez que se mueva plata.\n"
-        "Puedes apagarlo o ponerle un monto mínimo desde tu perfil."
+        "Puedes apagarlo o ponerle un monto mínimo en la app, desde Configuración."
     )
 
 

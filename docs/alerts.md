@@ -79,7 +79,7 @@ En total, unos $1.946.000
   facturas en pausa o de una cuenta cerrada. Lo decide Financial
   (`ReadUpcomingChargesUseCase`).
 - «Unos» es una factura de monto variable: la cifra es lo que suele costar.
-- Es el tipo `bill_reminder`, encendido por defecto; se apaga en Perfil. En la
+- Es el tipo `bill_reminder`, encendido por defecto; se apaga en Configuración. En la
   campana queda igual, y tocarlo abre Facturas.
 - Correrlo dos veces el mismo día no manda nada dos veces. Como el resumen,
   solo conoce a quien ya tuvo algún movimiento.

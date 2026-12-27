@@ -35,6 +35,9 @@ TTL_ATTRIBUTE = "expires_at"
 # Long enough to answer "how much did they use yesterday" by hand; nothing in
 # the application ever reads a past day.
 _KEPT_FOR = datetime.timedelta(days=7)
+# How far past its expiry a row may still be found: DynamoDB promises only
+# "within a few days".
+_SWEPT_LATE_BY = datetime.timedelta(days=7)
 
 _TAKE_A_READ = (
     f"ADD {NOTIFICATIONS_ATTRIBUTE} :member "
@@ -51,6 +54,21 @@ _IF_ROOM_FOR_A_NEW_ONE = (
 
 def usage_key(*, user_id: UserId, day: datetime.date) -> str:
     return f"{KEY_PREFIX}{user_id.value}#{day.isoformat()}"
+
+
+def stored_usage_keys(*, user_id: UserId, now: PosixTime) -> list[str]:
+    """Every key this person may still have a row under.
+
+    Worked out rather than looked up: no index sees these rows. The range
+    goes past their expiry because DynamoDB sweeps late.
+    """
+    today = now.to_datetime().astimezone(BOGOTA).date()
+    oldest = _KEPT_FOR + _SWEPT_LATE_BY
+
+    return [
+        usage_key(user_id=user_id, day=today - datetime.timedelta(days=back))
+        for back in range(oldest.days + 1)
+    ]
 
 
 class DynamoDBModelUsageQuota:

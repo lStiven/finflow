@@ -107,15 +107,13 @@ export type Allowance = components["schemas"]["AllowanceResponse"];
 export type RecurringSeries = components["schemas"]["RecurringSeriesResponse"];
 export type RecurringView = components["schemas"]["RecurringResponse"];
 export type AmendBillBody = components["schemas"]["AmendBillPayload"];
-/** What a loan costs or an investment earns, and what it will do next. */
+/** What an investment earns, and what it will do next. */
 export type Financing = components["schemas"]["FinancingResponse"];
-export type LoanTerms = components["schemas"]["LoanTermsResponse"];
 export type InvestmentTerms = components["schemas"]["InvestmentTermsResponse"];
 export type ScheduledPayment = components["schemas"]["ScheduledPaymentResponse"];
 export type ProjectedReturn = components["schemas"]["ProjectedReturnResponse"];
 export type ChargeAmount = components["schemas"]["ChargeAmountResponse"];
 export type Accrual = components["schemas"]["AccrualResponse"];
-export type LoanTermsPayload = components["schemas"]["LoanTermsPayload"];
 export type InvestmentTermsPayload = components["schemas"]["InvestmentTermsPayload"];
 /** `effective_annual` (% E.A.) | `nominal_annual` (N.A. M.V.) | `monthly`. */
 export type RateBasis = components["schemas"]["RateBasis"];
@@ -1306,29 +1304,6 @@ function invalidateFinancing(client: ReturnType<typeof useQueryClient>): void {
   client.invalidateQueries({ queryKey: queryKeys.financing });
   client.invalidateQueries({ queryKey: queryKeys.transactions });
   client.invalidateQueries({ queryKey: queryKeys.summary });
-}
-
-/**
- * What the loan costs. Loans and mortgages only.
- *
- * PUT, so the body carries the whole fact: sending it again replaces the
- * terms rather than merging into them. Every period already posted stays as
- * it was — a rate corrected today did not change what last March charged.
- */
-export function useSetLoanTerms(
-  accountId: string,
-): UseMutationResult<Account, Error, LoanTermsPayload> {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (body: LoanTermsPayload) =>
-      unwrap(
-        api.PUT("/financial/accounts/{account_id}/loan", {
-          params: { path: { account_id: accountId } },
-          body,
-        }),
-      ),
-    onSuccess: () => invalidateFinancing(client),
-  });
 }
 
 /** How the investment earns. Investment accounts only. */

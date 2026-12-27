@@ -100,9 +100,9 @@ just aws-status   # qué existe ahora mismo
 just aws-down     # lo para
 ```
 
-Crea **ocho tablas** (`bank_notifications`, `user_inboxes`, `users`,
-`credential_challenges`, `throttle`, `merchants`, `financial`,
-`alert_channels`), **cuatro colas de trabajo con su DLQ** (`parse-notifications`,
+Crea **nueve tablas** (`bank_notifications`, `user_inboxes`, `users`,
+`credential_challenges`, `account_erasures`, `throttle`, `merchants`,
+`financial`, `alert_channels`), **cuatro colas de trabajo con su DLQ** (`parse-notifications`,
 `merchant-events`, `financial-events`, `alerts-events`), la cola espía
 `integration-events`, el bus `finflow` y las reglas que lo conectan.
 
@@ -257,7 +257,7 @@ just fix             # arregla formato y lint
 ## Development: AWS real, todo con prefijo `dev-`
 
 `ENVIRONMENT=development` es todo el mecanismo: el prefijo se aplica en código.
-Las ocho tablas, las colas y el bus llevan `dev-` delante (`dev-financial`,
+Las nueve tablas, las colas y el bus llevan `dev-` delante (`dev-financial`,
 `dev-parse-notifications`, `dev-finflow`); las reglas no, porque su nombre es
 único por bus.
 
@@ -422,7 +422,7 @@ compilación del frontend en vez de una pantalla. Publicar está en
 
 ## DynamoDB: on-demand, no aprovisionado
 
-Las ocho tablas corren en **`PAY_PER_REQUEST`** en los tres entornos.
+Las nueve tablas corren en **`PAY_PER_REQUEST`** en los tres entornos.
 
 | | |
 | :--- | :--- |
@@ -433,7 +433,7 @@ Las ocho tablas corren en **`PAY_PER_REQUEST`** en los tres entornos.
 
 ### Copias de seguridad
 
-Las ocho tablas quedan con **point-in-time recovery**: cualquier segundo de los
+Las nueve tablas quedan con **point-in-time recovery**: cualquier segundo de los
 últimos 35 días, en los tres entornos. Protege contra la forma normal en que se
 pierden datos —borrar la tabla equivocada, un despliegue que corrompe saldos
 unas horas— y es lo único de esta guía que **no se puede añadir después**.
@@ -453,6 +453,18 @@ aws dynamodb restore-table-to-point-in-time \
 Tarda de minutos a horas. Comprobada, apunta la app con
 `FINANCIAL_ACCOUNTS_TABLE=financial-restaurada` y reinicia, o renómbrala. Cuesta
 más o menos almacenar la tabla otra vez: céntimos.
+
+**Después de restaurar, repite los borrados.** La copia trae de vuelta a quien
+borró su cuenta después de esa fecha:
+
+```bash
+just account-erasures-repeat-prod   # -dev en development, sin sufijo en local
+```
+
+Cierra esas cuentas otra vez y las pone en la cola; `AccountErasureFunction`
+las borra en la media hora siguiente. No toca a nadie más, y repetirlo sin
+haber restaurado no borra nada. **Nunca restaures `account_erasures`**: es la
+lista de la que sale todo esto.
 
 ## Comprobar que los datos cuadran
 

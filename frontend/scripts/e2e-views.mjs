@@ -24,7 +24,8 @@
  *
  * Signed in, it also walks the sections by tapping them, on a page where the
  * panel is marked: it has to be that same panel at every stop, with exactly one
- * entry lit. A panel drawn again looks the same and cannot travel.
+ * entry lit. A panel drawn again looks the same and cannot travel. Configuración
+ * is walked too, beside the account: the rail's foot, or «Más» on a phone.
  *
  * And, signed in, that what cannot be drawn is drawn as the app's own error
  * screen — never the router's bare «Something went wrong!»: an address that
@@ -135,9 +136,8 @@ async function ids() {
     get("/financial/accounts"),
   ]);
   const financed =
-    accounts.accounts.find((account) =>
-      ["loan", "credit_card"].includes(account.kind),
-    ) ?? accounts.accounts[0];
+    accounts.accounts.find((account) => account.kind === "investment") ??
+    accounts.accounts[0];
 
   return {
     $transactionId: movements.transactions[0]?.id,
@@ -283,6 +283,26 @@ async function frame(page, label) {
           .join(" · "),
       );
     }
+
+    // Beside the account and not a section: no row of the panel claims it.
+    const phone = (await page.getByRole("complementary").count()) === 0;
+    if (phone) await shown.getByRole("button", { name: /^Más/ }).click();
+    await (phone
+      ? page.getByRole("dialog", { name: "Más secciones" })
+      : page.getByRole("complementary")
+    )
+      .getByRole("link", { name: "Configuración", exact: true })
+      .click();
+    await page.getByRole("heading", { level: 1, name: "Configuración" }).waitFor();
+    const lit = await shown.evaluate((element) =>
+      [...element.querySelectorAll("[aria-current]")].map((each) =>
+        each.textContent.trim(),
+      ),
+    );
+    say(
+      "Configuración",
+      lit.join() === (phone ? "Más" : "") ? null : `marca «${lit.join()}»`,
+    );
   } catch (error) {
     say("recorrerlo", error.message);
   }

@@ -81,3 +81,10 @@ class ChangePasswordCommand:
 
     current_password: str
     new_password: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class DeleteAccountCommand:
+    """The password, for the reason `ChangePasswordCommand` asks for it."""
+
+    password: str

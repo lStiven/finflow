@@ -8,19 +8,21 @@
  * What UX-08 changed, each checked against the API rather than the screen:
  *
  * 1. **The figures say what they are made of.** Patrimonio, Tienes and Debes
- *    are the API's net worth, and «Debes» names the loans it leaves out.
+ *    are the API's net worth.
  * 2. **What an account still needs comes first.** One that emails with no
  *    card linked says so and opens the place to link it; linking there is
- *    stored on the account and the warning goes. A loan with no terms asks
- *    for them, says it is watched exactly once, and offers no alerts.
+ *    stored on the account and the warning goes. An investment with no terms
+ *    asks for them.
  * 3. **One section open at a time**, with 44 px targets, and the credit bar
  *    readable by a screen reader as the share of the limit in use.
  * 4. **The tab and the wizard step live in the address**: back undoes a tab,
- *    back walks the wizard, and a declared account exists in the API.
+ *    back walks the wizard, and a declared account exists in the API. Loans
+ *    and mortgages are withdrawn: the wizard offers neither, the API takes
+ *    neither, and the endpoint for a loan's terms is gone.
  * 5. **Closing asks, says it and offers the way back**, and a balance typed with
  *    its thousands reaches the API whole.
- * 6. **A loan's terms, its table and the way out of them**: errors on their
- *    field, six cuts until the rest are asked for, «Actualizar» charges the
+ * 6. **A CDT's terms, its table and the way out of them**: errors on their
+ *    field, six cuts until the rest are asked for, «Actualizar» credits the
  *    months that were missing, and dropping the terms asks first.
  * 7. Nothing scrolls sideways at 390 or 320 px, and nothing logs an error.
  *
@@ -41,7 +43,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const SAVINGS = "E2E Ahorros";
 const CARD = "E2E Tarjeta";
-const LOAN = "E2E Préstamo";
+const CDT = "E2E CDT";
 
 const steps = [];
 let failures = 0;
@@ -178,7 +180,20 @@ async function main() {
 
   const email = `e2e-cuentas-${Date.now()}@finflow.local`;
   const password = "una frase larga de prueba";
-  const call = client(person(email, password));
+  const token = person(email, password);
+  const call = client(token);
+  /** What the API answers, for the requests it is meant to refuse. */
+  const status = async (path, method, body) =>
+    (
+      await fetch(`${API}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+    ).status;
 
   const browser = await chromium.launch();
   const context = await browser.newContext({
@@ -217,9 +232,9 @@ async function main() {
       opening_balance: "500000",
       credit_limit: "2000000",
     });
-    const borrowed = await open({
-      name: LOAN,
-      kind: "loan",
+    const invested = await open({
+      name: CDT,
+      kind: "investment",
       opening_balance: "10000000",
     });
 
@@ -245,14 +260,9 @@ async function main() {
       [true, true, true],
     );
     check(
-      "y el préstamo vigilado se queda fuera de Patrimonio",
+      "y la inversión suma a Patrimonio",
       Number(worth.total),
-      1_000_000 - 500_000,
-    );
-    check(
-      "«Debes» dice qué deja fuera",
-      strip.includes("Tus tarjetas; sin el crédito que solo vigilas"),
-      true,
+      1_000_000 + 10_000_000 - 500_000,
     );
 
     const card = (name) =>
@@ -260,22 +270,10 @@ async function main() {
         .locator("div.surface")
         .filter({ has: page.getByText(name, { exact: true }) });
 
-    // -------------------------------------- the loan: terms first, watched once
-    const loan = card(LOAN);
     check(
-      "un préstamo sin condiciones pide sus intereses",
-      await loan.getByText("Falta decir qué intereses te cobran").isVisible(),
+      "una inversión sin condiciones las pide",
+      await card(CDT).getByText("Falta decir cómo rinde").isVisible(),
       true,
-    );
-    check(
-      "dice una sola vez que solo se vigila",
-      await loan.getByText("Solo la vigilas", { exact: false }).count(),
-      1,
-    );
-    check(
-      "y no ofrece enlazar alertas que nunca llegan",
-      await loan.getByRole("button", { name: /^Alertas/ }).count(),
-      0,
     );
 
     // --------------------------------------- the card: the limit bar reads
@@ -386,8 +384,8 @@ async function main() {
       "true",
     );
 
-    // ---------------------------------------------- what a loan really costs
-    await page.goto(`${WEB}/cuentas/${borrowed.id}/financiacion`, {
+    // ------------------------------------------------ what a CDT really earns
+    await page.goto(`${WEB}/cuentas/${invested.id}/financiacion`, {
       waitUntil: "networkidle",
     });
     await page.getByRole("button", { name: "Guardar condiciones" }).click();
@@ -398,24 +396,40 @@ async function main() {
     );
     const since = new Date();
     since.setMonth(since.getMonth() - 2);
-    await page.getByLabel("Tasa de interés").fill("19.56");
-    await page.getByLabel("Fecha de desembolso").fill(since.toISOString().slice(0, 10));
-    await page.getByLabel("Plazo en meses").fill("36");
+    await page.getByLabel("Tasa", { exact: true }).fill("10.5");
+    await page.getByLabel("Fecha de apertura").fill(since.toISOString().slice(0, 10));
     await page.getByLabel("Día de corte").fill("15");
-    await page.getByLabel("Cuota mensual").fill("400000");
-    await page.getByText("Reconstruir desde el desembolso").click();
+    await page.getByRole("button", { name: "Agregar un cobro" }).click();
+    await page.getByLabel("Nombre").fill("Retención en la fuente");
+    await page.getByLabel("Porcentaje de cada corte").fill("4");
     await page.getByRole("button", { name: "Guardar condiciones" }).click();
     await page.getByText("Condiciones guardadas.").waitFor({ timeout: 10_000 });
+    const stored = (await call(`/financial/accounts/${invested.id}`)).investment;
     check(
-      "la cuota llega como número a la API",
-      Number((await call(`/financial/accounts/${borrowed.id}`)).loan.installment),
-      400_000,
+      "la tasa y la retención llegan como fracción a la API",
+      [
+        Number(stored.rate.value),
+        stored.charges[0].basis,
+        Number(stored.charges[0].rate),
+      ],
+      [0.105, "earnings", 0.04],
     );
+    // The form starts counting today; two months back is asked of the API.
+    await call(`/financial/accounts/${invested.id}/investment`, {
+      method: "PUT",
+      body: JSON.stringify({
+        opened_on: since.toISOString().slice(0, 10),
+        accrue_from: since.toISOString().slice(0, 10),
+        statement_day: 15,
+        rate: { value: "0.105", basis: "effective_annual" },
+      }),
+    });
+    await page.reload({ waitUntil: "networkidle" });
 
-    const cuts = page.locator("main li").filter({ hasText: "Queda debiendo" });
+    const cuts = page.locator("main li").filter({ hasText: "Queda en" });
     const more = page.getByRole("button", { name: /^Ver los \d+$/ });
     await more.waitFor();
-    check("la tabla empieza por seis cuotas", await cuts.count(), 6);
+    check("la tabla empieza por seis cortes", await cuts.count(), 6);
     await more.click();
     check("y enseña el resto si se piden", (await cuts.count()) > 6, true);
     check("sin irse de lado en un teléfono", await sideways(page), false);
@@ -423,8 +437,8 @@ async function main() {
     await page.getByRole("button", { name: "Actualizar", exact: true }).click();
     await page.getByText(/^Al día: \d+ cortes?, /).waitFor({ timeout: 10_000 });
     check(
-      "«Actualizar» cobra los cortes que faltaban",
-      Number((await call(`/financial/accounts/${borrowed.id}`)).balance) > 10_000_000,
+      "«Actualizar» abona los cortes que faltaban",
+      Number((await call(`/financial/accounts/${invested.id}`)).balance) > 10_000_000,
       true,
     );
 
@@ -432,7 +446,7 @@ async function main() {
     await page.getByRole("button", { name: "Mejor no" }).click();
     check(
       "«Mejor no» conserva las condiciones",
-      (await call(`/financial/accounts/${borrowed.id}`)).loan !== null,
+      (await call(`/financial/accounts/${invested.id}`)).investment !== null,
       true,
     );
     await page.getByRole("button", { name: "Dejar de calcular intereses" }).click();
@@ -440,12 +454,26 @@ async function main() {
     await page.getByText("Ya no se calculan intereses").waitFor({ timeout: 10_000 });
     check(
       "y quitarlas las borra de la API",
-      (await call(`/financial/accounts/${borrowed.id}`)).loan,
+      (await call(`/financial/accounts/${invested.id}`)).investment,
       null,
     );
 
     // ---------------------------------------- the wizard walks with back
     await page.goto(`${WEB}/cuentas/nueva`, { waitUntil: "networkidle" });
+    check(
+      "no se ofrecen préstamos ni hipotecas",
+      await page.getByRole("button", { name: /Préstamo|Hipoteca/ }).count(),
+      0,
+    );
+    check(
+      "y la API tampoco los recibe, ni las condiciones de un crédito",
+      await Promise.all([
+        status("/financial/accounts", "POST", { name: "Crédito", kind: "loan" }),
+        status("/financial/accounts", "POST", { name: "Casa", kind: "mortgage" }),
+        status(`/financial/accounts/${invested.id}/loan`, "PUT", {}),
+      ]),
+      [400, 400, 404],
+    );
     await page.getByRole("button", { name: /^Efectivo/ }).click();
     await page.waitForURL((url) => url.searchParams.get("paso") === "2");
     check("elegir el tipo lleva al paso 2 en la dirección", true, true);

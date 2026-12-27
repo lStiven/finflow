@@ -275,7 +275,7 @@ function NewTransactionScreen() {
                 label="¿A dónde llegó?"
                 required
                 placeholder="Elige el destino"
-                hint="Si pagaste una tarjeta o un crédito, elígelo aquí: su deuda baja."
+                hint="Si pagaste una tarjeta, elígela aquí: su deuda baja."
                 value={to}
                 error={wrong.to}
                 onChange={(event) => chooseSide(event.target.value, setTo)}

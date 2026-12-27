@@ -59,6 +59,9 @@ parameter_overrides = [
     # stored at `MailboxPasswordParameter` below — they are one credential
     # split across two places, and only IMAP finds out they disagree.
     "IngestMailboxAddress=finflowdevelopment@gmail.com",
+    # Only because that mailbox is this stack's alone. Turn it off before two
+    # stacks ever share one: each would trash the other's mail.
+    "DiscardUnownedMail=true",
     "JwtSecretParameter=/finflow/development/jwt-secret",
     # Empty deploys, but the dead-letter alarms then page nobody.
     "AlertEmail=llstiven.work@gmail.com",
@@ -131,6 +134,9 @@ parameter_overrides = [
     # this surfaced on its very first deploy and never on `deploy-dev`.
     'ResourcePrefix=""',
     "IngestMailboxAddress=finflowingest@gmail.com",
+    # Only because that mailbox is this stack's alone. Turn it off before two
+    # stacks ever share one: each would trash the other's mail.
+    "DiscardUnownedMail=true",
     "JwtSecretParameter=/finflow/production/jwt-secret",
     # Empty deploys, but the dead-letter alarms then page nobody.
     "AlertEmail=llstiven.work@gmail.com",

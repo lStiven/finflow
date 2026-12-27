@@ -7,9 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
+from personal_finance.contexts.identity.application.account_erasure import (
+    DeleteAccountUseCase,
+)
 from personal_finance.contexts.identity.application.commands import (
     ChangePasswordCommand,
     ConfirmEmailVerificationCommand,
+    DeleteAccountCommand,
     LoginCommand,
     RegisterUserCommand,
     RequestEmailVerificationCommand,
@@ -78,6 +82,9 @@ from personal_finance.contexts.identity.infrastructure.persistence.credentials_d
 )
 from personal_finance.contexts.identity.infrastructure.persistence.dynamodb import (
     DynamoDBUserRepository,
+)
+from personal_finance.contexts.identity.infrastructure.persistence.erasures_dynamodb import (  # noqa: E501
+    DynamoDBAccountErasureRepository,
 )
 from personal_finance.contexts.identity.infrastructure.security.jwt_tokens import (
     JWTTokenIssuer,
@@ -257,6 +264,10 @@ class ResetPasswordPayload(BaseModel):
 class ChangePasswordPayload(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=8, max_length=256)
+
+
+class DeleteAccountPayload(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
 
 
 @functools.lru_cache(maxsize=1)
@@ -474,6 +485,23 @@ def _build_change_password_use_case() -> ChangePasswordUseCase:
 
 
 @functools.lru_cache(maxsize=1)
+def _build_delete_account_use_case() -> DeleteAccountUseCase:
+    settings = get_identity_settings()
+
+    return DeleteAccountUseCase(
+        users=_build_user_repository(),
+        erasures=DynamoDBAccountErasureRepository(
+            client=get_dynamodb_client(),
+            table_name=settings.erasures_table,
+            users_table=settings.users_table,
+        ),
+        hasher=_build_hasher(),
+        notifier=_build_notifier(),
+        event_publisher=_build_event_publisher(),
+    )
+
+
+@functools.lru_cache(maxsize=1)
 def _build_authenticator() -> AuthenticateUseCase:
     return AuthenticateUseCase(
         token_issuer=_build_token_issuer(),
@@ -573,6 +601,10 @@ def get_reset_password_use_case() -> ResetPasswordUseCase:
 
 def get_change_password_use_case() -> ChangePasswordUseCase:
     return _build_change_password_use_case()
+
+
+def get_delete_account_use_case() -> DeleteAccountUseCase:
+    return _build_delete_account_use_case()
 
 
 def get_current_user(
@@ -834,6 +866,46 @@ def update_profile(
         ) from error
 
     return _profile_response(profile)
+
+
+@router.post("/me/deletion", status_code=status.HTTP_202_ACCEPTED)
+def delete_account(
+    request: Request,
+    payload: DeleteAccountPayload,
+    caller: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    use_case: Annotated[DeleteAccountUseCase, Depends(get_delete_account_use_case)],
+    guard: Guard = Depends(build_guard),  # noqa: B008
+) -> Response:
+    """Close the caller's account and start deleting everything of theirs.
+
+    202 because only the closing happens here: every session ends, and nobody
+    can log in or reset the password. The data goes in the following half
+    hour or so, and the email stays taken until then. There is no way back.
+
+    The password is asked for again, and wrong ones are counted at the same
+    door as when changing it: both are the same guess at the same secret, and
+    two doors would mean twice the attempts.
+    """
+    guard.require(PASSWORD_CHANGE, request, subject=str(caller.user_id.value))
+
+    try:
+        use_case.execute(
+            caller=caller,
+            command=DeleteAccountCommand(password=payload.password),
+        )
+    except InvalidCredentialsError as error:
+        guard.charge(PASSWORD_CHANGE, request, subject=str(caller.user_id.value))
+
+        # 403 and not 401, for the reason `change_password` gives: the session
+        # is fine, and what failed is this one confirmation.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Current password is not correct",
+        ) from error
+    except UserNotFoundError as error:
+        raise _account_is_gone() from error
+
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 def _profile_response(profile: UserProfile) -> CurrentUserResponse:

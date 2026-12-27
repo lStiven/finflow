@@ -8,9 +8,16 @@ the use case does, which is exactly why these run against the real thing.
 
 from datetime import timedelta
 from decimal import Decimal
+from typing import Unpack
 import uuid
 
 from mypy_boto3_dynamodb.client import DynamoDBClient
+from mypy_boto3_dynamodb.type_defs import (
+    DeleteItemInputTypeDef,
+    DeleteItemOutputTypeDef,
+    GetItemInputTypeDef,
+    GetItemOutputTypeDef,
+)
 import pytest
 
 from personal_finance.contexts.alerts.domain.entities import AlertChannel
@@ -353,6 +360,110 @@ def test_deleting_a_channel_frees_its_chat(
     stored = channels.find(user_id=OTHER_USER, channel_id=theirs.id)
     assert stored is not None
     assert stored.chat_id == CHAT
+
+
+@pytest.mark.parametrize("survived", [0, 1])
+def test_a_delete_cut_short_never_leaves_the_chat_reserved(
+    channels: DynamoDBAlertChannelRepository,
+    table: DynamoDBClient,
+    monkeypatch: pytest.MonkeyPatch,
+    survived: int,
+) -> None:
+    """The reservation is found through the channel, so the channel has to
+    outlive it: the other order leaves that Telegram taken with nothing left
+    that knows whose it was."""
+    mine = _pending(USER)
+    channels.save(mine)
+    mine.verify(chat_id=CHAT, label="Ana", now=NOW)
+    channels.save_verified(mine)
+
+    delete_item = table.delete_item
+    done = 0
+
+    def cut_short(
+        **request: Unpack[DeleteItemInputTypeDef],
+    ) -> DeleteItemOutputTypeDef:
+        nonlocal done
+
+        if done == survived:
+            raise ConnectionError("cut short")
+
+        done += 1
+        return delete_item(**request)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(table, "delete_item", cut_short)
+
+        with pytest.raises(ConnectionError):
+            channels.delete(user_id=USER, channel_id=mine.id)
+
+    # Still there, so the person can ask again — and that finishes it.
+    assert channels.find(user_id=USER, channel_id=mine.id) is not None
+    assert channels.delete(user_id=USER, channel_id=mine.id) == CHAT
+    assert table.scan(TableName=TABLE_NAME)["Items"] == []
+
+
+def test_a_chat_bound_while_its_channel_is_being_deleted_is_freed_too(
+    channels: DynamoDBAlertChannelRepository,
+    table: DynamoDBClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Somebody presses Start in Telegram just as they unlink in the app."""
+    mine = _pending(USER)
+    channels.save(mine)
+    get_item = table.get_item
+    bound = False
+
+    def bind_after_reading(
+        **request: Unpack[GetItemInputTypeDef],
+    ) -> GetItemOutputTypeDef:
+        nonlocal bound
+        response = get_item(**request)
+
+        if not bound:
+            bound = True
+            mine.verify(chat_id=CHAT, label="Ana", now=NOW)
+            channels.save_verified(mine)
+
+        return response
+
+    monkeypatch.setattr(table, "get_item", bind_after_reading)
+
+    assert channels.delete(user_id=USER, channel_id=mine.id) == CHAT
+    assert table.scan(TableName=TABLE_NAME)["Items"] == []
+
+
+def test_deleting_a_channel_leaves_a_chat_that_is_no_longer_its_own(
+    channels: DynamoDBAlertChannelRepository,
+    table: DynamoDBClient,
+) -> None:
+    """What a delete that was cut short, and retried late, can run into."""
+    mine = _pending(USER)
+    channels.save(mine)
+    mine.verify(chat_id=CHAT, label="Ana", now=NOW)
+    channels.save_verified(mine)
+    table.delete_item(
+        TableName=TABLE_NAME,
+        Key={
+            PARTITION_KEY: {"S": f"CHAT#{CHAT.value}"},
+            SORT_KEY: {"S": "CHAT"},
+        },
+    )
+    newer = _pending(OTHER_USER)
+    channels.save(newer)
+    newer.verify(chat_id=CHAT, label="Ana", now=NOW)
+    channels.save_verified(newer)
+
+    channels.delete(user_id=USER, channel_id=mine.id)
+
+    assert channels.find(user_id=USER, channel_id=mine.id) is None
+
+    third = _pending(USER)
+    channels.save(third)
+    third.verify(chat_id=CHAT, label="Ana", now=NOW)
+
+    with pytest.raises(ChatAlreadyLinkedError):
+        channels.save_verified(third)
 
 
 # ----------------------------------------------------------------------

@@ -268,7 +268,6 @@ const HELP: PageHelp = {
   points: [
     "Las declaras tú: Finflow no entra a tu banco.",
     "Enlaza los últimos cuatro dígitos en «Alertas» y sus movimientos caen solos en esa cuenta.",
-    "Un préstamo o una hipoteca se vigila, pero no resta de tu patrimonio.",
   ],
 };
 
@@ -470,8 +469,8 @@ function Position({
               tone="negative"
               className="font-semibold"
             />
-            {/* Loans and mortgages are watched, never counted (the catalogue's
-                `informational`), so what is owed here is the cards. */}
+            {/* A credit declared before the kind was withdrawn is watched, never
+                counted (`informational`), so what is owed here is the cards. */}
             <p className="text-faint text-xs">
               {watched === 0
                 ? "Tus tarjetas de crédito"
@@ -527,7 +526,6 @@ function AccountCard({
   const copy = kindCopy(account.kind, kindLabel);
   const Icon = copy.icon;
   const attention = attentionOf(account);
-  const shape = isFinanceable(account.kind);
   // One section at a time, so the notice above can open the one it names.
   const [open, setOpen] = useState<Section | null>(null);
   const toggle = (section: Section) =>
@@ -644,17 +642,17 @@ function AccountCard({
             <Instruments account={account} />
           </Panel>
         ) : null}
-        {shape === null ? null : (
+        {isFinanceable(account.kind) ? (
           <Panel
             id={`${account.id}-financing`}
             icon={Percent}
-            summary={financingSummary(account, shape)}
+            summary={financingSummary(account)}
             open={open === "financing"}
             onToggle={() => toggle("financing")}
           >
             <Financing account={account} />
           </Panel>
-        )}
+        ) : null}
         <Panel
           id={`${account.id}-settings`}
           icon={Pencil}
@@ -686,30 +684,17 @@ function AccountCard({
   );
 }
 
-/**
- * What a loan or an investment costs or yields, and the way to the screen
- * that keeps it.
- *
- * The gap it names is invisible otherwise: a mortgage declared with a balance
- * and no terms looks complete, its number falls by exactly what is paid, and
- * it is wrong every month by the interest nobody charged. Once the terms
- * exist it says the rate, the one figure worth checking against a contract.
- */
+/** What an investment yields, and the way to the screen that keeps it. */
 function Financing({ account }: { account: Account }) {
-  const shape = isFinanceable(account.kind);
-  if (shape === null) return null;
-
-  const terms = account.loan ?? account.investment ?? null;
+  const terms = account.investment ?? null;
 
   // The rate is already on the panel's line; this says what it does.
   return (
     <>
       <p className="text-muted text-sm">
         {terms === null
-          ? shape === "loan"
-            ? "Sin la tasa y los seguros, este saldo baja exactamente lo que pagas, y una deuda no funciona así."
-            : "Con la tasa pactada, Finflow abona los rendimientos en cada corte."
-          : "Lo que cobra o rinde cada corte queda como movimientos, así el saldo sigue siendo la suma de cosas que puedes ver."}
+          ? "Con la tasa pactada, Finflow abona los rendimientos en cada corte."
+          : "Lo que rinde cada corte queda como movimientos, así el saldo sigue siendo la suma de cosas que puedes ver."}
       </p>
 
       <Link
@@ -841,11 +826,11 @@ function Panel({
  * notice above the panels already says so, with its action — and the rate
  * once they exist, the one figure worth checking against a contract.
  */
-function financingSummary(account: Account, shape: "loan" | "investment"): string {
-  const terms = account.loan ?? account.investment ?? null;
-  if (terms === null) return shape === "loan" ? "Intereses y seguros" : "Rendimiento";
+function financingSummary(account: Account): string {
+  const terms = account.investment ?? null;
+  if (terms === null) return "Rendimiento";
 
-  const rate = account.loan?.rate ?? account.investment?.rate ?? null;
+  const rate = terms.rate;
   return rate === null
     ? `Su valor lo registras tú · corte el ${terms.statement_day}`
     : `${toPercent(rate.value)} % ${
@@ -909,15 +894,7 @@ function AttentionNotice({
 
   if (attention.kind === "terms") {
     return (
-      <Notice
-        tone="warn"
-        icon={Percent}
-        title={
-          attention.shape === "loan"
-            ? "Falta decir qué intereses te cobran"
-            : "Falta decir cómo rinde"
-        }
-      >
+      <Notice tone="warn" icon={Percent} title="Falta decir cómo rinde">
         <Link
           to="/cuentas/$accountId/financiacion"
           params={{ accountId: account.id }}

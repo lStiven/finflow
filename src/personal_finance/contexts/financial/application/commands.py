@@ -82,8 +82,7 @@ class OpenAccountCommand:
     The instrument is what makes the account start collecting: given a bank, a
     kind of instrument and its last four digits, every alert arriving under
     them lands here — including the ones that arrived before this moment. An
-    account without one never matches an alert, which is right for cash and
-    for a mortgage that emails nothing.
+    account without one never matches an alert, which is right for cash.
     """
 
     user_id: UserId

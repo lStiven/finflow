@@ -392,37 +392,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/financial/accounts/{account_id}/loan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Loan Terms
-         * @description State what this loan costs: the rate, the term, the cut, the insurance.
-         *
-         *     Only a loan or a mortgage takes these. A credit card is deliberately left
-         *     out even though it charges interest too: its interest is charged on
-         *     whatever part of the statement went unpaid, which nothing in this app
-         *     knows, and posting a month of it would invent a debt for everybody who
-         *     pays their card in full.
-         *
-         *     PUT because the body carries the whole fact — sending it again replaces
-         *     the terms rather than merging into them. Every period already posted stays
-         *     exactly as it was: a rate corrected today did not change what last March
-         *     actually charged.
-         */
-        put: operations["set_loan_terms_financial_accounts__account_id__loan_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/financial/accounts/{account_id}/reopen": {
         parameters: {
             query?: never;
@@ -1508,6 +1477,34 @@ export interface paths {
         patch: operations["update_profile_identity_me_patch"];
         trace?: never;
     };
+    "/identity/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Account
+         * @description Close the caller's account and start deleting everything of theirs.
+         *
+         *     202 because only the closing happens here: every session ends, and nobody
+         *     can log in or reset the password. The data goes in the following half
+         *     hour or so, and the email stays taken until then. There is no way back.
+         *
+         *     The password is asked for again, and wrong ones are counted at the same
+         *     door as when changing it: both are the same guess at the same secret, and
+         *     two doors would mean twice the attempts.
+         */
+        post: operations["delete_account_identity_me_deletion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity/password/change": {
         parameters: {
             query?: never;
@@ -2035,10 +2032,8 @@ export interface components {
          *     group the dropdown — and say "money you owe" against a balance — without
          *     duplicating the rule that decides it.
          *
-         *     `informational` is the other half of that: a loan and a mortgage keep a
-         *     balance and a schedule of their own and take part in no total, so a form
-         *     can say so while somebody is choosing rather than leaving them to notice
-         *     that their net worth did not move.
+         *     `informational` is the other half of that: an account that keeps a balance
+         *     of its own and takes part in no total. No kind offered today is one.
          */
         AccountKindOption: {
             /** Category */
@@ -2963,6 +2958,11 @@ export interface components {
             /** Counterpart Movement Id */
             counterpart_movement_id?: string | null;
         };
+        /** DeleteAccountPayload */
+        DeleteAccountPayload: {
+            /** Password */
+            password: string;
+        };
         /**
          * DeletedCategoryResponse
          * @description What was removed, and how much moved with it.
@@ -3123,8 +3123,6 @@ export interface components {
             account_kinds: components["schemas"]["AccountKindOption"][];
             /** Account Scopes */
             account_scopes: components["schemas"]["CatalogOption"][];
-            /** Amortization Styles */
-            amortization_styles: components["schemas"]["CatalogOption"][];
             /** Charge Bases */
             charge_bases: components["schemas"]["CatalogOption"][];
             /** Currencies */
@@ -3534,55 +3532,6 @@ export interface components {
             /** Total Interest */
             total_interest: string;
         };
-        /**
-         * LoanTermsPayload
-         * @description What a loan costs, so what is owed can be more than what is unpaid.
-         *
-         *     None of it can be read from a bank alert: an alert says a payment was
-         *     made, never what the payment was made of. Paying 2 000 000 against
-         *     60 000 000 does not leave 58 000 000, because the month charged interest
-         *     first and the insurance after it.
-         *
-         *     Amounts are bare figures in the account's own currency, like the credit
-         *     limit and the restated balance — asking a caller to restate the currency
-         *     only creates a way to get it wrong.
-         *
-         *     `accrue_from` is where the arithmetic starts. **Left out it means today**,
-         *     which is right for the ordinary case: somebody declaring a mortgage they
-         *     have paid for three years states the balance their bank shows, and that
-         *     figure already contains those three years of interest. Send the
-         *     disbursement date instead — with the amount disbursed as the opening
-         *     balance — to have the history rebuilt from the beginning.
-         */
-        LoanTermsPayload: {
-            /** Accrue From */
-            accrue_from?: string | null;
-            /** Charges */
-            charges?: components["schemas"]["ChargePayload"][];
-            /**
-             * Disbursed On
-             * Format: date
-             */
-            disbursed_on: string;
-            /** Installment */
-            installment?: number | string | null;
-            /**
-             * Installment Covers Charges
-             * @default false
-             */
-            installment_covers_charges: boolean;
-            /** Payment Day */
-            payment_day?: number | null;
-            /** Principal */
-            principal?: number | string | null;
-            rate: components["schemas"]["RatePayload"];
-            /** Statement Day */
-            statement_day: number;
-            /** @default french */
-            style: components["schemas"]["AmortizationStyle"];
-            /** Term Months */
-            term_months: number;
-        };
         /** LoanTermsResponse */
         LoanTermsResponse: {
             /** Charges */
@@ -3803,7 +3752,10 @@ export interface components {
          *
          *     Give it an instrument and every alert arriving under that bank and those
          *     last four digits lands here — including the ones that already arrived and
-         *     have been waiting. Leave it out for what never emails: cash, a mortgage.
+         *     have been waiting. Leave it out for what never emails, like cash.
+         *
+         *     `loan` and `mortgage` are withdrawn for now and answer 400: the catalogue
+         *     lists the kinds that can be declared.
          */
         OpenAccountPayload: {
             /** Bank */
@@ -5367,41 +5319,6 @@ export interface operations {
             };
         };
     };
-    set_loan_terms_financial_accounts__account_id__loan_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                account_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoanTermsPayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     reopen_account_financial_accounts__account_id__reopen_post: {
         parameters: {
             query?: never;
@@ -6882,6 +6799,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_identity_me_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
